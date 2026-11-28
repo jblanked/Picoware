@@ -8,25 +8,34 @@ except ImportError:
     from time import monotonic
     def ticks_ms(): return int(monotonic()*1000)
     def ticks_diff(a,b): return a-b
-from .render import Renderer
-from .art import LABELS
+from .draw_helpers import LABELS
 from .motion import Motion
+from .diagnostics import event as diagnostic_event
 from picoware.system import buttons as B
 
 
 class App:
     def __init__(self, vm):
-        from picoware.system.boards import BOARD_ID, BOARD_HAS_SD, BOARD_HAS_TOUCH, BOARD_HAS_KEYBOARD
+        from picoware.system.boards import BOARD_ID, BOARD_HAS_SD, BOARD_HAS_TOUCH, BOARD_HAS_KEYBOARD, BOARD_CARDPUTER
         self.vm = vm
         self.store = Store(vm.storage, bool(BOARD_HAS_SD))
         from .sound import Sound
         self.sound = Sound(vm)
         self.options = self.store.preferences()
+        self.low_memory = BOARD_ID == BOARD_CARDPUTER
+        self.view3d_available = not self.low_memory
+        if not self.view3d_available:self.options['view3d']=False
         self.split = self.options['split']
         self.game = Game(self.options)
         self._resume_game=None
         self._resume_pending=self.store.has_resume(self.options['save'])
+        if self.low_memory:
+            from .render_compact import Renderer
+        else:
+            from .render import Renderer
         self.renderer = Renderer(vm.draw, BOARD_ID in (4, 5), BOARD_ID in (12, 17), bool(BOARD_HAS_TOUCH), bool(BOARD_HAS_KEYBOARD))
+        self.multiplayer = None
+        self.store.on_error = self.log_event
         self.screen, self.menu_index = 'home', 0
         self.menu_parents = {}
         self.started, self.closed = False, False
@@ -68,7 +77,7 @@ class App:
         self._resume_pending=False
 
     def prepare_ai(self):
-        if self.game.mode!=1:
+        if self.game.mode in (0,2):
             # Import before the game clock starts, not on the first CPU turn.
             from .ai import Search
 
@@ -79,10 +88,14 @@ class App:
             if 2024 <= t[0] <= 2099: self.game.date = '%04d.%02d.%02d' % t[:3]
         except (ValueError, OSError): pass
 
+    def log_event(self, stage, detail='', error=None):
+        diagnostic_event(self,stage,detail,error)
+
     def save(self, archive=False):
         if not self.started: return True
         if not self.store.save(self.game, self.options['save'], archive):
             self.message = self.store.error
+            self.log_event('save',self.store.error)
             return False
         return True
 
@@ -98,84 +111,30 @@ class App:
         self.notation_focus = False
 
     def items(self):
-        sd = self.store.available
         if self.screen == 'home':
-            return [('Play', 'setup', True),
+            return [('Play', 'setup', True), ('Multiplayer', 'multiplayer', True),
                     ('Continue', 'continue', self.started or self._resume_pending or bool(self._resume_game)),
-                    ('Previous games', 'library', sd), ('Options', 'options', True),
+                    ('Previous games', 'library', self.store.available), ('Options', 'options', True),
                     ('Exit', 'exit', True)]
-        if self.screen == 'setup':
-            o=self.options
-            rows=[('Players: '+('Computer','Local two-player','CPU vs CPU')[o['mode']],('option','mode'),True)]
-            levels=('Easy','Medium','Hard')
-            if o['mode']==2:
-                rows.extend([('White CPU: '+levels[o['white_level']],('option','white_level'),True),
-                             ('Black CPU: '+levels[o['black_level']],('option','black_level'),True)])
-            else:
-                if o['mode']==0:
-                    rows.extend([('Your side: '+('White' if o['human']==1 else 'Black'),('option','human'),True),
-                                 ('Computer: '+levels[o['level']],('option','level'),True)])
-                for side,key in ((1,'white_name'),(-1,'black_name')):
-                    if o['mode']==1 or o['human']==side:
-                        label='White' if side==1 else 'Black'
-                        rows.append((label+' name: '+(o[key] or label),('player_name',key),True))
-            rows.append(('Clock: '+TIME_LABELS[o['time']],('option','time'),True))
-            if o['time']==6: rows.append(('Custom minutes: '+str(o['custom_minutes']),('option','custom_minutes'),True))
-            if o['mode']==2: rows.append(('Auto-save: PGN + history' if sd else 'CPU games require SD','info',False))
-            return rows+[('Start game','start',sd or o['mode']!=2),('Back','back',True)]
-        if self.screen == 'end':
-            return [('Review board','board',True),('Play again','setup',True),('Main menu','home',True)]
-        if self.screen == 'options':
-            o=self.options
-            reason='SD card unavailable' if self.store.has_sd else 'SD card required'
-            return [('Board view: '+('3D' if o['view3d'] else '2D'),('option','view3d'),not self.renderer.monochrome),
-                    ('3D camera: '+CAMERA_NAMES[o.get('camera3d',0)],('option','camera3d'),o['view3d'] and self.rotation_allowed()),
-                    ('3D zoom: '+str(o.get('zoom3d',100))+'%',('option','zoom3d'),o['view3d'] and self.rotation_allowed()),
-                    ('3D rotation: '+str(round(o['angle3d'],1))+' deg',('option','angle3d'),o['view3d'] and self.rotation_allowed()),
-                    ('Startup splash: '+('On' if o['splash'] else 'Off'),('option','splash'),True),
-                    ('Default view: '+('Board + moves' if o['split'] else 'Board'),('option','split'),True),
-                    ('Save games: '+(SAVE_LABELS[o['save']] if sd else reason),('option','save'),sd),
-                    ('Graphics: '+('Basic (fallback)' if self.renderer.assets.error else 'Assets' if o['assets'] and sd else 'Basic'),('option','assets'),sd),
-                    ('Board: '+LABELS[o['board']],('option','board'),sd and o['assets']),
-                    ('Pieces: '+LABELS[o['pieces']],('option','pieces'),sd and o['assets']),
-                    ('UI: '+LABELS[o['ui']],('option','ui'),sd and o['assets']),
-                    ('Sound: '+('On' if o['sound'] else 'Off'),('option','sound'),self.sound.available),
-                    ('Recheck SD / assets','recheck',True),('Back','back',True)]
-        if self.screen == 'confirm':
-            return [('Yes', 'confirmed', True), ('Cancel', 'back', True)]
-        if self.screen == 'promotion':
-            return [(name,('promote',kind),True) for name,kind in (('Queen',5),('Rook',4),('Bishop',3),('Knight',2))]+[('Cancel','back',True)]
-        if self.screen == 'replay_info':
-            g=self.replay
-            return [('View replay','board',True), ('Name: '+(g.name or 'Unnamed'),'name',sd), ('Date: '+g.date,'info',False),
-                    ('White: '+g.players()[0],'info',False),('Black: '+g.players()[1],'info',False),
-                    ('Result: '+g.result,'info',False),('Moves: '+str(len(g.moves))+' ply','info',False),
-                    ('Export again','export_replay',sd and bool((self.replay or self.game).save_mode(self.options['save']))),
-                    ('Delete game',('delete',self.replay_id),sd),
-                    ('Back to library','replay_library',True)]
-        if self.screen == 'library':
-            rows=[]
-            for ident,game in self.library_games:
-                label=((game.name or ident)+' '+game.result+' '+str(len(game.moves))+' ply') if game else ident+' (damaged)'
-                rows.append((label,('replay' if game else 'delete',ident),True))
-            rows.extend([('Previous page','page_back',self.library_page>0),
-                         ('Next page','page_next',(self.library_page+1)*5<len(self.library_ids)),('Back','back',True)])
-            return rows
-        if self.replay:
-            return [('Return to replay','board',True),('Previous move','prev',True),('Next move','next',True),
-                    ('Start position','first',True),('Final position','last',True),
-                    ('Pause replay' if self.autoplay else 'Autoplay','autoplay',bool(self.replay.moves)),
-                    ('2D / 3D (Tab)','view',not self.renderer.monochrome),('Flip board','flip',True),('Camera (F5)', 'rotate3d',self.options['view3d'] and self.rotation_allowed()),
-                    ('Notation panel (N)','toggle_notation',True),('Close replay','close_replay',True)]
-        return [('Return to board','board',True),('2D / 3D (Tab)','view',not self.renderer.monochrome),
-                ('Notation panel (N)','toggle_notation',True),('Flip board','flip',True),('Camera (F5)', 'rotate3d',self.options['view3d'] and self.rotation_allowed()),
-                ('Undo','undo',bool(self.game.moves)),('Options','options',True),
-                ('Name: '+(self.game.name or 'Unnamed'),'name',True),
-                ('Save game now','save',sd and bool((self.replay or self.game).save_mode(self.options['save']))),
-                ('Previous games','library',sd),('New game','setup',True),
-                ('Resign','resign',self.game.result=='*'),('Main menu','home',True)]
+        if self.screen.startswith('net') and self.multiplayer: return self.multiplayer.items()
+        from .app_items import items
+        rows=items(self)
+        if self.low_memory:
+            hidden=('view','rotate3d')
+            options=('view3d','camera3d','zoom3d','angle3d','assets','board','pieces','ui')
+            rows=[row for row in rows if row[1] not in hidden and not (isinstance(row[1],tuple) and row[1][0]=='option' and row[1][1] in options)]
+        return rows
+
+    def release_setup(self):
+        import sys, gc
+        import chess_game
+        for name in ('app_items', 'app_actions'):
+            sys.modules.pop('chess_game.' + name, None)
+            if hasattr(chess_game, name): delattr(chess_game, name)
+        gc.collect()
 
     def title(self):
+        if self.screen.startswith('net'): return {'net':'Multiplayer','net_wait':'Connection','net_games':'LAN games'}.get(self.screen,'Multiplayer')
         if self.screen=='end': return self.result_title()
         if self.screen=='promotion': return 'Promote pawn'
         if self.screen=='confirm':
@@ -185,25 +144,25 @@ class App:
         if self.screen=='setup': return 'New game'
         if self.screen=='library': return 'Previous games %d/%d' % (self.library_page+1,max(1,(len(self.library_ids)+4)//5))
         if self.game.result!='*' and not self.replay: return self.game.reason+' '+self.game.result
-        if self.screen=='game' and not self.replay: return 'Game paused'
+        if self.screen=='game' and not self.replay: return 'Multiplayer game' if self.game.mode==3 else 'Game paused'
         return 'PicoChess Replay' if self.replay else 'PicoChess'
 
     def result_title(self):
         result=self.game.result
         if result=='1/2-1/2': return 'Draw'
         winner=1 if result=='1-0' else -1
-        if self.game.mode: return 'White wins' if winner==1 else 'Black wins'
+        if self.game.mode in (1,2): return 'White wins' if winner==1 else 'Black wins'
         return 'You win!' if winner==self.game.human else 'You lose'
 
     def result_art(self):
         if self.game.result in ('*','1/2-1/2'): return None
         winner=1 if self.game.result=='1-0' else -1
-        outcome='victory' if self.game.mode or winner==self.game.human else 'defeat'
-        side=winner if self.game.mode else self.game.human
+        outcome='victory' if self.game.mode in (1,2) or winner==self.game.human else 'defeat'
+        side=winner if self.game.mode in (1,2) else self.game.human
         return outcome+('_white' if side==1 else '_black')
 
     def draw(self):
-        if self.screen in ('name','player_name','custom_time'): return
+        if self.screen in ('name','player_name','custom_time','net_address'): return
         if self.screen=='board': self.renderer.board(self)
         elif self.screen=='home': self.renderer.home(self)
         else: self.renderer.menu(self,self.title(),self.items(),self.menu_index)
@@ -257,10 +216,25 @@ class App:
         if self.replay_index==len(self.replay.moves): self.autoplay=False
         self.dirty=True
 
+    def cpu_turn(self):
+        if self.game.mode==3:
+            return bool(self.multiplayer and self.multiplayer.cpu_turn())
+        return self.game.cpu_turn()
+
     def rotation_allowed(self):
         return bool(self.replay) or self.search is None or self.search.done
 
     def change_option(self, value, direction):
+        if value in ('net_cpu','net_level'):
+            if value=='net_cpu':self.multiplayer.cpu=not self.multiplayer.cpu
+            else:self.multiplayer.level=(self.multiplayer.level+direction)%3
+            self.search=None;self.selected=None;self.destinations=()
+            self.clear_move_notice();self.dirty=True;return
+        if value=='net_transport':
+            kinds=('Wi-Fi','Internet')
+            self.multiplayer.kind=kinds[(kinds.index(self.multiplayer.kind)+direction)%len(kinds)]
+            self.dirty=True;return
+        if value=='view3d' and not self.view3d_available:return
         if value in ('angle3d','camera3d','zoom3d') and not self.rotation_allowed():return
         if value in ('assets','split','sound','splash','view3d'): self.options[value]=not self.options[value]
         elif value=='zoom3d': self.options[value]=max(70,min(130,self.options.get(value,100)+direction*10))
@@ -280,158 +254,33 @@ class App:
 
     def action(self, action):
         self.message=''
-        if isinstance(action,tuple):
-            kind,value=action
-            if kind=='option':
-                if value=='custom_minutes': self.action('custom_time')
-                else: self.change_option(value,1)
-            elif kind=='zoom':
-                if not self.rotation_allowed():return
-                self.options['zoom3d']=max(70,min(130,self.options.get('zoom3d',100)+value*10))
-            elif kind=='camera':
-                if not self.rotation_allowed():return
-                self.options['camera3d']=(self.options.get('camera3d',0)+value)%len(CAMERA_NAMES)
-                self.options['angle3d']=0
-            elif kind=='rotate':
-                if not self.rotation_allowed():return
-                self.options['angle3d']=(self.options['angle3d']+value*5)%360
-            elif kind=='player_name':
-                self.name_parent=self.screen;self.player_name_key=value
-                kb=self.vm.keyboard;kb.reset();kb.title=('White' if value=='white_name' else 'Black')+' player / Enter: save'
-                kb.response=self.options[value];self.screen='player_name'
-            elif kind=='option_forward': self.change_option(value,1)
-            elif kind=='option_back': self.change_option(value,-1)
-            elif kind=='promote': self.commit((self.selected,self.promotion_to,value))
-            elif kind=='replay': self.open_replay(value)
-            elif kind=='delete':
-                self.pending=('delete',value); self.menu('confirm'); self.menu_index=1
-                self.message='Removes archive, PGN and TXT'
-            elif kind=='square':
-                if self.rotation_mode and self.renderer.active_3d:return
-                if self.selected==value and not self.replay and not self.motion:
-                    self.selected=None; self.destinations=(); self.clear_move_notice()
-                else:
-                    self.cursor=value; self.select()
-            elif kind=='menu_page':
-                self.menu_index=value
-            elif kind=='scroll_moves':
-                count=len((self.replay or self.game).moves)
-                self.notation_scroll=max(0,min(max(0,count-1),self.notation_scroll+value))
-            elif kind=='footer':
-                self.action(('view','menu','autoplay' if self.replay else 'notation')[value])
-            elif kind=='notation':
-                if self.replay: self.seek(value+1)
-                else: self.notation_focus=True
-            elif kind=='menu':
-                self.menu_index=value
-                item=self.items()[value]
-                if item[2]: self.action(item[1])
-                else: self.message='Choose a save format in Options' if item[1]=='save' else 'Unavailable'
-            elif kind=='back': self.action('back')
-            self.dirty=True; return
-        if action=='custom_time':
-            self.edit_parent=self.screen
-            kb=self.vm.keyboard;kb.reset();kb.title='Minutes (1-180)'
-            kb.response=str(self.options['custom_minutes']);self.screen='custom_time'
-        elif action=='name':
-            self.name_parent=self.screen
-            kb=self.vm.keyboard; kb.reset(); kb.title='Game name / Enter: save'
-            kb.response=(self.replay or self.game).name
-            self.screen='name'
-        elif action=='home':
-            self.menu('home')
-        elif action=='continue':
-            if self.started: self.screen='board'; self.last_ms=ticks_ms()
-            elif self.resume_game: self.action('resume')
-            else: self.message='No valid saved game available'; self.dirty=True
-        elif action=='resume' and self.resume_game:
-            self.game,self.resume_game=self.resume_game,None
-            self.prepare_ai()
-            self.started=True; self.split=self.options['split']
-            self.screen='board'; self.last_ms=ticks_ms()
-            self.flipped=self.game.human==-1 and not self.game.mode
-        elif action in ('setup','options','menu'):
-            self.menu('game' if action=='menu' else action)
-        elif action=='board': self.screen='board'
-        elif action=='back':
-            if self.screen=='promotion': self.screen='board'
-            elif self.screen=='replay_info': self.action('replay_library')
-            elif self.screen in ('options','setup','library','confirm'):
-                self.menu(self.menu_parents.get(self.screen,'game' if self.started or self.replay else 'home'), remember_parent=False)
-            elif self.screen=='home': self.action('exit')
-            else: self.screen='board'
-        elif action=='start':
-            if (self.game.moves and self.game.result=='*') or (self.resume_game and self.resume_game.result=='*'): self.pending='start'; self.menu('confirm')
-            else: self.new_game()
-        elif action=='confirmed':
-            pending=self.pending; self.pending=None
-            if isinstance(pending,tuple) and pending[0]=='delete':
-                if self.store.delete(pending[1]):
-                    self.action('replay_library'); self.message='Deleted game '+pending[1]
-                else:
-                    self.pending=pending; self.menu_index=1; self.message=self.store.error
-            elif pending=='start': self.new_game()
-            elif pending=='resign':
-                self.game.resign(); self.search=None; self.motion=None; self.save(True); self.menu('end')
-            elif pending=='exit': self.vm.back()
-        elif action=='view':
-            self.options['view3d']=not self.options['view3d'] and not self.renderer.monochrome
-            self.notation_focus=False;self.rotation_mode=False
-            if self.screen not in ('promotion','confirm'): self.screen='board'
-        elif action=='toggle_notation':
-            self.split=not self.split;self.notation_focus=False;self.notation_scroll=-1
-            self.rotation_mode=False;self.screen='board'
-        elif action=='rotate3d':
-            if not self.rotation_allowed():return
-            self.rotation_mode=not self.rotation_mode;self.notation_focus=False;self.screen='board'
-        elif action=='flip': self.flipped=not self.flipped; self.screen='board'
-        elif action=='notation':
-            self.split=True
-            self.notation_focus=not self.notation_focus; self.screen='board'
-            self.notation_scroll=max(0,len((self.replay or self.game).moves)-5) if self.notation_focus else -1
-        elif action=='undo':
-            self.clear_move_notice()
-            self.search=None; self.motion=None
-            if self.game.undo() and self.game.cpu_turn(): self.game.undo()
-            self.selected=None; self.destinations=(); self.save(); self.screen='board'
-        elif action=='resign': self.pending='resign'; self.menu('confirm')
-        elif action=='save':
-            if (self.replay or self.game).save_mode(self.options['save']) and self.store.available:
-                if self.save(True): self.message='Saved '+self.game.game_id+' ('+SAVE_LABELS[self.game.save_mode(self.options['save'])]+')'
-            else: self.message='Choose a save format in Options'
-        elif action=='library': self.library()
-        elif action in ('page_back','page_next'):
-            self.library_page+=1 if action=='page_next' else -1
-            self.load_page(); self.menu_index=0
-        elif action=='export_replay':
-            if (self.replay or self.game).save_mode(self.options['save']) and self.store.available:
-                if self.store.export(self.replay,self.options['save']): self.message='Exported '+self.replay.game_id
-                else: self.message=self.store.error
-        elif action=='replay_library':
-            self.motion=None
-            self.replay=self.replay_position=None; self.autoplay=False; self.library(returning=True)
-        elif action=='close_replay':
-            self.motion=None
-            self.replay=self.replay_position=None; self.autoplay=False; self.notation_scroll=-1
-            self.screen='board' if self.started else 'home'
-        elif action in ('prev','next','first','last'):
-            self.seek({'prev':self.replay_index-1,'next':self.replay_index+1,'first':0,'last':len(self.replay.moves)}[action])
-            self.screen='board'
-        elif action=='autoplay':
-            if self.replay:
-                if self.autoplay or not self.replay.moves: self.autoplay=False
-                else:
-                    if self.replay_index==len(self.replay.moves): self.seek(0)
-                    self.autoplay=True
-                self.replay_ms=ticks_ms(); self.screen='board'
-        elif action=='recheck':
-            self.store.recheck(); self.renderer.assets.key=None
-            self.message='SD available' if self.store.available else self.store.error
-        elif action=='exit':
-            if self.game.save_mode(self.options['save']) and not self.save():
-                self.pending='exit'; self.menu('confirm')
-            else: self.vm.back()
-        self.dirty=True
+        if action=='multiplayer':
+            self.release_setup()
+            self.renderer.view_module('menu')
+            if self.multiplayer is None:
+                # Release direction frames before importing the network lobby.
+                if self.renderer.board3d:self.renderer.board3d.close();self.renderer.board3d=None
+                self.renderer.active_3d=False;self.renderer.board_key=None
+                self.renderer.sprite_cache.clear();self.renderer.assets.clear()
+                self.motion=None;self.search=None
+                import gc
+                gc.collect()
+                from .multiplayer import Multiplayer
+                self.multiplayer=Multiplayer(self)
+            self.multiplayer.open();return
+        if (isinstance(action,str) and action.startswith('net_')) or (isinstance(action,tuple) and action[0] in ('net_game','net_online_game')):
+            if action in ('net_host','net_join'):self.release_setup()
+            try:self.multiplayer.action(action)
+            except (OSError,ValueError,MemoryError) as e:
+                self.message=str(e);self.log_event('network-action',str(e),e)
+            self.dirty=True;return
+        if self.multiplayer and self.multiplayer.session and action in ('setup','start','undo','home','library'):
+            self.message='Disconnect multiplayer first';self.dirty=True;return
+        from .app_actions import action as handle
+        result=handle(self, action)
+        del handle
+        if self.low_memory and self.screen=='board':self.release_setup()
+        return result
 
     def new_game(self):
         if self.options['mode']==2 and not self.store.recheck():
@@ -496,9 +345,14 @@ class App:
         self.threats = ()
 
     def select(self):
+        if self.game.mode==3:
+            s=self.multiplayer.session if self.multiplayer else None
+            if not s or not s.can_play():
+                self.move_notice='Waiting for opponent' if s and s.ready else 'Multiplayer disconnected'
+                self.dirty=True;return
         if self.motion or self.replay or self.game.result!='*': return
         p=self.game.position
-        if self.game.cpu_turn(): return
+        if self.cpu_turn(): return
         if self.selected is not None:
             choices=[m for m in p.legal() if m[0]==self.selected and m[1]==self.cursor]
             if choices:
@@ -519,6 +373,12 @@ class App:
         self.dirty=True
 
     def commit(self, move):
+        if self.game.mode==3:
+            if self.multiplayer and self.multiplayer.session:
+                self.multiplayer.session.play(move)
+                self.search=None
+                self.selected=None;self.destinations=();self.screen='board';self.dirty=True
+            return
         motion=Motion(self.game.position.board,move)
         if self.game.play(move):
             self.clear_move_notice()
@@ -645,7 +505,20 @@ class App:
         return button
 
     def run(self):
+        try:self.run_frame()
+        except Exception as e:
+            self.log_event('frame',str(e),e)
+            raise
+
+    def run_frame(self):
         now=ticks_ms(); elapsed=max(0,ticks_diff(now,self.last_ms)); self.last_ms=now
+        if self.multiplayer:
+            try:self.multiplayer.poll(now)
+            except (OSError,ValueError,MemoryError) as e:
+                self.message=str(e);self.dirty=True
+                self.log_event('network-poll',str(e),e)
+        if self.screen=='net_address':
+            self.multiplayer.edit_address();return
         if self.screen in ('name','player_name'):
             self.run_name(); return
         if self.screen=='custom_time':
@@ -665,7 +538,7 @@ class App:
                 self.result_pending_ms=None
                 self.menu('end')
         cpu_wait=self.cpu_settled_ms is not None and ticks_diff(now,self.cpu_settled_ms)<200
-        if self.screen=='board' and not self.replay and not animating and not (cpu_wait and self.game.cpu_turn()):
+        if self.game.mode!=3 and self.screen=='board' and not self.replay and not animating and not (cpu_wait and self.game.cpu_turn()):
             clock_elapsed=elapsed
             if self.cpu_settled_ms is not None and self.game.cpu_turn():
                 clock_elapsed=min(elapsed,max(0,ticks_diff(now,self.cpu_settled_ms)-200))
@@ -684,15 +557,20 @@ class App:
                 if not self.motion and self.autoplay and ticks_diff(now,self.replay_ms)>=1000:
                     self.replay_ms=now; self.seek(self.replay_index+1)
             # Leave the settled board visible for 200 ms before CPU search.
-            elif not animating and not cpu_wait and not self.motion and self.game.result=='*' and self.game.cpu_turn():
+            elif not animating and not cpu_wait and not self.motion and self.game.result=='*' and self.cpu_turn():
                 if self.search is None:
                     from .ai import Search
                     self.rotation_mode=False
-                    self.search=Search(self.game.position,self.game.ai_level(),self.game.keys); self.dirty=True
+                    self.search=Search(self.game.position,self.multiplayer.level if self.game.mode==3 else self.game.ai_level(),self.game.keys); self.dirty=True
                 move=self.search.step()
                 if move is not None:
+                    # Release the completed search before animation/history allocations.
+                    self.search=None
                     # Account for this slice before accepting a move at the flag.
-                    end=ticks_ms(); self.game.tick(max(0,ticks_diff(end,self.last_ms))); self.last_ms=end
+                    end=ticks_ms()
+                    if self.game.mode==3:self.multiplayer.session.poll(end)
+                    else:self.game.tick(max(0,ticks_diff(end,self.last_ms)))
+                    self.last_ms=end
                     if self.game.result=='*': self.commit(move)
                     else: self.search=None; self.save(True); self.menu('end')
             second=(self.game.clocks[0]//1000,self.game.clocks[1]//1000)
@@ -703,7 +581,15 @@ class App:
 
     def close(self):
         self.closed=True
-        if self.screen in ('name','player_name','custom_time'): self.vm.keyboard.reset()
+        if self.multiplayer:
+            self.multiplayer.close()
+            job=self.multiplayer.internet
+            if job and not job.finished:
+                from time import sleep_ms
+                end=ticks_ms()
+                while not job.finished and ticks_diff(ticks_ms(),end)<2000:
+                    job.poll(ticks_ms());sleep_ms(10)
+        if self.screen in ('name','player_name','custom_time','net_address'): self.vm.keyboard.reset()
         self.motion=None
         self.save()
         self.search=None

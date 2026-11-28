@@ -211,7 +211,11 @@ class Position:
                 if m[1] == self.ep and abs(self.board[m[0]]) == PAWN:
                     ep = self.ep
                     break
-        return bytes([self.board[s] + 6 for s in SQUARES] + [self.turn + 1, self.castle, ep + 1])
+        # Avoid two temporary integer lists for every history/search key.
+        key = bytearray(67)
+        for i in range(64): key[i] = self.board[SQUARES[i]] + 6
+        key[64], key[65], key[66] = self.turn + 1, self.castle, ep + 1
+        return bytes(key)
 
     def insufficient(self):
         minor = []

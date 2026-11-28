@@ -1022,12 +1022,15 @@
     },
     {
         "title": "PicoChess",
-        "description": "Chess with local, computer and CPU-vs-CPU play, adjustable difficulty, clocks, named saved games, replay and PGN/TXT export. Keyboard and touch controls, selectable themes and move sounds. Pure Python chess rules and AI; no chess-specific firmware module required.",
+        "description": "Chess with local, computer, CPU-vs-CPU, Wi-Fi LAN and Internet play. Discover open games, choose a human or CPU player, use clocks, and save named games for replay and PGN/TXT export. Keyboard and touch controls, themes and move sounds, plus a lightweight readable Cardputer interface. Pure Python rules and AI; no chess-specific firmware module required.",
         "file_structure": [
             "picoware/apps_unfrozen/games/PicoChess.py",
             "picoware/apps_unfrozen/games/chess_game/__init__.py",
             "picoware/apps_unfrozen/games/chess_game/ai.py",
             "picoware/apps_unfrozen/games/chess_game/app.py",
+            "picoware/apps_unfrozen/games/chess_game/app_items.py",
+            "picoware/apps_unfrozen/games/chess_game/app_actions.py",
+            "picoware/apps_unfrozen/games/chess_game/diagnostics.py",
             "picoware/apps_unfrozen/games/chess_game/art.py",
             "picoware/apps_unfrozen/games/chess_game/board3d.py",
             "picoware/apps_unfrozen/games/chess_game/native_pieces.py",
@@ -1063,6 +1066,8 @@
             "picoware/apps_unfrozen/games/chess_game/basic.py",
             "picoware/apps_unfrozen/games/chess_game/model.py",
             "picoware/apps_unfrozen/games/chess_game/render.py",
+            "picoware/apps_unfrozen/games/chess_game/render_board.py",
+            "picoware/apps_unfrozen/games/chess_game/render_menu.py",
             "picoware/apps_unfrozen/games/chess_game/rules.py",
             "picoware/apps_unfrozen/games/chess_game/scene.py",
             "picoware/apps_unfrozen/games/chess_game/sound.py",
@@ -1079,8 +1084,16 @@
             "picoware/apps_unfrozen/games/chess_game/assets/rotating_pieces_2.bin",
             "picoware/apps_unfrozen/games/chess_game/assets/rotating_pieces_2.bin.332",
             "picoware/apps_unfrozen/games/chess_game/assets/rotating_pieces_3.bin",
-            "picoware/apps_unfrozen/games/chess_game/assets/rotating_pieces_3.bin.332"
+            "picoware/apps_unfrozen/games/chess_game/assets/rotating_pieces_3.bin.332",
+            "picoware/apps_unfrozen/games/chess_game/net_channel.py",
+            "picoware/apps_unfrozen/games/chess_game/net_wifi.py",
+            "picoware/apps_unfrozen/games/chess_game/net_internet.py",
+            "picoware/apps_unfrozen/games/chess_game/net_lobby.py",
+            "picoware/apps_unfrozen/games/chess_game/net_game.py",
+            "picoware/apps_unfrozen/games/chess_game/multiplayer.py",
+            "picoware/apps_unfrozen/games/chess_game/draw_helpers.py",
+            "picoware/apps_unfrozen/games/chess_game/render_compact.py"
         ],
-        "version": "1.0"
+        "version": "1.1"
     }
 ]

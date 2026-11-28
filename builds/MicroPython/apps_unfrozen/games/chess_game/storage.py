@@ -10,6 +10,7 @@ SAVE_LABELS = ('Nothing', 'TXT', 'PGN', 'PGN + TXT')
 class Store:
     def __init__(self, storage, has_sd=True):
         self.storage, self.has_sd = storage, has_sd
+        self.on_error = None
         self.available = False
         self.error = ''
         self.recheck()
@@ -24,22 +25,37 @@ class Store:
             if not self.storage.exists(path) and not self.storage.mkdir(path):
                 raise OSError('Cannot create ' + path)
 
+    def replace(self, path):
+        s=self.storage;temp=path+'.tmp';backup=path+'.bak'
+        if s.exists(backup) and not s.remove(backup):raise OSError('Cannot rotate backup')
+        if s.exists(path) and not s.rename(path,backup):raise OSError('Cannot back up '+path)
+        if not s.rename(temp,path):
+            if s.exists(backup):s.rename(backup,path)
+            raise OSError('Cannot replace '+path)
+
+    def atomic_stream(self, path, chunks):
+        # Fixed-size write/readback buffers; never hold two complete files.
+        temp=self.storage.vfs_prefix+'/'+path+'.tmp'
+        with open(temp,'wb') as target:
+            for block in blocks(chunks()):
+                if target.write(block)!=len(block):raise OSError('Cannot write '+path)
+        with open(temp,'rb') as source:
+            for block in blocks(chunks()):
+                if source.read(len(block))!=block:raise OSError('Cannot verify '+path)
+            if source.read(1):raise OSError('Cannot verify '+path)
+        self.replace(path)
+
     def atomic(self, path, text):
-        s = self.storage
-        temp, backup = path + '.tmp', path + '.bak'
-        if not s.write(temp, text): raise OSError('Cannot write ' + path)
-        if s.read(temp) != text: raise OSError('Cannot verify ' + path)
-        if s.exists(backup) and not s.remove(backup): raise OSError('Cannot rotate backup')
-        if s.exists(path) and not s.rename(path, backup): raise OSError('Cannot back up ' + path)
-        if not s.rename(temp, path):
-            if s.exists(backup): s.rename(backup, path)
-            raise OSError('Cannot replace ' + path)
+        self.atomic_stream(path,lambda:(text[i:i+128] for i in range(0,len(text),128)))
+
+    def atomic_json(self, path, data):
+        self.atomic_stream(path,lambda:json_chunks(data))
 
     def read_json(self, path, validate=None):
         for candidate in (path, path + '.bak'):
             try:
                 if not self.storage.exists(candidate): continue
-                data = json.loads(self.storage.read(candidate))
+                with open(self.storage.vfs_prefix+'/'+candidate) as source:data=json.load(source)
                 return validate(data) if validate else data
             except (ValueError, TypeError, KeyError, IndexError, OSError):
                 pass
@@ -68,7 +84,7 @@ class Store:
         if not self.available: return False
         try:
             self.directories()
-            self.atomic(ROOT + '/options.json', json.dumps(options))
+            self.atomic_json(ROOT + '/options.json', options)
             return True
         except OSError as e:
             self.error = str(e)
@@ -100,32 +116,31 @@ class Store:
             number += 1
         raise OSError('Game ID limit reached')
 
-    def save(self, game, mode, archive=False):
+    def save(self, game, mode, archive=False, checkpoint=False):
         mode = game.save_mode(mode)
-        archive = archive or game.mode == 2
+        archive = archive or game.mode in (2, 3)
         # This gate precedes every directory/write/ID operation.
         if not mode: return True
         if not self.recheck(): return False
         try:
             self.directories()
             if game.game_id is None: game.game_id = self.allocate()
-            data = game.record()
-            self.atomic(ROOT + '/active.json', json.dumps(data))
-            if archive or game.result != '*' or self.storage.exists(GAMES + '/' + game.game_id + '.json'):
+            self.atomic_stream(ROOT + '/active.json', game.record_chunks)
+            if not checkpoint and (archive or game.result != '*' or self.storage.exists(GAMES + '/' + game.game_id + '.json')):
                 base = GAMES + '/' + game.game_id
-                self.atomic(base + '.json', json.dumps(data))
+                self.atomic_stream(base + '.json', game.record_chunks)
                 self.write_exports(game, mode)
             self.error = ''
             return True
         except (OSError, ValueError, MemoryError) as e:
             self.error = 'Save failed: ' + str(e)
+            if self.on_error:self.on_error('save-error',self.error,e)
             return False
 
     def write_exports(self, game, mode):
         base = GAMES + '/' + game.game_id
-        text = game.pgn()
-        if mode in (1, 3): self.atomic(base + '.txt', text)
-        if mode in (2, 3): self.atomic(base + '.pgn', text)
+        if mode in (1, 3): self.atomic_stream(base + '.txt', game.pgn_chunks)
+        if mode in (2, 3): self.atomic_stream(base + '.pgn', game.pgn_chunks)
 
     def export(self, game, mode):
         mode = game.save_mode(mode)
@@ -141,7 +156,7 @@ class Store:
     def has_resume(self, preference):
         if not self.available: return False
         data=self.read_json(ROOT+'/active.json')
-        return bool(isinstance(data,dict) and (preference or data.get('mode')==2))
+        return bool(isinstance(data,dict) and (preference or data.get('mode') in (2,3)))
 
     def resume(self):
         if self.available: return self.read_json(ROOT + '/active.json', Game.restore)
@@ -208,3 +223,36 @@ class Store:
         except (OSError, MemoryError) as e:
             self.error = 'Rename failed: ' + str(e)
             return False
+
+
+def json_chunks(value):
+    if isinstance(value,dict):
+        yield '{'
+        first=True
+        for key,item in value.items():
+            if not first:yield ','
+            first=False
+            yield json.dumps(key);yield ':'
+            yield from json_chunks(item)
+        yield '}'
+    elif isinstance(value,(list,tuple)):
+        yield '['
+        for i,item in enumerate(value):
+            if i:yield ','
+            yield from json_chunks(item)
+        yield ']'
+    else:yield json.dumps(value)
+
+
+def blocks(chunks):
+    buffer=bytearray()
+    for text in chunks:
+        data=text.encode()
+        offset=0
+        while offset<len(data):
+            count=min(256-len(buffer),len(data)-offset)
+            buffer.extend(data[offset:offset+count]);offset+=count
+            if len(buffer)==256:
+                yield buffer
+                buffer=bytearray()
+    if buffer:yield buffer

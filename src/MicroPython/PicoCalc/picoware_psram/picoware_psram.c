@@ -348,15 +348,13 @@ static void psram_free(uint32_t addr, uint32_t size)
     }
 }
 
-// Keep commands below the RP PIO's 8-bit nibble-count limit and within
-// 64-byte boundaries. This also handles unaligned pointers and tail bytes.
 void picoware_psram_write_data(uint32_t addr, const void *data, size_t length)
 {
     psram_ensure_init();
     const uint8_t *bytes = (const uint8_t *)data;
     while (length > 0)
     {
-        size_t count = 64 - (addr & 63);
+        size_t count = PSRAM_CHUNK_SIZE - (addr & (PSRAM_CHUNK_SIZE - 1));
         if (count > length)
             count = length;
         psram_qspi_write(&psram_instance, addr, bytes, count);
@@ -372,7 +370,7 @@ void picoware_psram_read_data(uint32_t addr, void *data, size_t length)
     uint8_t *bytes = (uint8_t *)data;
     while (length > 0)
     {
-        size_t count = 64 - (addr & 63);
+        size_t count = PSRAM_CHUNK_SIZE - (addr & (PSRAM_CHUNK_SIZE - 1));
         if (count > length)
             count = length;
         psram_qspi_read(&psram_instance, addr, bytes, count);

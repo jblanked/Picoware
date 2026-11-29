@@ -107,6 +107,7 @@ static fat32_error_t fat32_mount_unlocked(void);
 static bool fat32_is_ready_unlocked(void);
 static fat32_error_t fat32_open_unlocked(fat32_file_t *file, const char *path);
 static fat32_error_t fat32_dir_read_unlocked(fat32_file_t *dir, fat32_entry_t *dir_entry);
+static bool sector_looks_initialised(const uint8_t *sector);
 
 // Working buffers
 static uint8_t sector_buffer[FAT32_SECTOR_SIZE] __attribute__((aligned(4)));
@@ -1352,6 +1353,8 @@ static fat32_error_t link_entry(fat32_entry_t *entry, const char *path)
         uint32_t sector = cluster_to_sector(cluster) + sector_in_cluster;
 
         CLOSE_AND_RETURN_ON_ERROR(read_sector(sector, sector_buffer));
+        if (!sector_looks_initialised(sector_buffer))
+            past_end = true; // lookups stop here too
 
         for (uint32_t i = 0; i < FAT32_SECTOR_SIZE; i += 32)
         {
@@ -2369,8 +2372,9 @@ static fat32_error_t fat32_dir_read_unlocked(fat32_file_t *dir, fat32_entry_t *d
         return FAT32_OK;
     }
 
-    char filename[FAT32_MAX_FILENAME_LEN + 1];
+    char filename[MAX_LFN_PART * FAT32_DIR_LFN_PART_SIZE + 1]; // 20 parts x 13 chars + NUL
     uint8_t expected_checksum = 0;
+    uint8_t lfn_next = 0;                 // Ordinal of the LFN part expected next (0 = none)
     uint32_t current_sector = 0xFFFFFFFF; // Invalid sector to start with
 
     filename[0] = '\0'; // Reset long filename buffer
@@ -2415,19 +2419,28 @@ static fat32_error_t fat32_dir_read_unlocked(fat32_file_t *dir, fat32_entry_t *d
         {
             // Populate long filename buffer with this entry's name contents
             fat32_lfn_entry_t *lfn_entry = (fat32_lfn_entry_t *)entry;
+            const uint8_t ord = lfn_entry->seq & 0x3F;
             if (lfn_entry->seq & 0x40)
             {
                 // This is the last entry for the long filename and the first entry of the sequence
                 // We are starting to build a new long filename, clear the filename buffer
                 memset(filename, 0, sizeof(filename));
                 expected_checksum = lfn_entry->checksum; // Save checksum for later comparison
+                lfn_next = ord;
             }
 
-            if (lfn_entry->checksum == expected_checksum)
+            // Parts must count down N..1 (N <= 20) with one checksum; drop anything else
+            if (ord >= 1 && ord <= MAX_LFN_PART && ord == lfn_next &&
+                lfn_entry->checksum == expected_checksum)
             {
                 // Copy this entry's part of the long filename into the filename buffer
-                int offset = ((lfn_entry->seq & 0x3F) - 1) * FAT32_DIR_LFN_PART_SIZE;
-                lfn_to_str(lfn_entry, filename + offset);
+                lfn_to_str(lfn_entry, filename + (ord - 1) * FAT32_DIR_LFN_PART_SIZE);
+                lfn_next = ord - 1;
+            }
+            else
+            {
+                filename[0] = '\0'; // Not a valid long name (e.g. stale bytes)
+                lfn_next = 0;
             }
         }
         else
@@ -2436,7 +2449,8 @@ static fat32_error_t fat32_dir_read_unlocked(fat32_file_t *dir, fat32_entry_t *d
             // Now check to see if this is the entry we are looking for
             if (filename[0] != '\0' && expected_checksum == checksum)
             {
-                strcpy(dir_entry->filename, filename);
+                strncpy(dir_entry->filename, filename, FAT32_MAX_FILENAME_LEN);
+                dir_entry->filename[FAT32_MAX_FILENAME_LEN] = '\0';
             }
             else
             {

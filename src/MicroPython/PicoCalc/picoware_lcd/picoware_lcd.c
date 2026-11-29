@@ -63,7 +63,11 @@ static lcd_pixel_t p4_heap_framebuffer[HEAP_BUFFER_SIZE] EXT_RAM_BSS_ATTR
 #endif
 
 static uint16_t palette[256] __attribute__((aligned(4)));
+#if defined(PICOCALC_ESP32_P4)
+static uint16_t lcd_line_buffer[DISPLAY_WIDTH * LCD_CHUNK_LINES] __attribute__((aligned(PPA_OUTPUT_ALIGNMENT)));
+#else
 static uint16_t lcd_line_buffer[DISPLAY_WIDTH * LCD_CHUNK_LINES] __attribute__((aligned(4)));
+#endif
 #if defined(PICOCALC_ESP32_P4)
 static const char *TAG = "picocalc-lcd";
 static ppa_client_handle_t ppa_fill_client;
@@ -666,42 +670,23 @@ void picoware_lcd_swap_region(uint16_t x, uint16_t y, uint16_t width, uint16_t h
                             (lcd_mode == LCD_MODE_PSRAM || heap_framebuffer != NULL);
     if (full_frame && lcd_stream_begin())
     {
-        const uint16_t chunk_lines = LCD_CHUNK_LINES / 2;
-        const size_t buffer_bytes = (size_t)width * chunk_lines * LCD_PIXEL_BYTES;
-        uint8_t *buffers = (uint8_t *)lcd_line_buffer;
-        unsigned buffer_index = 0;
-
-        for (uint16_t row = 0; row < height; row += chunk_lines)
+        for (uint16_t row = 0; row < height; row += LCD_CHUNK_LINES)
         {
-            uint16_t lines = height - row < chunk_lines ? height - row : chunk_lines;
-            uint16_t *destination = (uint16_t *)(buffers + buffer_index * buffer_bytes);
-
-            for (uint16_t line = 0; line < lines; line++)
+            uint16_t lines = height - row < LCD_CHUNK_LINES ? height - row : LCD_CHUNK_LINES;
+            if (lcd_mode == LCD_MODE_PSRAM)
             {
-                uint16_t source_y = y + row + line;
-                if (lcd_mode == LCD_MODE_PSRAM)
+                for (uint16_t line = 0; line < lines; line++)
                 {
-                    psram_read_span(x, source_y, destination + (size_t)line * width, width);
+                    psram_read_span(x, y + row + line,
+                                    &lcd_line_buffer[(size_t)line * width], width);
                 }
-                else
-                {
-                    memcpy(destination + (size_t)line * width,
-                           &heap_framebuffer[(size_t)source_y * DISPLAY_WIDTH + x],
-                           (size_t)width * LCD_PIXEL_BYTES);
-                }
+                lcd_stream_write16(lcd_line_buffer, width, lines);
             }
-
-            size_t pixels = (size_t)width * lines;
-            uint8_t *wire = (uint8_t *)destination;
-            for (size_t i = 0; i < pixels; i++)
+            else
             {
-                uint16_t color = destination[i];
-                wire[i * 2] = (uint8_t)(color >> 8);
-                wire[i * 2 + 1] = (uint8_t)color;
+                lcd_stream_write16(&heap_framebuffer[(size_t)(y + row) * DISPLAY_WIDTH + x],
+                                   width, lines);
             }
-
-            lcd_stream_write(wire, pixels * 2);
-            buffer_index ^= 1;
         }
 
         lcd_stream_end();

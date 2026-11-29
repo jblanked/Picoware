@@ -29,6 +29,8 @@ static bool lcd_srm_copy_enabled;
 static bool lcd_srm_error_logged;
 static esp_err_t lcd_transfer_error = ESP_OK;
 static uint8_t lcd_transfer_buffer[LCD_TRANSFER_BUFFER_BYTES] DMA_ATTR __attribute__((aligned(64)));
+static uint8_t lcd_stream_buffer[2][LCD_TRANSFER_BUFFER_BYTES] DMA_ATTR __attribute__((aligned(64)));
+static uint8_t lcd_stream_buffer_index;
 static size_t lcd_transfer_max_pixels = LCD_TRANSFER_BUFFER_BYTES / 2;
 static spi_transaction_t lcd_stream_transaction;
 static bool lcd_stream_transaction_pending;
@@ -71,10 +73,13 @@ static esp_err_t lcd_transmit(const uint8_t *data, size_t len)
     return err;
 }
 
-static esp_err_t lcd_ppa_srm_copy_to_wire_buffer(const uint16_t *buffer, size_t width, size_t height)
+static esp_err_t lcd_ppa_srm_copy_to_wire_buffer(const uint16_t *buffer, size_t width, size_t height,
+                                                  uint8_t *wire_buffer, size_t wire_buffer_bytes)
 {
-    if (lcd_srm_client == NULL || buffer == NULL || width == 0 || height == 0 ||
-        width > LCD_PPA_MAX_PIXELS || height > LCD_PPA_MAX_PIXELS / width)
+    if (lcd_srm_client == NULL || buffer == NULL || wire_buffer == NULL ||
+        width == 0 || height == 0 ||
+        width > LCD_PPA_MAX_PIXELS || height > LCD_PPA_MAX_PIXELS / width ||
+        width * height > wire_buffer_bytes / 2)
     {
         return ESP_ERR_INVALID_ARG;
     }
@@ -91,8 +96,8 @@ static esp_err_t lcd_ppa_srm_copy_to_wire_buffer(const uint16_t *buffer, size_t 
             .srm_cm = PPA_SRM_COLOR_MODE_RGB565,
         },
         .out = {
-            .buffer = lcd_transfer_buffer,
-            .buffer_size = LCD_TRANSFER_BUFFER_BYTES,
+            .buffer = wire_buffer,
+            .buffer_size = wire_buffer_bytes,
             .pic_w = (uint32_t)width,
             .pic_h = (uint32_t)height,
             .block_offset_x = 0,
@@ -311,7 +316,8 @@ void lcd_write16_buf_2d(const uint16_t *buffer, uint16_t width, uint16_t height)
                 }
 
                 esp_err_t ppa_err =
-                    lcd_ppa_srm_copy_to_wire_buffer(buffer + row * width, width, lines);
+                    lcd_ppa_srm_copy_to_wire_buffer(buffer + row * width, width, lines,
+                                                    lcd_transfer_buffer, LCD_TRANSFER_BUFFER_BYTES);
                 if (ppa_err == ESP_OK)
                 {
                     if (lcd_transmit(lcd_transfer_buffer, pixels * 2) != ESP_OK)
@@ -370,9 +376,58 @@ bool lcd_stream_begin(void)
     lcd_stream_transaction_pending = false;
     lcd_stream_bus_acquired = true;
     lcd_stream_active = true;
+    lcd_stream_buffer_index = 0;
     gpio_set_level(LCD_DCX, 1);
     gpio_set_level(LCD_CSX, 0);
     return true;
+}
+
+void lcd_stream_write16(const uint16_t *buffer, uint16_t width, uint16_t height)
+{
+    if (!lcd_stream_active || buffer == NULL || width == 0 || height == 0)
+    {
+        return;
+    }
+
+    size_t pixels = (size_t)width * height;
+    if (pixels > LCD_TRANSFER_BUFFER_BYTES / 2)
+    {
+        return;
+    }
+
+    uint8_t buffer_index = lcd_stream_buffer_index;
+    uint8_t *wire_buffer = lcd_stream_buffer[buffer_index];
+    esp_err_t ppa_err = ESP_ERR_INVALID_STATE;
+
+    if (lcd_srm_copy_enabled)
+    {
+        ppa_err = lcd_ppa_srm_copy_to_wire_buffer(buffer, width, height,
+                                                  wire_buffer, LCD_TRANSFER_BUFFER_BYTES);
+    }
+
+    if (ppa_err != ESP_OK)
+    {
+        if (lcd_srm_copy_enabled)
+        {
+            if (!lcd_srm_error_logged)
+            {
+                ESP_LOGW(TAG, "PPA SRM stream staging failed; using CPU staging: %s",
+                         esp_err_to_name(ppa_err));
+                lcd_srm_error_logged = true;
+            }
+            lcd_srm_copy_enabled = false;
+        }
+
+        for (size_t i = 0; i < pixels; i++)
+        {
+            uint16_t color = buffer[i];
+            wire_buffer[i * 2] = (uint8_t)(color >> 8);
+            wire_buffer[i * 2 + 1] = (uint8_t)color;
+        }
+    }
+
+    lcd_stream_buffer_index ^= 1;
+    lcd_stream_write(wire_buffer, pixels * 2);
 }
 
 void lcd_stream_write(const uint8_t *bytes, size_t count)

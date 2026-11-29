@@ -664,6 +664,49 @@ void picoware_lcd_swap_region(uint16_t x, uint16_t y, uint16_t width, uint16_t h
     const bool full_frame = x == 0 && y == 0 &&
                             width == DISPLAY_WIDTH && height == DISPLAY_HEIGHT &&
                             (lcd_mode == LCD_MODE_PSRAM || heap_framebuffer != NULL);
+    if (full_frame && lcd_stream_begin())
+    {
+        const uint16_t chunk_lines = LCD_CHUNK_LINES / 2;
+        const size_t buffer_bytes = (size_t)width * chunk_lines * LCD_PIXEL_BYTES;
+        uint8_t *buffers = (uint8_t *)lcd_line_buffer;
+        unsigned buffer_index = 0;
+
+        for (uint16_t row = 0; row < height; row += chunk_lines)
+        {
+            uint16_t lines = height - row < chunk_lines ? height - row : chunk_lines;
+            uint16_t *destination = (uint16_t *)(buffers + buffer_index * buffer_bytes);
+
+            for (uint16_t line = 0; line < lines; line++)
+            {
+                uint16_t source_y = y + row + line;
+                if (lcd_mode == LCD_MODE_PSRAM)
+                {
+                    psram_read_span(x, source_y, destination + (size_t)line * width, width);
+                }
+                else
+                {
+                    memcpy(destination + (size_t)line * width,
+                           &heap_framebuffer[(size_t)source_y * DISPLAY_WIDTH + x],
+                           (size_t)width * LCD_PIXEL_BYTES);
+                }
+            }
+
+            size_t pixels = (size_t)width * lines;
+            uint8_t *wire = (uint8_t *)destination;
+            for (size_t i = 0; i < pixels; i++)
+            {
+                uint16_t color = destination[i];
+                wire[i * 2] = (uint8_t)(color >> 8);
+                wire[i * 2 + 1] = (uint8_t)color;
+            }
+
+            lcd_stream_write(wire, pixels * 2);
+            buffer_index ^= 1;
+        }
+
+        lcd_stream_end();
+        return;
+    }
     if (full_frame)
     {
         lcd_acquire();

@@ -30,6 +30,10 @@ static bool lcd_srm_error_logged;
 static esp_err_t lcd_transfer_error = ESP_OK;
 static uint8_t lcd_transfer_buffer[LCD_TRANSFER_BUFFER_BYTES] DMA_ATTR __attribute__((aligned(64)));
 static size_t lcd_transfer_max_pixels = LCD_TRANSFER_BUFFER_BYTES / 2;
+static spi_transaction_t lcd_stream_transaction;
+static bool lcd_stream_transaction_pending;
+static bool lcd_stream_bus_acquired;
+static bool lcd_stream_active;
 
 static uint16_t lcd_scroll_top;
 static uint16_t lcd_memory_scroll_height = FRAME_HEIGHT;
@@ -332,6 +336,121 @@ void lcd_write16_buf_2d(const uint16_t *buffer, uint16_t width, uint16_t height)
     }
 #endif
     lcd_write16_buf(buffer, total_pixels);
+}
+
+// The caller owns LCD access until lcd_stream_end(). Data must already be
+// in wire byte order and remain valid until the next write or stream end.
+bool lcd_stream_begin(void)
+{
+    lcd_acquire();
+    if (lcd_stream_active || lcd_spi == NULL ||
+        lcd_y_offset != 0 || lcd_scroll_top != 0 || lcd_scroll_bottom != 0)
+    {
+        lcd_release();
+        return false;
+    }
+
+    lcd_transfer_error = ESP_OK;
+    lcd_set_window(0, 0, WIDTH - 1, HEIGHT - 1);
+    if (lcd_transfer_error != ESP_OK)
+    {
+        lcd_release();
+        return false;
+    }
+
+    esp_err_t err = spi_device_acquire_bus(lcd_spi, portMAX_DELAY);
+    if (err != ESP_OK)
+    {
+        lcd_transfer_error = err;
+        ESP_LOGE(TAG, "SPI stream bus acquire failed: %s", esp_err_to_name(err));
+        lcd_release();
+        return false;
+    }
+
+    lcd_stream_transaction_pending = false;
+    lcd_stream_bus_acquired = true;
+    lcd_stream_active = true;
+    gpio_set_level(LCD_DCX, 1);
+    gpio_set_level(LCD_CSX, 0);
+    return true;
+}
+
+void lcd_stream_write(const uint8_t *bytes, size_t count)
+{
+    if (!lcd_stream_active || bytes == NULL || count == 0)
+    {
+        return;
+    }
+
+    size_t offset = 0;
+    while (offset < count)
+    {
+        if (lcd_stream_transaction_pending)
+        {
+            spi_transaction_t *result = NULL;
+            esp_err_t err = spi_device_get_trans_result(lcd_spi, &result, portMAX_DELAY);
+            if (err != ESP_OK)
+            {
+                lcd_transfer_error = err;
+                ESP_LOGE(TAG, "SPI stream transfer failed: %s", esp_err_to_name(err));
+                lcd_stream_transaction_pending = false;
+                return;
+            }
+            lcd_stream_transaction_pending = false;
+        }
+
+        size_t remaining = count - offset;
+        size_t chunk = remaining;
+        size_t max_transfer_bytes = lcd_transfer_max_pixels * 2;
+        if (chunk > max_transfer_bytes)
+        {
+            chunk = max_transfer_bytes;
+        }
+
+        lcd_stream_transaction = (spi_transaction_t){
+            .length = chunk * 8,
+            .tx_buffer = bytes + offset,
+        };
+        esp_err_t err = spi_device_queue_trans(lcd_spi, &lcd_stream_transaction, portMAX_DELAY);
+        if (err != ESP_OK)
+        {
+            lcd_transfer_error = err;
+            ESP_LOGE(TAG, "SPI stream queue failed: %s", esp_err_to_name(err));
+            return;
+        }
+        lcd_stream_transaction_pending = true;
+        offset += chunk;
+    }
+}
+
+void lcd_stream_end(void)
+{
+    if (!lcd_stream_active)
+    {
+        return;
+    }
+
+    if (lcd_stream_transaction_pending)
+    {
+        spi_transaction_t *result = NULL;
+        esp_err_t err = spi_device_get_trans_result(lcd_spi, &result, portMAX_DELAY);
+        if (err != ESP_OK)
+        {
+            lcd_transfer_error = err;
+            ESP_LOGE(TAG, "SPI stream completion failed: %s", esp_err_to_name(err));
+        }
+        lcd_stream_transaction_pending = false;
+    }
+
+    gpio_set_level(LCD_CSX, 1);
+    gpio_set_level(LCD_DCX, 1);
+    if (lcd_stream_bus_acquired)
+    {
+        spi_device_release_bus(lcd_spi);
+        lcd_stream_bus_acquired = false;
+    }
+    lcd_stream_active = false;
+    lcd_release();
 }
 
 void lcd_set_window(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)

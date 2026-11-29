@@ -1123,5 +1123,17 @@
             "picoware/apps_unfrozen/dbound/world.py"
         ],
         "version": "1.0"
+    },
+    {
+        "title": "Dustline",
+        "description": "Isometric wasteland crawl for the PicoCalc: turn-based movement and quick actions with a wrist-computer style HUD.",
+        "file_structure": [
+            "picoware/apps_unfrozen/Dustline.py",
+            "picoware/apps_unfrozen/dust/app.py",
+            "picoware/apps_unfrozen/dust/data.py",
+            "picoware/apps_unfrozen/dust/render.py",
+            "picoware/apps_unfrozen/dust/world.py"
+        ],
+        "version": "1.0"
     }
 ]

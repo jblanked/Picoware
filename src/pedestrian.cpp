@@ -27,13 +27,16 @@ Pedestrian::Pedestrian(PicoGTA *city, int index, const char *personName, Vector 
       arm_pivot_y(is_woman ? 1.36f : 1.218f),
       walk_stop_frames(0),
       leg_count(is_woman ? 8 : 4),
-      arm_count(is_woman ? 6 : 4)
+      arm_count(is_woman ? 6 : 4),
+      collision_reversed(false),
+      sidestepping(false),
+      sidestepOffset(0.0f)
 {
     direction.x = 0.0f;
     direction.z = 1.0f;
     speed = 0.02f;
 
-    sprite_3d = ENGINE_MEM_NEW Sprite3D(false);
+    sprite_3d = ENGINE_MEM_NEW Sprite3D();
     if (!sprite_3d)
     {
         sprite_3d_type = SPRITE_3D_NONE;
@@ -121,6 +124,7 @@ Pedestrian::Pedestrian(PicoGTA *city, int index, const char *personName, Vector 
 void Pedestrian::update(Game *game)
 {
     (void)game;
+    collision_reversed = false;
     if (city)
         city->updatePerson(this);
 
@@ -243,6 +247,15 @@ void Pedestrian::update(Game *game)
 
 void Pedestrian::keepOnSidewalk()
 {
+    cancelSidestep();
+    if (!collision_reversed)
+    {
+        direction.x = -direction.x;
+        direction.z = -direction.z;
+        collision_reversed = true;
+        set3DSpriteRotation(sprite_rotation + 3.14159265358979323846f);
+    }
+
     float sidewalkX = position.x;
     float sidewalkZ = position.y;
 
@@ -325,6 +338,17 @@ void Pedestrian::collision(Entity *other, Game *game)
     (void)game;
     if (!other)
         return;
+    if (other->type == ENTITY_NPC)
+    {
+        const float sameDirection =
+            direction.x * other->direction.x + direction.z * other->direction.z;
+        const float ahead =
+            (other->position.x - position.x) * direction.x +
+            (other->position.y - position.y) * direction.z;
+        if (sameDirection <= 0.5f || ahead > 0.0f)
+            startSidestep();
+        return;
+    }
     keepOnSidewalk();
 }
 

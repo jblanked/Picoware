@@ -12,10 +12,24 @@ public:
     float getDirectionZ() const { return direction.z; }
     int getIndex() const { return index; }
     int getLeg() const { return leg; }
+    float getSidestepOffset() const { return sidestepOffset; }
     int getTurnCount() const { return turnCount; }
     float getWalkSpeed() const { return speed; }
     void collision(Entity *other, Game *game) override;
+    void cancelSidestep()
+    {
+        sidestepping = false;
+        sidestepOffset = 0.0f;
+    }
+    void startSidestep() { sidestepping = true; }
+    bool isSidestepping() const { return sidestepping; }
     void keepOnSidewalk();
+    void setSidestepOffset(float offset)
+    {
+        sidestepOffset = offset > 0.0f ? offset : 0.0f;
+        if (sidestepOffset == 0.0f)
+            sidestepping = false;
+    }
     void setDirection(float x, float z);
     void setTarget(float x, float z)
     {
@@ -42,6 +56,9 @@ private:
     int walk_stop_frames;
     int leg_count;
     int arm_count;
+    bool collision_reversed;
+    bool sidestepping;
+    float sidestepOffset;
     Triangle3D leg_base[96];
     Triangle3D arm_base[72];
 };

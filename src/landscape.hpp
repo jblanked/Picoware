@@ -15,9 +15,9 @@ public:
     static constexpr float CAR_RADIUS = 0.72f;
     static constexpr float CHUNK_LAG = 12.0f;
 #ifndef PICO_GTA_CITY_FIELD_OF_VIEW
-    static constexpr float CITY_FIELD_OF_VIEW = 60.0f; // current maximum field of view
+    static constexpr float CITY_FIELD_OF_VIEW = 480.0f; // current maximum field of view
 #else
-    static constexpr float CITY_FIELD_OF_VIEW = PICO_GTA_CITY_FIELD_OF_VIEW <= 60.0f ? PICO_GTA_CITY_FIELD_OF_VIEW : 60.0f;
+    static constexpr float CITY_FIELD_OF_VIEW = PICO_GTA_CITY_FIELD_OF_VIEW <= 480.0f ? PICO_GTA_CITY_FIELD_OF_VIEW : 100.0f;
 #endif
     static constexpr float MARK_HEIGHT = 0.10f;
     static constexpr float MARK_LENGTH = 2.6f;
@@ -59,18 +59,17 @@ public:
 
     enum
     {
-        MAX_BUILDING_SPECS = 128,
-        MAX_BUILDINGS = 128,
-        MAX_BUILDING_CHUNKS = 32,
-        MAX_BUILDING_TRIANGLES = 64,
-        MAX_ROAD_TRIANGLES = 1024
+        MAX_BUILDING_SPECS = 2048,
+        MAX_BUILDINGS = 2048,
+        MAX_ROAD_TRIANGLES = 24576
     };
 
     Landscape();
 
     bool addGroundRect(float x, float z, float width, float depth, float height,
                        uint16_t color, float segmentSize);
-    bool blocked(float x, float z, bool isCar) const;
+    bool blocked(float x, float z, bool isCar,
+                 float fromX = 0.0f, float fromZ = 0.0f) const;
     void buildAround(float centerX, float centerZ);
     bool create(Level *level);
     bool crossesBuilding(float x0, float z0, float x1, float z1) const;
@@ -87,12 +86,13 @@ private:
         int col;
         int row;
         int slot;
-        int chunk_index;
         float depth;
         float distance;
         float height;
         uint16_t roofColor;
         int type;
+        uint8_t variant;
+        uint8_t facing;
         uint16_t wallColor;
         float width;
         float x;
@@ -115,7 +115,7 @@ private:
     void addBlock(int col, int row, float blockX, float blockZ,
                   float centerX, float centerZ);
     void addBlocks(float centerX, float centerZ);
-    void addBuilding(const BuildingSpec &spec, int chunkIndex, bool rebuildMesh);
+    void addBuilding(const BuildingSpec &spec);
     static void renderCallback(Entity *entity, Draw *draw, Game *game, void *context);
     void renderCity(Draw *draw, Game *game);
     bool boundsMayBeVisible(const Vector &minimum, const Vector &maximum,
@@ -147,15 +147,27 @@ private:
 
     float anchorX;
     float anchorZ;
-    const float blockSlots[8][2] = {
-        {-30.0f, -20.0f},
-        {-30.0f, 20.0f},
-        {30.0f, -20.0f},
-        {30.0f, 20.0f},
-        {-20.0f, -30.0f},
-        {20.0f, -30.0f},
-        {-20.0f, 30.0f},
-        {20.0f, 30.0f}};
+    const float blockSlots[20][2] = {
+        {-31.0f, -28.5f},
+        {-31.0f, -9.5f},
+        {-31.0f, 9.5f},
+        {-31.0f, 28.5f},
+        {-15.5f, -28.5f},
+        {-15.5f, -9.5f},
+        {-15.5f, 9.5f},
+        {-15.5f, 28.5f},
+        {0.0f, -28.5f},
+        {0.0f, -9.5f},
+        {0.0f, 9.5f},
+        {0.0f, 28.5f},
+        {15.5f, -28.5f},
+        {15.5f, -9.5f},
+        {15.5f, 9.5f},
+        {15.5f, 28.5f},
+        {31.0f, -28.5f},
+        {31.0f, -9.5f},
+        {31.0f, 9.5f},
+        {31.0f, 28.5f}};
     float boxEast;
     float boxNorth;
     float boxSouth;
@@ -170,16 +182,13 @@ private:
         {0xC618, 0x9CB2},
         {0xA145, 0xFFE0}};
     int buildingCount;
-    Building buildings[MAX_BUILDINGS];
+    Building *buildings[MAX_BUILDINGS] = {};
     int buildingSpecCount;
     BuildingSpec buildingSpecs[MAX_BUILDING_SPECS];
+    BuildingModels buildingModels;
     RenderChunk roadChunk;
-    RenderChunk buildingChunks[MAX_BUILDING_CHUNKS];
-    int activeBuildingChunkIndices[MAX_BUILDING_CHUNKS];
-    int buildingChunkCount;
     Sprite3D *activeMesh;
     uint16_t activeTriangleCapacity;
-    uint16_t buildingTriangleCapacity;
     uint16_t roadTriangleCapacity;
     bool activeBoundsActive;
     bool activeBoundsValid;

@@ -449,7 +449,10 @@ PicoGTA::PicoGTA(const char *username, const char *password)
       shouldExit(false),
       speed(0.0f),
       steering(0.0f),
-      walkAimPending(0.0f)
+      walkAimPending(0.0f),
+      walkBackHeading(0.0f),
+      walkReversing(false),
+      lastDownFrame(0)
 {
     multiplayerStatus[0] = '\0';
     multiplayerPlayerId[0] = '\0';
@@ -549,7 +552,8 @@ void PicoGTA::resetInput()
 {
     lastInput = -1;
     lastWalkKey = -1;
-    walkAimPending = 0.0f;
+    if (multiplayerView != VIEW_GAME)
+        walkAimPending = 0.0f;
     inputPressed = false;
     if (engine)
         engine->updateGameInput(-1);
@@ -864,8 +868,10 @@ bool PicoGTA::carBlocked(float x, float z, int skipIndex) const
     return false;
 }
 
-bool PicoGTA::personBlocked(float x, float z, int skipIndex) const
+bool PicoGTA::personBlocked(float x, float z, int skipIndex,
+                            float fromX, float fromZ, int &blockingPerson) const
 {
+    blockingPerson = -1;
     float selfWidth = 0.681f;
     float selfDepth = 0.649f;
     if (skipIndex >= 0 && skipIndex < PERSON_COUNT && people[skipIndex])
@@ -881,9 +887,16 @@ bool PicoGTA::personBlocked(float x, float z, int skipIndex) const
             continue;
         const float collisionX = (person->size.x + selfWidth) * 0.5f;
         const float collisionZ = (person->size.z + selfDepth) * 0.5f;
-        if (absoluteFloat(x - person->position.x) < collisionX &&
-            absoluteFloat(z - person->position.y) < collisionZ)
+        const float candidateX = absoluteFloat(x - person->position.x);
+        const float candidateZ = absoluteFloat(z - person->position.y);
+        const float currentX = absoluteFloat(fromX - person->position.x);
+        const float currentZ = absoluteFloat(fromZ - person->position.y);
+        if (candidateX < collisionX && candidateZ < collisionZ &&
+            (candidateX < currentX || candidateZ < currentZ))
+        {
+            blockingPerson = i;
             return true;
+        }
     }
 
     for (int i = 0; i < TRAFFIC_COUNT; ++i)
@@ -891,28 +904,56 @@ bool PicoGTA::personBlocked(float x, float z, int skipIndex) const
         Vehicle *car = traffic[i];
         if (!car || !car->is_visible)
             continue;
-        if (absoluteFloat(x - car->position.x) < (selfWidth + car->size.x) * 0.5f &&
-            absoluteFloat(z - car->position.y) < (selfDepth + car->size.z) * 0.5f)
+        const float collisionX = (selfWidth + car->size.x) * 0.5f;
+        const float collisionZ = (selfDepth + car->size.z) * 0.5f;
+        const float candidateX = absoluteFloat(x - car->position.x);
+        const float candidateZ = absoluteFloat(z - car->position.y);
+        const float currentX = absoluteFloat(fromX - car->position.x);
+        const float currentZ = absoluteFloat(fromZ - car->position.y);
+        if (candidateX < collisionX && candidateZ < collisionZ &&
+            (candidateX < currentX || candidateZ < currentZ))
             return true;
     }
 
-    if (player &&
-        absoluteFloat(x - player->position.x) < (player->size.x + selfWidth) * 0.5f &&
-        absoluteFloat(z - player->position.y) < (player->size.z + selfDepth) * 0.5f)
-        return true;
+    if (player)
+    {
+        const float collisionX = (player->size.x + selfWidth) * 0.5f;
+        const float collisionZ = (player->size.z + selfDepth) * 0.5f;
+        const float candidateX = absoluteFloat(x - player->position.x);
+        const float candidateZ = absoluteFloat(z - player->position.y);
+        const float currentX = absoluteFloat(fromX - player->position.x);
+        const float currentZ = absoluteFloat(fromZ - player->position.y);
+        if (candidateX < collisionX && candidateZ < collisionZ &&
+            (candidateX < currentX || candidateZ < currentZ))
+            return true;
+    }
 
-    if (playerCar && playerCar->is_visible &&
-        absoluteFloat(x - playerCar->position.x) < (selfWidth + playerCar->size.x) * 0.5f &&
-        absoluteFloat(z - playerCar->position.y) < (selfDepth + playerCar->size.z) * 0.5f)
-        return true;
+    if (playerCar && playerCar->is_visible)
+    {
+        const float collisionX = (selfWidth + playerCar->size.x) * 0.5f;
+        const float collisionZ = (selfDepth + playerCar->size.z) * 0.5f;
+        const float candidateX = absoluteFloat(x - playerCar->position.x);
+        const float candidateZ = absoluteFloat(z - playerCar->position.y);
+        const float currentX = absoluteFloat(fromX - playerCar->position.x);
+        const float currentZ = absoluteFloat(fromZ - playerCar->position.y);
+        if (candidateX < collisionX && candidateZ < collisionZ &&
+            (candidateX < currentX || candidateZ < currentZ))
+            return true;
+    }
 
     for (int i = 0; i < MAX_REMOTE_PLAYERS; ++i)
     {
         Vehicle *car = remotePlayers[i].car;
         if (!remotePlayers[i].active || !car || !car->is_visible)
             continue;
-        if (absoluteFloat(x - car->position.x) < (selfWidth + car->size.x) * 0.5f &&
-            absoluteFloat(z - car->position.y) < (selfDepth + car->size.z) * 0.5f)
+        const float collisionX = (selfWidth + car->size.x) * 0.5f;
+        const float collisionZ = (selfDepth + car->size.z) * 0.5f;
+        const float candidateX = absoluteFloat(x - car->position.x);
+        const float candidateZ = absoluteFloat(z - car->position.y);
+        const float currentX = absoluteFloat(fromX - car->position.x);
+        const float currentZ = absoluteFloat(fromZ - car->position.y);
+        if (candidateX < collisionX && candidateZ < collisionZ &&
+            (candidateX < currentX || candidateZ < currentZ))
             return true;
     }
     return false;
@@ -1097,82 +1138,85 @@ void PicoGTA::walkPlayer(Player *activePlayer, Game *game)
     else if (input == INPUT_KEY_RIGHT && prevWalkKey != INPUT_KEY_RIGHT)
         walkAimPending -= walkTurn;
 
-    // Ease rotation, keep pace with movement
-    float delta = walkAimPending * turnLerp;
-    walkAimPending -= delta;
-    if (delta != 0.0f)
+    auto turnAim = [&](float angle)
     {
-        float cos_delta = cosf(delta);
-        float sin_delta = sinf(delta);
-        float new_x = aim_x * cos_delta + aim_y * sin_delta;
-        float new_y = -aim_x * sin_delta + aim_y * cos_delta;
-        activePlayer->direction.x = new_x;
-        activePlayer->direction.y = new_y;
+        const float c = cosf(angle);
+        const float s = sinf(angle);
+        const float new_x = aim_x * c + aim_y * s;
+        const float new_y = -aim_x * s + aim_y * c;
         aim_x = new_x;
         aim_y = new_y;
+    };
+
+    // A fresh down press turns the player around; the camera swings after them.
+    // Held keys arrive with small gaps, so a longer gap marks a new press.
+    const bool newDown = input == INPUT_KEY_DOWN && frameClock - lastDownFrame > 3;
+    if (input == INPUT_KEY_DOWN)
+        lastDownFrame = frameClock;
+    if (newDown)
+    {
+        turnAim(walkAimPending);
+        walkAimPending = cityPi;
+        walkBackHeading = atan2f(-aim_y, -aim_x);
+        walkReversing = true;
+    }
+    else if (input == INPUT_KEY_UP || input == INPUT_KEY_LEFT ||
+             input == INPUT_KEY_RIGHT)
+    {
+        walkReversing = false;
     }
 
-    float move_x = 0.0f;
-    float move_y = 0.0f;
+    // Moving forward ends the smoothing: finish the queued turn immediately
+    const float stepLerp = walkReversing ? 0.4f : turnLerp;
+    const float delta =
+        input == INPUT_KEY_UP ? walkAimPending : walkAimPending * stepLerp;
+    walkAimPending -= delta;
+    if (delta != 0.0f)
+        turnAim(delta);
+    if (walkReversing && absoluteFloat(walkAimPending) < 0.02f)
+        walkReversing = false;
+
+    // Facing and walking use the same direction the camera looks along
+    const float viewHeading = atan2f(aim_y, aim_x);
+    const float coastHeading = walkReversing ? walkBackHeading : viewHeading;
+
+    float movementHeading = coastHeading;
     if (input == INPUT_KEY_UP)
     {
-        move_x = aim_x;
-        move_y = aim_y;
+        speed = minFloat(walkSpeed, speed + walkAccel);
+        movementHeading = viewHeading;
     }
-    else if (input == INPUT_KEY_DOWN)
-    {
-        move_x = -aim_x;
-        move_y = -aim_y;
-    }
-    else if (input == INPUT_KEY_LEFT)
-    {
-        // Walk screen-left, perpendicular to aim
-        move_x = aim_y;
-        move_y = -aim_x;
-    }
-    else if (input == INPUT_KEY_RIGHT)
-    {
-        // Walk screen-right, perpendicular to aim
-        move_x = -aim_y;
-        move_y = aim_x;
-    }
-    if (move_x != 0.0f || move_y != 0.0f)
+    else if (input == INPUT_KEY_DOWN && !walkReversing)
     {
         speed = minFloat(walkSpeed, speed + walkAccel);
-        // Ease heading toward move direction
-        float targetHeading = atan2f(move_y, move_x);
-        float deltaH = targetHeading - heading;
-        while (deltaH > cityPi)
-            deltaH -= cityPi * 2.0f;
-        while (deltaH < -cityPi)
-            deltaH += cityPi * 2.0f;
-        heading += deltaH * turnLerp;
+        movementHeading = walkBackHeading;
     }
     else
     {
+        // Down held mid-swing falls through here: no walking until the camera finishes turning
         if (speed > 0.0f)
             speed = maxFloat(0.0f, speed - walkFriction);
         else
             speed = minFloat(0.0f, speed + walkFriction);
     }
-
-    const float dx = cosf(heading);
-    const float dz = sinf(heading);
+    heading = movementHeading;
+    const float dx = cosf(movementHeading);
+    const float dz = sinf(movementHeading);
     const float oldX = activePlayer->position.x;
     const float oldZ = activePlayer->position.y;
     const float nextX = oldX + dx * speed;
     const float nextZ = oldZ + dz * speed;
-    if (!landscape.blocked(nextX, nextZ, false) &&
+    if (!landscape.blocked(nextX, nextZ, false, oldX, oldZ) &&
         !carBlocked(nextX, nextZ, TRAFFIC_COUNT))
     {
         activePlayer->position_set(nextX, nextZ);
     }
     else
     {
-        if (!landscape.blocked(nextX, oldZ, false) &&
+        if (!landscape.blocked(nextX, oldZ, false, oldX, oldZ) &&
             !carBlocked(nextX, oldZ, TRAFFIC_COUNT))
             activePlayer->position_set(nextX, oldZ);
-        else if (!landscape.blocked(oldX, nextZ, false) &&
+        else if (!landscape.blocked(oldX, nextZ, false, oldX, oldZ) &&
                  !carBlocked(oldX, nextZ, TRAFFIC_COUNT))
             activePlayer->position_set(oldX, nextZ);
         speed *= 0.25f;
@@ -1181,7 +1225,7 @@ void PicoGTA::walkPlayer(Player *activePlayer, Game *game)
     // Player direction drives the camera heading
     activePlayer->direction.x = aim_x;
     activePlayer->direction.y = aim_y;
-    activePlayer->set3DSpriteRotation(atan2f(dz, dx) - cityPi * 0.5f);
+    activePlayer->set3DSpriteRotation(heading - cityPi * 0.5f);
     updateCameraDistance();
 }
 
@@ -1212,8 +1256,9 @@ void PicoGTA::driveCar(Player *activePlayer, Game *game)
     else if (input == INPUT_KEY_RIGHT && prevWalkKey != INPUT_KEY_RIGHT)
         walkAimPending -= walkTurn;
 
-    // Ease rotation, keep pace with movement
-    float delta = walkAimPending * turnLerp;
+    // Moving ends the smoothing: finish the queued turn immediately
+    const bool finishTurn = input == INPUT_KEY_UP || input == INPUT_KEY_DOWN;
+    float delta = finishTurn ? walkAimPending : walkAimPending * turnLerp;
     walkAimPending -= delta;
     if (delta != 0.0f)
     {
@@ -1251,17 +1296,17 @@ void PicoGTA::driveCar(Player *activePlayer, Game *game)
     const float oldZ = activePlayer->position.y;
     const float nextX = oldX + dx * speed;
     const float nextZ = oldZ + dz * speed;
-    if (!landscape.blocked(nextX, nextZ, true) &&
+    if (!landscape.blocked(nextX, nextZ, true, oldX, oldZ) &&
         !carBlocked(nextX, nextZ, TRAFFIC_COUNT))
     {
         activePlayer->position_set(nextX, nextZ);
     }
     else
     {
-        if (!landscape.blocked(nextX, oldZ, true) &&
+        if (!landscape.blocked(nextX, oldZ, true, oldX, oldZ) &&
             !carBlocked(nextX, oldZ, TRAFFIC_COUNT))
             activePlayer->position_set(nextX, oldZ);
-        else if (!landscape.blocked(oldX, nextZ, true) &&
+        else if (!landscape.blocked(oldX, nextZ, true, oldX, oldZ) &&
                  !carBlocked(oldX, nextZ, TRAFFIC_COUNT))
             activePlayer->position_set(oldX, nextZ);
         speed *= 0.25f;
@@ -1348,7 +1393,8 @@ void PicoGTA::updateTraffic(Vehicle *car)
     const float oldZ = car->position.y;
     float nextX = oldX + dx * trafficSpeed;
     float nextZ = oldZ + dz * trafficSpeed;
-    if (!landscape.blocked(nextX, nextZ, true) && !carBlocked(nextX, nextZ, index))
+    if (!landscape.blocked(nextX, nextZ, true, oldX, oldZ) &&
+        !carBlocked(nextX, nextZ, index))
     {
         car->position_set(nextX, nextZ);
     }
@@ -1520,14 +1566,61 @@ void PicoGTA::updatePerson(Pedestrian *person)
 
     float directionX = person->getDirectionX();
     float directionZ = person->getDirectionZ();
-    const float x = person->position.x + directionX * person->getWalkSpeed();
-    const float z = person->position.y + directionZ * person->getWalkSpeed();
-
+    const float speed = person->getWalkSpeed();
+    const float positionX = person->position.x;
+    const float positionZ = person->position.y;
     const float tx = person->end_position.x;
     const float tz = person->end_position.y;
-    const bool reached =
-        (directionX > 0.0f && x >= tx) || (directionX < 0.0f && x <= tx) ||
-        (directionZ > 0.0f && z >= tz) || (directionZ < 0.0f && z <= tz);
+    const bool sidestepping = person->isSidestepping();
+    float forwardStep = speed;
+    if (sidestepping)
+    {
+        const float remaining = directionX != 0.0f
+                                    ? absoluteFloat(tx - positionX)
+                                    : absoluteFloat(tz - positionZ);
+        if (remaining < forwardStep)
+            forwardStep = remaining;
+    }
+
+    float stepX = directionX * forwardStep;
+    float stepZ = directionZ * forwardStep;
+    float sidestepChange = 0.0f;
+    const float rightX = directionZ;
+    const float rightZ = -directionX;
+    const float sidestepDistance = 0.90f;
+    if (sidestepping)
+    {
+        const float offset = person->getSidestepOffset();
+        if (offset < sidestepDistance)
+        {
+            sidestepChange = speed < sidestepDistance - offset
+                                 ? speed
+                                 : sidestepDistance - offset;
+            stepX = rightX * sidestepChange;
+            stepZ = rightZ * sidestepChange;
+        }
+        else
+        {
+            const float returnAmount = speed < offset ? speed : offset;
+            const float returnX = positionX + directionX * forwardStep - rightX * returnAmount;
+            const float returnZ = positionZ + directionZ * forwardStep - rightZ * returnAmount;
+            int returnBlocker = -1;
+            if (!landscape.blocked(returnX, returnZ, false, positionX, positionZ) &&
+                !personBlocked(returnX, returnZ, index, positionX, positionZ, returnBlocker))
+            {
+                sidestepChange = -returnAmount;
+                stepX = directionX * forwardStep + rightX * sidestepChange;
+                stepZ = directionZ * forwardStep + rightZ * sidestepChange;
+            }
+        }
+    }
+
+    const float x = positionX + stepX;
+    const float z = positionZ + stepZ;
+
+    const bool reached = !sidestepping &&
+                         ((directionX > 0.0f && x >= tx) || (directionX < 0.0f && x <= tx) ||
+                          (directionZ > 0.0f && z >= tz) || (directionZ < 0.0f && z <= tz));
 
     if (reached)
     {
@@ -1635,13 +1728,24 @@ void PicoGTA::updatePerson(Pedestrian *person)
         person->set3DSpriteRotation(atan2f(ndz, ndx) - cityPi * 0.5f);
     }
 
-    if (landscape.blocked(x, z, false) || personBlocked(x, z, index))
+    int blockingPerson = -1;
+    if (landscape.blocked(x, z, false, positionX, positionZ) ||
+        personBlocked(x, z, index, positionX, positionZ, blockingPerson))
     {
+        if (blockingPerson >= 0)
+        {
+            if (!sidestepping)
+                person->startSidestep();
+            return;
+        }
+        person->cancelSidestep();
         person->keepOnSidewalk();
         return;
     }
 
     person->position_set(x, z);
+    if (sidestepping)
+        person->setSidestepOffset(person->getSidestepOffset() + sidestepChange);
 
     const float offsetX = absoluteFloat(x - player->position.x);
     const float offsetZ = absoluteFloat(z - player->position.y);
@@ -1772,10 +1876,10 @@ void PicoGTA::drawMinimap(Draw *canvas)
         const Building *building = landscape.getBuilding(i);
         if (!building)
             continue;
-        float startX = middleX + (building->x - centerX - building->halfWidth) * step;
-        float endX = middleX + (building->x - centerX + building->halfWidth) * step;
-        float startZ = middleZ + (building->z - centerZ - building->halfDepth) * step;
-        float endZ = middleZ + (building->z - centerZ + building->halfDepth) * step;
+        float startX = middleX + (building->position.x - centerX - building->halfWidth) * step;
+        float endX = middleX + (building->position.x - centerX + building->halfWidth) * step;
+        float startZ = middleZ + (building->position.y - centerZ - building->halfDepth) * step;
+        float endZ = middleZ + (building->position.y - centerZ + building->halfDepth) * step;
         startX = maxFloat(startX, (float)left);
         startZ = maxFloat(startZ, (float)top);
         endX = minFloat(endX, (float)(left + size));
@@ -1861,7 +1965,7 @@ void PicoGTA::drawFullScreenMenu()
 
     const char *title = "MULTIPLAYER";
     if (multiplayerView == VIEW_TITLE)
-        title = "PICO CITY";
+        title = "PicoGTA";
     else if (multiplayerView == VIEW_LOBBIES)
         title = "OPEN LOBBIES";
     else if (multiplayerView == VIEW_ERROR)

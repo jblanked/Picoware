@@ -879,6 +879,13 @@ bool Sprite3D::reserveExtra(uint16_t extra)
     return true;
 }
 
+void Sprite3D::positionSet(float x, float y, float z)
+{
+    position.x = x;
+    position.y = y;
+    position.z = z;
+}
+
 bool Sprite3D::reserveTriangles(uint16_t count)
 {
     if (count > ENGINE_MAX_TRIANGLES_PER_SPRITE)

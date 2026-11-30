@@ -104,6 +104,7 @@ public:
     bool initializeAsPillar(Vector pos, float height, float radius, uint16_t color = 0x0000, bool wireframe = false);
     bool initializeAsTree(Vector pos, float height, uint16_t color = 0x0000, bool wireframe = false);
     bool isActive() const { return active; }
+    void positionSet(float x, float y, float z);
     bool reserveTriangles(uint16_t count);
     void setActive(bool state) { active = state; }
     void setPosition(Vector pos) { position = pos; }

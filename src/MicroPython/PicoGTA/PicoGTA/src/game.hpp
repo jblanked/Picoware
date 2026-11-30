@@ -117,7 +117,8 @@ private:
     static void backgroundRender(Entity *entity, Draw *canvas, Game *game, void *context);
     bool beginMultiplayerRequest(HttpAction action, const char *payload = nullptr);
     bool carBlocked(float x, float z, int skipIndex) const;
-    bool personBlocked(float x, float z, int skipIndex) const;
+    bool personBlocked(float x, float z, int skipIndex,
+                       float fromX, float fromZ, int &blockingPerson) const;
     float clampFloat(float value, float lower, float upper) const;
     int clampInt(int value, int lower, int upper) const;
     void connectMultiplayer();
@@ -250,13 +251,16 @@ private:
     float speed;
     float steering;
     float walkAimPending;
+    float walkBackHeading;
+    bool walkReversing;
+    uint32_t lastDownFrame;
     Vehicle *traffic[TRAFFIC_COUNT];
     const char *const trafficNames[6] = {
         "Traffic 1", "Traffic 2", "Traffic 3", "Traffic 4", "Traffic 5", "Traffic 6"};
     const float trafficOffset = 1.2f;
     const float trafficSpeed = 0.45f;
 #ifndef PICO_GTA_TURN_LERP
-    const float turnLerp = 1.1f;
+    const float turnLerp = 0.25f;
 #else
     const float turnLerp = PICO_GTA_TURN_LERP;
 #endif
@@ -276,7 +280,7 @@ private:
     const float walkSpeed = PICO_GTA_WALK_SPEED;
 #endif
 #ifndef PICO_GTA_WALK_TURN
-    const float walkTurn = 0.25f;
+    const float walkTurn = 0.2f;
 #else
     const float walkTurn = PICO_GTA_WALK_TURN;
 #endif

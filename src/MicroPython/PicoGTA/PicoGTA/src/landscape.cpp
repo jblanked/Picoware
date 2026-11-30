@@ -15,13 +15,11 @@ Landscape::Landscape()
       boxWest(0.0f),
       buildingCount(0),
       buildingSpecCount(0),
-      buildingChunkCount(0),
       activeMesh(nullptr),
       activeTriangleCapacity(0),
-      buildingTriangleCapacity(0),
-    roadTriangleCapacity(ENGINE_MAX_TRIANGLES_PER_SPRITE < MAX_ROAD_TRIANGLES
-                     ? ENGINE_MAX_TRIANGLES_PER_SPRITE
-                     : MAX_ROAD_TRIANGLES),
+      roadTriangleCapacity(ENGINE_MAX_TRIANGLES_PER_SPRITE < MAX_ROAD_TRIANGLES
+                               ? ENGINE_MAX_TRIANGLES_PER_SPRITE
+                               : MAX_ROAD_TRIANGLES),
       activeBoundsActive(false),
       activeBoundsValid(false),
       activeBoundsMin(),
@@ -61,7 +59,7 @@ bool Landscape::create(Level *level)
         return false;
     }
 
-    roadChunk.mesh = ENGINE_MEM_NEW Sprite3D(false);
+    roadChunk.mesh = ENGINE_MEM_NEW Sprite3D();
     if (!roadChunk.mesh)
     {
         ENGINE_LOG_INFO("[Landscape:create] Failed to create road mesh\n");
@@ -83,25 +81,12 @@ bool Landscape::create(Level *level)
     activeMesh = roadChunk.mesh;
     activeTriangleCapacity = roadTriangleCapacity;
 
-    buildingTriangleCapacity = ENGINE_MAX_TRIANGLES_PER_SPRITE < MAX_BUILDING_TRIANGLES
-                                   ? ENGINE_MAX_TRIANGLES_PER_SPRITE
-                                   : MAX_BUILDING_TRIANGLES;
-    for (int i = 0; i < MAX_BUILDING_CHUNKS; ++i)
+    if (!buildingModels.load(level))
     {
-        RenderChunk &chunk = buildingChunks[i];
-        chunk.mesh = ENGINE_MEM_NEW Sprite3D(false);
-        if (!chunk.mesh || !chunk.mesh->reserveTriangles(buildingTriangleCapacity))
-        {
-            if (chunk.mesh)
-                ENGINE_MEM_DELETE chunk.mesh;
-            chunk = RenderChunk();
-            ENGINE_MEM_DELETE entity;
-            ENGINE_LOG_INFO("[Landscape:create] Failed to reserve building mesh pool\n");
-            release();
-            return false;
-        }
-        chunk.mesh->setWireframe(false);
-        chunk.mesh->setPosition(entity->position);
+        ENGINE_MEM_DELETE entity;
+        ENGINE_LOG_INFO("[Landscape:create] Failed to load shared building models\n");
+        release();
+        return false;
     }
     entity->is_visible = false;
 
@@ -165,101 +150,35 @@ void Landscape::renderCity(Draw *draw, Game *game)
         level->render3DSprite(roadChunk.mesh, draw, cameraPosition, cameraDirection,
                               camera->height, false, drawShadow);
     }
-
-    for (int i = 0; i < buildingChunkCount; ++i)
-    {
-        const RenderChunk &chunk = buildingChunks[activeBuildingChunkIndices[i]];
-        if (!chunk.mesh || !chunk.bounds_valid || chunk.mesh->getTriangleCount() == 0 ||
-            !boundsMayBeVisible(chunk.bounds_min, chunk.bounds_max, cameraPosition,
-                                cameraDirection, camera->height, screen, drawShadow))
-            continue;
-
-        level->render3DSprite(chunk.mesh, draw, cameraPosition, cameraDirection,
-                              camera->height, false, drawShadow);
-    }
 }
 
 bool Landscape::boundsMayBeVisible(const Vector &minimum, const Vector &maximum,
                                    const Vector &cameraPosition, const Vector &cameraDirection,
                                    float cameraHeight, const Vector &screen, bool drawShadow) const
 {
-    if (screen.x < 1.0f || screen.y < 1.0f)
-        return false;
-
-    float minX = minimum.x;
-    float maxX = maximum.x;
-    float minY = minimum.y;
-    float maxY = maximum.y;
-    float minZ = minimum.z;
-    float maxZ = maximum.z;
-
-    if (drawShadow)
-    {
-        const Vector &light = level->getLightDirection();
-        const float shadowSlopeX = light.x / light.y;
-        const float shadowSlopeZ = light.z / light.y;
-        const float shadowX0 = -minimum.y * shadowSlopeX;
-        const float shadowX1 = -maximum.y * shadowSlopeX;
-        const float shadowZ0 = -minimum.y * shadowSlopeZ;
-        const float shadowZ1 = -maximum.y * shadowSlopeZ;
-        const float shadowMinX = minimum.x + (shadowX0 < shadowX1 ? shadowX0 : shadowX1);
-        const float shadowMaxX = maximum.x + (shadowX0 > shadowX1 ? shadowX0 : shadowX1);
-        const float shadowMinZ = minimum.z + (shadowZ0 < shadowZ1 ? shadowZ0 : shadowZ1);
-        const float shadowMaxZ = maximum.z + (shadowZ0 > shadowZ1 ? shadowZ0 : shadowZ1);
-        if (shadowMinX < minX)
-            minX = shadowMinX;
-        if (shadowMaxX > maxX)
-            maxX = shadowMaxX;
-        if (shadowMinZ < minZ)
-            minZ = shadowMinZ;
-        if (shadowMaxZ > maxZ)
-            maxZ = shadowMaxZ;
-        if (minY > 0.0f)
-            minY = 0.0f;
-        if (maxY < 0.0f)
-            maxY = 0.0f;
-    }
-
-    const float centerX = (minX + maxX) * 0.5f - cameraPosition.x;
-    const float centerY = (minY + maxY) * 0.5f - cameraHeight;
-    const float centerZ = (minZ + maxZ) * 0.5f - cameraPosition.y;
-    const float halfX = (maxX - minX) * 0.5f;
-    const float halfY = (maxY - minY) * 0.5f;
-    const float halfZ = (maxZ - minZ) * 0.5f;
-    const float absDirX = cameraDirection.x < 0.0f ? -cameraDirection.x : cameraDirection.x;
-    const float absDirY = cameraDirection.y < 0.0f ? -cameraDirection.y : cameraDirection.y;
-    const float cameraX = centerX * -cameraDirection.y + centerZ * cameraDirection.x;
-    const float cameraZ = centerX * cameraDirection.x + centerZ * cameraDirection.y;
-    const float extentX = absDirY * halfX + absDirX * halfZ;
-    const float extentZ = absDirX * halfX + absDirY * halfZ;
-    const float height = screen.y;
-    const float halfWidth = screen.x * 0.5f;
-    const float halfHeight = height * 0.5f;
-    const float rightExtent = screen.x - 1.0f - halfWidth;
-    const float bottomExtent = height - 1.0f - halfHeight;
-
-    return cameraZ + extentZ >= 0.1f &&
-           height * (cameraX + extentX) + halfWidth * (cameraZ + extentZ) >= 0.0f &&
-           -height * cameraX + rightExtent * cameraZ + height * extentX + rightExtent * extentZ >= 0.0f &&
-           -height * centerY + halfHeight * cameraZ + height * halfY + halfHeight * extentZ >= 0.0f &&
-           height * centerY + bottomExtent * cameraZ + height * halfY + bottomExtent * extentZ >= 0.0f;
+    return BuildingModels::boundsMayBeVisible(minimum, maximum, cameraPosition, cameraDirection,
+                                              cameraHeight, screen, drawShadow,
+                                              level->getLightDirection());
 }
 
 void Landscape::release()
 {
-    for (int i = 0; i < MAX_BUILDING_CHUNKS; ++i)
+    for (int i = 0; i < buildingCount; ++i)
     {
-        if (buildingChunks[i].mesh)
-            ENGINE_MEM_DELETE buildingChunks[i].mesh;
-        buildingChunks[i] = RenderChunk();
+        if (!buildings[i])
+            continue;
+        if (level)
+            level->entity_remove(buildings[i]);
+        else
+            ENGINE_MEM_DELETE buildings[i];
+        buildings[i] = nullptr;
     }
-    buildingChunkCount = 0;
+    buildingModels.release();
     if (roadChunk.mesh)
         ENGINE_MEM_DELETE roadChunk.mesh;
     roadChunk = RenderChunk();
     activeMesh = nullptr;
     activeTriangleCapacity = 0;
-    buildingTriangleCapacity = 0;
     activeBoundsActive = false;
     activeBoundsValid = false;
     level = nullptr;
@@ -292,7 +211,8 @@ void Landscape::update(const Entity *player)
     }
 }
 
-bool Landscape::blocked(float x, float z, bool isCar) const
+bool Landscape::blocked(float x, float z, bool isCar,
+                        float fromX, float fromZ) const
 {
     const float limit = WORLD_HALF - CAR_RADIUS;
     if (fabsf(x) > limit || fabsf(z) > limit)
@@ -300,10 +220,19 @@ bool Landscape::blocked(float x, float z, bool isCar) const
 
     for (int i = 0; i < buildingCount; ++i)
     {
-        const Building &building = buildings[i];
-        if (!isCar && building.isHouse)
+        Building *building = buildings[i];
+        if (!building)
             continue;
-        if (building.contains(x, z, CAR_RADIUS))
+        if (building->isEnterable &&
+            (!isCar || building->type == BUILDING_TYPE_GARAGE))
+        {
+            if (building->walkPassable(x, z, fromX, fromZ))
+                continue;
+            if (building->contains(x, z, CAR_RADIUS))
+                return true;
+            continue;
+        }
+        if (building->contains(x, z, CAR_RADIUS))
             return true;
     }
     return false;
@@ -313,7 +242,9 @@ bool Landscape::insideBuilding(float x, float z) const
 {
     for (int i = 0; i < buildingCount; ++i)
     {
-        if (buildings[i].contains(x, z))
+        if (buildings[i] &&
+            buildings[i]->isEnterable &&
+            buildings[i]->contains(x, z))
             return true;
     }
     return false;
@@ -323,7 +254,8 @@ bool Landscape::crossesBuilding(float x0, float z0, float x1, float z1) const
 {
     for (int i = 0; i < buildingCount; ++i)
     {
-        if (buildings[i].intersectsSegment(x0, z0, x1, z1))
+        if (buildings[i] &&
+            buildings[i]->intersectsSegment(x0, z0, x1, z1))
             return true;
     }
     return false;
@@ -333,7 +265,7 @@ const Building *Landscape::getBuilding(int index) const
 {
     if (index < 0 || index >= buildingCount)
         return nullptr;
-    return &buildings[index];
+    return buildings[index];
 }
 
 bool Landscape::addSpace(uint16_t triangles)
@@ -570,91 +502,68 @@ void Landscape::buildHouse(float x, float z, float width, float depth,
     buildGarage(x, z, width, depth, height, wallColor);
 }
 
-void Landscape::addBuilding(const BuildingSpec &spec, int chunkIndex, bool rebuildMesh)
+void Landscape::addBuilding(const BuildingSpec &spec)
 {
-    if (buildingCount >= MAX_BUILDINGS || buildingChunkCount >= MAX_BUILDING_CHUNKS ||
-        chunkIndex < 0 || chunkIndex >= MAX_BUILDING_CHUNKS)
+    if (buildingCount >= MAX_BUILDINGS)
     {
         geometryError = true;
         return;
     }
 
-    RenderChunk &chunk = buildingChunks[chunkIndex];
-    Sprite3D *mesh = chunk.mesh;
-    if (!mesh)
-    {
-        geometryError = true;
-        chunk.active = false;
-        return;
-    }
     const bool isHouse = spec.type == 1;
     const bool isTower = spec.type == 2;
-    if (rebuildMesh)
+    BuildingType buildingType;
+    if (isHouse)
     {
-        mesh->clear();
-        chunk.cache_valid = false;
-        chunk.bounds_valid = false;
-        mesh->setWireframe(false);
-        mesh->setPosition(city->position);
-
-        Sprite3D *previousMesh = activeMesh;
-        const uint16_t previousCapacity = activeTriangleCapacity;
-        activeMesh = mesh;
-        activeTriangleCapacity = buildingTriangleCapacity;
-        activeBoundsActive = true;
-        activeBoundsValid = false;
-        const float sceneZ = spec.z - SCENE_ANCHOR_Z;
-        if (isHouse)
+        buildingType = BUILDING_TYPE_HOUSE;
+    }
+    else if (isTower)
+    {
+        buildingType = BUILDING_TYPE_OFFICE;
+    }
+    else
+    {
+        const int commercialType =
+            (spec.col * 3 + spec.row * 5 + spec.slot * 7) & 3;
+        switch (commercialType)
         {
-            buildHouse(spec.x, spec.z, spec.width, spec.depth, spec.height,
-                       spec.wallColor, spec.roofColor);
-        }
-        else
-        {
-            addCube(spec.x, spec.height * 0.5f, sceneZ,
-                    spec.width, spec.height, spec.depth, spec.wallColor);
-            addCube(spec.x, spec.height + 0.10f, sceneZ,
-                    spec.width + 0.12f, 0.20f, spec.depth + 0.12f, spec.roofColor);
-            const float windowHeight = minFloat(0.14f, spec.height * 0.07f);
-            const float windowY = minFloat(spec.height - 0.35f, 1.2f);
-            const float front = sceneZ + spec.depth * 0.5f + 0.02f;
-            const float halfWidth = spec.width * 0.275f;
-            addWindow(spec.x, windowY, front, halfWidth, windowHeight);
-            if (spec.height > 4.5f)
-                addWindow(spec.x, spec.height * 0.58f, front, halfWidth, windowHeight);
-            if (isTower)
-                addCube(spec.x, spec.height + 0.5f, sceneZ, 0.10f, 1.0f, 0.10f, COLOR_ROOF);
-        }
-
-        activeBoundsActive = false;
-        activeMesh = previousMesh;
-        activeTriangleCapacity = previousCapacity;
-        if (activeBoundsValid && mesh->getTriangleCount() > 0)
-        {
-            chunk.bounds_min = activeBoundsMin;
-            chunk.bounds_max = activeBoundsMax;
-            chunk.bounds_valid = true;
-            chunk.col = spec.col;
-            chunk.row = spec.row;
-            chunk.slot = spec.slot;
-            chunk.cache_valid = true;
-        }
-        else
-        {
-            mesh->clear();
-            chunk.active = false;
+        case 1:
+            buildingType = BUILDING_TYPE_OFFICE;
+            break;
+        case 2:
+            buildingType = BUILDING_TYPE_WAREHOUSE;
+            break;
+        case 3:
+            buildingType = BUILDING_TYPE_GARAGE;
+            break;
+        case 0:
+        default:
+            buildingType = BUILDING_TYPE_SHOP;
+            break;
         }
     }
-
-    if (chunk.bounds_valid && mesh->getTriangleCount() > 0)
-        activeBuildingChunkIndices[buildingChunkCount++] = chunkIndex;
-    else
-        chunk.active = false;
-
-    if (buildingCount < MAX_BUILDINGS)
-        buildings[buildingCount++] = Building(spec.x, spec.z, spec.width, spec.depth, isHouse);
-    else
+    Building *building = ENGINE_MEM_NEW Building(
+        spec.x, spec.z, spec.width, spec.depth, spec.height, buildingType);
+    if (!building)
+    {
         geometryError = true;
+        return;
+    }
+    building->models = &buildingModels;
+    building->variant = spec.variant;
+    building->facing = spec.facing;
+
+    const int oldCount = level->getEntityCount();
+    level->entity_add(building);
+    if (level->getEntityCount() != oldCount + 1)
+    {
+        geometryError = true;
+        ENGINE_MEM_DELETE building;
+        return;
+    }
+
+    buildings[buildingCount++] = building;
+    city->is_visible = true;
 }
 
 void Landscape::fillCity(float centerX, float centerZ)
@@ -663,11 +572,16 @@ void Landscape::fillCity(float centerX, float centerZ)
         return;
 
     geometryError = false;
+    for (int i = 0; i < buildingCount; ++i)
+    {
+        if (!buildings[i])
+            continue;
+        if (level)
+            level->entity_remove(buildings[i]);
+        buildings[i] = nullptr;
+    }
     buildingCount = 0;
     buildingSpecCount = 0;
-    buildingChunkCount = 0;
-    for (int i = 0; i < MAX_BUILDING_CHUNKS; ++i)
-        buildingChunks[i].active = false;
     if (!roadChunk.mesh)
         return;
     roadChunk.mesh->clear();
@@ -706,48 +620,10 @@ void Landscape::fillCity(float centerX, float centerZ)
     }
 
     for (int specIndex = 0; specIndex < buildingSpecCount; ++specIndex)
-    {
-        BuildingSpec &spec = buildingSpecs[specIndex];
-        for (int chunkIndex = 0; chunkIndex < MAX_BUILDING_CHUNKS; ++chunkIndex)
-        {
-            const RenderChunk &chunk = buildingChunks[chunkIndex];
-            if (chunk.cache_valid && chunk.mesh && chunk.col == spec.col &&
-                chunk.row == spec.row && chunk.slot == spec.slot)
-            {
-                spec.chunk_index = chunkIndex;
-                buildingChunks[chunkIndex].active = true;
-                break;
-            }
-        }
-    }
+        addBuilding(buildingSpecs[specIndex]);
 
-    for (int specIndex = 0; specIndex < buildingSpecCount; ++specIndex)
-    {
-        BuildingSpec &spec = buildingSpecs[specIndex];
-        const bool rebuildMesh = spec.chunk_index < 0;
-        if (rebuildMesh)
-        {
-            int freeChunkIndex = -1;
-            for (int chunkIndex = 0; chunkIndex < MAX_BUILDING_CHUNKS; ++chunkIndex)
-            {
-                if (!buildingChunks[chunkIndex].active)
-                {
-                    freeChunkIndex = chunkIndex;
-                    break;
-                }
-            }
-            if (freeChunkIndex < 0)
-            {
-                geometryError = true;
-                continue;
-            }
-            spec.chunk_index = freeChunkIndex;
-            buildingChunks[freeChunkIndex].active = true;
-        }
-        addBuilding(spec, spec.chunk_index, rebuildMesh);
-    }
-
-    city->is_visible = roadChunk.mesh->getTriangleCount() > 0 || buildingChunkCount > 0;
+    city->is_visible =
+        roadChunk.mesh->getTriangleCount() > 0 || buildingCount > 0;
     if (geometryError)
         ENGINE_LOG_INFO("[Landscape] City geometry exceeded its fixed mesh capacity\n");
 }
@@ -819,13 +695,9 @@ void Landscape::addBlocks(float centerX, float centerZ)
 void Landscape::addBlock(int col, int row, float blockX, float blockZ,
                          float centerX, float centerZ)
 {
-    if (map.cellHash(col, row, 1) % 7 == 0)
-    {
-        addTree(blockX, blockZ);
-        return;
-    }
+    constexpr float buildingHeightScale = 1.5f;
 
-    for (int index = 0; index < 8; ++index)
+    for (int index = 0; index < 20; ++index)
     {
         const uint32_t detail = map.cellHash(col, row, index + 2);
         const float x = blockX + blockSlots[index][0];
@@ -833,11 +705,6 @@ void Landscape::addBlock(int col, int row, float blockX, float blockZ,
         if (x < boxWest - BUILDING_REACH || x > boxEast + BUILDING_REACH ||
             z < boxNorth - BUILDING_REACH || z > boxSouth + BUILDING_REACH)
             continue;
-        if (detail % 5 == 0)
-        {
-            addTree(x, z);
-            continue;
-        }
 
         float width = 9.0f + (detail >> 4) % 5;
         float depth = 9.0f + (detail >> 7) % 5;
@@ -853,6 +720,7 @@ void Landscape::addBlock(int col, int row, float blockX, float blockZ,
         {
             height = 10.0f + (detail >> 10) % 6;
         }
+        height *= buildingHeightScale;
 
         if (buildingSpecCount >= MAX_BUILDING_SPECS)
         {
@@ -863,7 +731,6 @@ void Landscape::addBlock(int col, int row, float blockX, float blockZ,
         spec.col = col;
         spec.row = row;
         spec.slot = index;
-        spec.chunk_index = -1;
         const float dx = x - centerX;
         const float dz = z - centerZ;
         spec.distance = dx * dx + dz * dz;
@@ -875,5 +742,18 @@ void Landscape::addBlock(int col, int row, float blockX, float blockZ,
         spec.wallColor = buildingColors[detail % 8][0];
         spec.roofColor = buildingColors[detail % 8][1];
         spec.type = type;
+        spec.variant = (detail >> 16) % BuildingModels::VARIANT_COUNT;
+
+        // Doors face the nearest street; corner lots pick one of their two streets
+        const float slotX = blockSlots[index][0];
+        const float slotZ = blockSlots[index][1];
+        const float edgeX = 31.0f - fabsf(slotX);
+        const float edgeZ = 28.5f - fabsf(slotZ);
+        const uint8_t faceX = slotX < 0.0f ? 3 : 1;
+        const uint8_t faceZ = slotZ < 0.0f ? 2 : 0;
+        if (edgeX < 0.1f && edgeZ < 0.1f)
+            spec.facing = ((detail >> 20) & 1) ? faceX : faceZ;
+        else
+            spec.facing = edgeX < edgeZ ? faceX : faceZ;
     }
 }

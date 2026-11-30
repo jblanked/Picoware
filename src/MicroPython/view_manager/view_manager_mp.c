@@ -228,12 +228,10 @@ mp_obj_t view_manager_mp_clear_stack(mp_obj_t self_in)
     view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
     if (self)
     {
-        mp_obj_t item;
-        mp_obj_iter_buf_t iter_buf;
-        mp_obj_t iterable = mp_getiter(self->views, &iter_buf);
-        while ((item = mp_iternext(iterable)) != MP_OBJ_STOP_ITERATION)
+        size_t length = mp_obj_get_int(mp_obj_len(self->view_stack));
+        for (size_t i = 0; i < length; ++i)
         {
-            item = mp_const_none;
+            mp_obj_subscr(self->view_stack, MP_OBJ_NEW_SMALL_INT(i), mp_const_none);
         }
         self->_stack_depth = 0;
     }

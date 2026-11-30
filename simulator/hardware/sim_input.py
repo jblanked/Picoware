@@ -3,15 +3,26 @@
 import picoware_keyboard
 import sim_runtime
 import picoware_boards
+from waveshare_touch import (
+    TOUCH_GESTURE_CLICK, TOUCH_GESTURE_DOWN, TOUCH_GESTURE_LEFT,
+    TOUCH_GESTURE_LONG_PRESS, TOUCH_GESTURE_RIGHT, TOUCH_GESTURE_UP,
+)
 
+_GESTURE_BUTTONS = {
+    TOUCH_GESTURE_UP: 0, TOUCH_GESTURE_DOWN: 1, TOUCH_GESTURE_RIGHT: 2,
+    TOUCH_GESTURE_LEFT: 3, TOUCH_GESTURE_CLICK: 4, TOUCH_GESTURE_LONG_PRESS: 5,
+}
+
+_gesture_poll_ms = None
 _touch_pressed = False
 _touch_sample = (0, 0, 0, False)
 
 
 def init():
-    global _touch_pressed, _touch_sample
+    global _touch_pressed, _touch_sample, _gesture_poll_ms
     _touch_pressed = False
     _touch_sample = (0, 0, 0, False)
+    _gesture_poll_ms = None
     picoware_keyboard.init()
     return True
 
@@ -42,27 +53,30 @@ def _touch_button(x, y):
 
 
 def read():
-    global _touch_pressed, _touch_sample
+    global _touch_pressed, _touch_sample, _gesture_poll_ms
     # Native games poll here without returning to Python Input.button.
     sim_runtime.input_polled()
     if picoware_boards.BOARD_HAS_TOUCH:
         x, y = sim_runtime.touch_point()
         gesture_board = picoware_boards.BOARD_ID == picoware_boards.BOARD_WAVESHARE_1_28_RP2350
-        gesture = sim_runtime.touch_gesture() if gesture_board else 0
-        pressed = (x, y) != (0, 0)
-        _touch_sample = (x, y, gesture, pressed)
-        if not pressed:
-            _touch_pressed = False
-        elif not _touch_pressed:
-            _touch_pressed = True
-            if gesture_board:
-                from waveshare_touch import (TOUCH_GESTURE_UP, TOUCH_GESTURE_DOWN,
-                    TOUCH_GESTURE_RIGHT, TOUCH_GESTURE_LEFT, TOUCH_GESTURE_CLICK,
-                    TOUCH_GESTURE_LONG_PRESS)
-                return {TOUCH_GESTURE_UP: 0, TOUCH_GESTURE_DOWN: 1,
-                    TOUCH_GESTURE_RIGHT: 2, TOUCH_GESTURE_LEFT: 3,
-                    TOUCH_GESTURE_CLICK: 4, TOUCH_GESTURE_LONG_PRESS: 5}.get(gesture, -1)
-            return _touch_button(x, y)
+        if gesture_board:
+            now = sim_runtime._ticks_ms()
+            gesture = 0
+            if _gesture_poll_ms is None or sim_runtime._ticks_diff(now, _gesture_poll_ms) >= 100:
+                _gesture_poll_ms = now
+                gesture = sim_runtime.take_touch_gesture()
+            if gesture:
+                _touch_sample = (x, y, gesture, True)
+                return _GESTURE_BUTTONS.get(gesture, -1)
+            _touch_sample = (0, 0, 0, False)
+        else:
+            pressed = (x, y) != (0, 0)
+            _touch_sample = (x, y, 0, pressed)
+            if not pressed:
+                _touch_pressed = False
+            elif not _touch_pressed:
+                _touch_pressed = True
+                return _touch_button(x, y)
     else:
         _touch_sample = (0, 0, 0, False)
     key = picoware_keyboard.get_key_nonblocking()

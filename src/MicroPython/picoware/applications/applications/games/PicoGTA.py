@@ -18,7 +18,7 @@ class PicoGTA(pico_gta.PicoGTA):
 STATE_DOWNLOADING = const(0)
 STATE_PLAYING = const(1)
 
-_TOTAL_ASSETS = const(22)
+_TOTAL_ASSETS = const(37)
 
 _pico_gta = None
 _http = None
@@ -63,16 +63,25 @@ def __get_asset_list() -> list:
     """
     return [
         "woman.uv",
-        "woman.sprite3d",
         "woman.rgb565",
+        "woman.sprite3d",
         "woman-summer.uv",
         "woman-summer.rgb565",
         "woman-sport.rgb565",
         "woman-sport.uv",
         "woman-original.uv",
         "woman-original.rgb565",
-        "woman-night.uv",
         "woman-night.rgb565",
+        "woman-night.uv",
+        "warehouse.uv",
+        "warehouse.sprite3d",
+        "warehouse.rgb565",
+        "shop.uv",
+        "shop.sprite3d",
+        "shop.rgb565",
+        "office.uv",
+        "office.sprite3d",
+        "office.rgb565",
         "man.uv",
         "man.sprite3d",
         "man.rgb565",
@@ -84,6 +93,12 @@ def __get_asset_list() -> list:
         "man-original.rgb565",
         "man-night.uv",
         "man-night.rgb565",
+        "house.uv",
+        "house.sprite3d",
+        "garage.uv",
+        "house.rgb565",
+        "garage.sprite3d",
+        "garage.rgb565",
     ]
 
 

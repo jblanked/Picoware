@@ -53,6 +53,7 @@ class Sprite3D(engine.Sprite3D):
         - initialize_as_tree(position, height, color=0x0000): Initialize a tree at a position. Returns True on success.
         - set_depth_sort_enabled(enabled): Enable or disable depth sorting.
         - set_position(position): Set the sprite position.
+        - position_set(x, y, z): Set the sprite position with individual coordinates.
         - set_rotation_y(rotation_y): Set the Y-axis rotation.
         - set_scale(scale_factor): Set the sprite scale.
         - set_active(active): Set whether the sprite is active.

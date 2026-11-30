@@ -56,6 +56,7 @@ extern "C"
 
     mp_obj_t sprite3d_mp_set_depth_sort_enabled(mp_obj_t self_in, mp_obj_t enabled_obj);
     mp_obj_t sprite3d_mp_set_position(mp_obj_t self_in, mp_obj_t position_obj);
+    mp_obj_t sprite3d_mp_position_set(size_t n_args, const mp_obj_t *args);
     mp_obj_t sprite3d_mp_set_rotation_y(mp_obj_t self_in, mp_obj_t rotation_obj);
     mp_obj_t sprite3d_mp_set_scale(mp_obj_t self_in, mp_obj_t scale_obj);
     mp_obj_t sprite3d_mp_set_active(mp_obj_t self_in, mp_obj_t active_obj);

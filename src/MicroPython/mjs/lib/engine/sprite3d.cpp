@@ -226,7 +226,7 @@ void sprite3d_set(struct mjs *mjs)
             float x, y, z;
             if (mjs_get_vector(mjs, 1, &x, &y, &z))
             {
-                sprite3d_instance->setPosition(Vector(x, y, z, false));
+                sprite3d_instance->positionSet(x, y, z);
             }
         }
         else if (strcmp(name, "rotation") == 0)

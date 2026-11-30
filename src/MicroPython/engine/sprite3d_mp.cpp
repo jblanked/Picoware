@@ -434,6 +434,18 @@ mp_obj_t sprite3d_mp_set_position(mp_obj_t self_in, mp_obj_t position_obj)
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(sprite3d_mp_set_position_obj, sprite3d_mp_set_position);
 
+mp_obj_t sprite3d_mp_position_set(size_t n_args, const mp_obj_t *args)
+{
+    sprite3d_mp_obj_t *self = static_cast<sprite3d_mp_obj_t *>(MP_OBJ_TO_PTR(args[0]));
+    Sprite3D *ctx = sprite3d_get_context(self);
+    float x = mp_obj_get_float(args[1]);
+    float y = n_args > 2 ? mp_obj_get_float(args[2]) : ctx->getPosition().y;
+    float z = n_args > 3 ? mp_obj_get_float(args[3]) : ctx->getPosition().z;
+    ctx->positionSet(x, y, z);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(sprite3d_mp_position_set_obj, 2, 4, sprite3d_mp_position_set);
+
 mp_obj_t sprite3d_mp_set_rotation_y(mp_obj_t self_in, mp_obj_t rotation_obj)
 {
     sprite3d_mp_obj_t *self = static_cast<sprite3d_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
@@ -584,6 +596,7 @@ static const mp_rom_map_elem_t sprite3d_mp_locals_dict_table[] = {
     {MP_ROM_QSTR(MP_QSTR_initialize_as_tree), MP_ROM_PTR(&sprite3d_mp_initialize_as_tree_obj)},
 
     {MP_ROM_QSTR(MP_QSTR_set_depth_sort_enabled), MP_ROM_PTR(&sprite3d_mp_set_depth_sort_enabled_obj)},
+    {MP_ROM_QSTR(MP_QSTR_position_set), MP_ROM_PTR(&sprite3d_mp_position_set_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_position), MP_ROM_PTR(&sprite3d_mp_set_position_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_rotation_y), MP_ROM_PTR(&sprite3d_mp_set_rotation_y_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_scale), MP_ROM_PTR(&sprite3d_mp_set_scale_obj)},

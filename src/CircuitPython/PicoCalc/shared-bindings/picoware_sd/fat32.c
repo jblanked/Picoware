@@ -1987,9 +1987,8 @@ fat32_error_t fat32_dir_read(fat32_file_t *dir, fat32_entry_t *dir_entry)
         return FAT32_OK;
     }
 
-    char filename[MAX_LFN_PART * FAT32_DIR_LFN_PART_SIZE + 1]; // 20 parts x 13 chars + NUL
+    char filename[FAT32_MAX_FILENAME_LEN + 1];
     uint8_t expected_checksum = 0;
-    uint8_t lfn_next = 0;                 // Ordinal of the LFN part expected next (0 = none)
     uint32_t current_sector = 0xFFFFFFFF; // Invalid sector to start with
 
     filename[0] = '\0'; // Reset long filename buffer
@@ -2023,28 +2022,19 @@ fat32_error_t fat32_dir_read(fat32_file_t *dir, fat32_entry_t *dir_entry)
         {
             // Populate long filename buffer with this entry's name contents
             fat32_lfn_entry_t *lfn_entry = (fat32_lfn_entry_t *)entry;
-            const uint8_t ord = lfn_entry->seq & 0x3F;
             if (lfn_entry->seq & 0x40)
             {
                 // This is the last entry for the long filename and the first entry of the sequence
                 // We are starting to build a new long filename, clear the filename buffer
                 memset(filename, 0, sizeof(filename));
                 expected_checksum = lfn_entry->checksum; // Save checksum for later comparison
-                lfn_next = ord;
             }
 
-            // Parts must count down N..1 (N <= 20) with one checksum; drop anything else
-            if (ord >= 1 && ord <= MAX_LFN_PART && ord == lfn_next &&
-                lfn_entry->checksum == expected_checksum)
+            if (lfn_entry->checksum == expected_checksum)
             {
                 // Copy this entry's part of the long filename into the filename buffer
-                lfn_to_str(lfn_entry, filename + (ord - 1) * FAT32_DIR_LFN_PART_SIZE);
-                lfn_next = ord - 1;
-            }
-            else
-            {
-                filename[0] = '\0'; // Not a valid long name (e.g. stale bytes)
-                lfn_next = 0;
+                int offset = ((lfn_entry->seq & 0x3F) - 1) * FAT32_DIR_LFN_PART_SIZE;
+                lfn_to_str(lfn_entry, filename + offset);
             }
         }
         else if (entry->shortname[0] != FAT32_DIR_ENTRY_FREE)
@@ -2053,8 +2043,7 @@ fat32_error_t fat32_dir_read(fat32_file_t *dir, fat32_entry_t *dir_entry)
             // Now check to see if this is the entry we are looking for
             if (filename[0] != '\0' && expected_checksum == checksum)
             {
-                strncpy(dir_entry->filename, filename, FAT32_MAX_FILENAME_LEN);
-                dir_entry->filename[FAT32_MAX_FILENAME_LEN] = '\0';
+                strcpy(dir_entry->filename, filename);
             }
             else
             {

@@ -1,3 +1,5 @@
+from io import IOBase
+
 try:
     import socket as _socket
 except ImportError:
@@ -61,11 +63,13 @@ def socket(family=AF_INET, type=SOCK_STREAM, proto=0):
     return _Socket(family, type, proto)
 
 
-class _Socket:
+class _Socket(IOBase):
     def __init__(self, family=AF_INET, type=SOCK_STREAM, proto=0):
         self.family = family
         self.type = type
         self.proto = proto
+        self._closed = False
+        self._peers = None
         self._real = None
         self._fixture = False
         self._connected = None
@@ -103,7 +107,8 @@ class _Socket:
         return None
 
     def setsockopt(self, *args):
-        if self._real is not None:
+        if self._real is not None or _network_mode() == "real":
+            self._ensure_real()
             return self._real.setsockopt(*args)
         return None
 
@@ -123,6 +128,7 @@ class _Socket:
         return wrapped, addr
 
     def connect(self, address):
+        self._check_open()
         self._connected = address
         host = address[0] if isinstance(address, tuple) else address
         if _should_fixture(host):
@@ -137,26 +143,25 @@ class _Socket:
         if self._fixture:
             if self._websocket:
                 self._request += data
-                frames, consumed = _websocket_frames(self._request)
+                consumed = _websocket_frames(self._request, self)
                 if consumed:
                     self._request = self._request[consumed:]
-                    # Keep unread frames, not the entire session history.
-                    # Multiplayer clients can exchange messages indefinitely.
-                    self._response = self._response[self._offset:] + frames
-                    self._offset = 0
                 return len(data)
             self._request += data
-            if b"\r\n\r\n" in self._request and not self._response:
-                self._response = _build_response(self._connected, self._request)
-                if self._response.startswith(b"HTTP/1.1 101"):
-                    self._websocket = True
-                    self._request = b""
+            if not self._response and _request_complete(self._request):
+                self._response = _build_response(self._connected, self._request, self)
+                self._websocket = self._response.startswith(b"HTTP/1.1 101")
+                self._request = b""
             return len(data)
         self._ensure_real()
         try:
             return self._real.write(data)
         except AttributeError:
             return self._real.send(data)
+
+    def _queue_response(self, data):
+        self._response = self._response[self._offset:] + data
+        self._offset = 0
 
     def send(self, data):
         if self._fixture:
@@ -187,16 +192,8 @@ class _Socket:
 
     def readline(self):
         if self._fixture:
-            if not self._response and not self._websocket:
-                self._response = _build_response(self._connected, self._request)
-            if self._offset >= len(self._response):
-                return b""
             end = self._response.find(b"\n", self._offset)
-            if end < 0:
-                end = len(self._response) - 1
-            data = self._response[self._offset : end + 1]
-            self._offset = end + 1
-            return data
+            return self.read(-1 if end < 0 else end + 1 - self._offset)
         self._ensure_real()
         try:
             return self._real.readline()
@@ -213,8 +210,12 @@ class _Socket:
 
     def read(self, count=-1):
         if self._fixture:
-            if not self._response and not self._websocket:
-                self._response = _build_response(self._connected, self._request)
+            if count == 0:
+                return b""
+            if self._timeout == 0 and (
+                not self._response or (self._websocket and self._offset >= len(self._response))
+            ):
+                raise OSError(11)  # EAGAIN until a response or frame arrives
             if self._offset >= len(self._response):
                 return b""
             if count is None or count < 0:
@@ -243,11 +244,34 @@ class _Socket:
         self._ensure_real()
         return self._real.makefile(*args)
 
+    def ioctl(self, request, arg):
+        # Unix MicroPython poll asks streams for their native file descriptor.
+        if self._closed:
+            return 32 if request == 3 else -9  # POLLNVAL or EBADF
+        if request == 10:  # MP_STREAM_GET_FILENO
+            if self._real is not None or _network_mode() == "real":
+                return self.fileno()
+        elif request == 3 and self._fixture:  # MP_STREAM_POLL
+            # An HTTP fixture closes after its response, so EOF is readable.
+            readable = bool(self._response) and (
+                not self._websocket or self._offset < len(self._response)
+            )
+            return arg & (4 | (1 if readable else 0))
+        return -22  # EINVAL (no descriptor for a fixture)
+
     def fileno(self):
         self._ensure_real()
         return self._real.fileno()
 
     def close(self):
+        if self._closed:
+            return
+        self._closed = True
+        self._fixture = False
+        if self._peers is not None:
+            self._peers.remove(self)
+            self._peers = None
+        self._response = self._request = b""
         if self._real is not None:
             return self._real.close()
         return None
@@ -256,7 +280,12 @@ class _Socket:
         self._ensure_real()
         return self._real
 
+    def _check_open(self):
+        if self._closed:
+            raise OSError(9)  # EBADF
+
     def _ensure_real(self):
+        self._check_open()
         if self._real is None:
             if _socket is None:
                 raise OSError("socket module unavailable")
@@ -266,6 +295,16 @@ class _Socket:
                     self._real.settimeout(self._timeout)
                 except AttributeError:
                     pass
+
+
+def _request_complete(request):
+    end = request.find(b"\r\n\r\n")
+    if end < 0:
+        return False
+    for line in request[:end].split(b"\r\n")[1:]:
+        if line.lower().startswith(b"content-length:"):
+            return len(request) - end - 4 >= int(line.split(b":", 1)[1].strip())
+    return True
 
 
 def _parse_request(request):
@@ -354,11 +393,14 @@ def _bytes_response(data, content_type="application/octet-stream", status="200 O
     return header + data
 
 
-def _build_response(address, request):
+def _build_response(address, request, sock=None):
     host = ""
     if isinstance(address, tuple) and address:
         host = str(address[0]).lower()
     method, path = _parse_request(request)
+    if host == "www.jblanked.com" and path.startswith(("/picoware/api/picochess/", "/ws/picoware/picochess/")):
+        from sim_chess_lobby import respond
+        return respond(method, path, request, sock)
     if b"Upgrade: websocket" in request or b"upgrade: websocket" in request:
         return (
             b"HTTP/1.1 101 Switching Protocols\r\n"
@@ -394,8 +436,8 @@ def _build_response(address, request):
     )
 
 
-def _websocket_frames(data):
-    """Echo complete frames through Picoware's WebSocket implementation."""
+def _websocket_frames(data, sender):
+    """Route complete fixture frames through Picoware's WebSocket implementation."""
     from picoware.system.websocket import (
         WS_OP_BYTES,
         WS_OP_CLOSE,
@@ -455,9 +497,16 @@ def _websocket_frames(data):
             server._write_frame(0xA, payload)
         else:
             server._write_frame(opcode, payload)
+        if sender._peers is None or opcode in (WS_OP_CLOSE, WS_OP_PING):
+            sender._queue_response(writer.value)
+        else:
+            for peer in sender._peers:
+                if peer is not sender:
+                    peer._queue_response(writer.value)
+        writer.value = b""
         server._sock = reader
 
-    return writer.value, consumed
+    return consumed
 
 
 def _wikipedia_response(path):

@@ -162,6 +162,41 @@ def check_scheduler():
     print("[sim-check:ok] scheduler pause/resume, cancellation, inline and threaded repeats")
 
 
+def check_fixture_socket():
+    import select
+    import sim_usocket
+
+    sock = sim_usocket.socket()
+    poller = select.poll()
+    try:
+        sock.setblocking(False)
+        sock.connect(("example.invalid", 80))
+        poller.register(sock, select.POLLIN | select.POLLOUT)
+        assert sock.read(0) == b""
+        assert poller.poll(0)[0][1] == select.POLLOUT
+        try:
+            sock.readline()
+        except OSError as exc:
+            assert exc.args[0] == 11
+        else:
+            raise AssertionError("readline returned before a request was sent")
+        sock.write(b"GET / HTTP/1.1\r\n\r\n")
+        assert poller.poll(0)[0][1] & select.POLLIN
+        assert sock.readline().startswith(b"HTTP/1.1 200")
+        assert sock.read() and sock.read(1) == b""
+        sock.close()
+        assert poller.poll(0)[0][1] == 32  # POLLNVAL
+        try:
+            sock.send(b"x")
+        except OSError as exc:
+            assert exc.args[0] == 9
+        else:
+            raise AssertionError("closed fixture socket accepted a write")
+    finally:
+        sock.close()
+    print("[sim-check:ok] offline socket readiness, EOF and close")
+
+
 def check_websocket():
     from picoware.system.websocket import WebSocket
 

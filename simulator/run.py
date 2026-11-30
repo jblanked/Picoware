@@ -807,10 +807,11 @@ def _run_sim_check(opts):
             or board_name.startswith("picocalc-")):
         _run_view_manager_input_check(opts)
     _run_cleanup_parity_check(opts)
-    from task_checks import check_app_tasks, check_scheduler, check_websocket
+    from task_checks import check_app_tasks, check_fixture_socket, check_scheduler, check_websocket
 
     check_scheduler()
     check_app_tasks()
+    check_fixture_socket()
     check_websocket()
     print("[sim-check:pass]")
 
@@ -896,14 +897,13 @@ def _run_cleanup_parity_check(opts):
         display = manager.draw
         for index in range(view_count):
             name = "cleanup_probe_" + str(index)
-            assert manager.add(View(name, None, None, None))
-            manager.push_view(name)
-        assert manager._stack_depth == min(view_count, manager.MAX_STACK_SIZE)
+            assert manager.add(View(name, None, lambda vm: True, None), switch_to=True)
+        assert manager._stack_depth == min(max(0, view_count - 1), manager.MAX_STACK_SIZE)
         manager.__cleanup()
         assert len(manager.views) == manager.MAX_VIEWS
         assert all(view is None for view in manager.views)
         assert manager._stack_depth == 0
-        assert all(view is None for view in manager.view_stack)
+        assert all(view is None for view in manager.view_stack), "cleanup retained a stacked view"
         for field in ("_keyboard", "_draw", "_input_manager", "_app_loader",
                       "_storage", "_wifi", "_time", "_timer", "_battery"):
             assert getattr(manager, field) is None, field
@@ -915,7 +915,7 @@ def _run_cleanup_parity_check(opts):
         assert len(manager.views) == manager.MAX_VIEWS
         assert all(view is None for view in manager.views)
         assert manager._stack_depth == 0
-        assert all(view is None for view in manager.view_stack)
+        assert all(view is None for view in manager.view_stack), "cleanup retained a stacked view"
         del keyboard, display, manager
         gc.collect()
     print("[sim-check:ok] ViewManager cleanup for 0..MAX_VIEWS, navigation stack, repeated cleanup, and recreation")
@@ -1630,7 +1630,6 @@ def _run_flipper_keyboard_preview_check():
 
         class TouchProbe:
             has_touch_support = True
-            touch_down = False
             point = (0, 0)
             button = -1
             was_capitalized = False
@@ -1647,7 +1646,6 @@ def _run_flipper_keyboard_preview_check():
                     if key.normal == character:
                         x, y, width, height = keyboard._key_rects[row][col]
                         touch.point = (x + width // 2, y + height // 2)
-                        touch.touch_down = True
                         keyboard.run(swap=False)
                         return
             raise AssertionError("keyboard fixture key missing: " + character)
@@ -1656,7 +1654,6 @@ def _run_flipper_keyboard_preview_check():
         assert keyboard.response == "a"
         keyboard.run(swap=False)
         assert keyboard.response == "a", "held touch repeated a character"
-        touch.touch_down = False
         touch.point = (0, 0)
         keyboard.run(swap=False)
         tap_key("a")
@@ -1750,7 +1747,7 @@ def _run_engine_parity_check():
     import sd_mp
     import sim_runtime
     import ustruct
-    from engine import Entity, Game, Level, Sprite3D
+    from engine import Game, Level, Sprite3D
     from picoware.gui.draw import Draw
     from picoware.system.vector import Vector
 
@@ -1800,28 +1797,28 @@ def _run_engine_parity_check():
         sim_runtime.headless = True
         draw = Draw()
         game = Game("sim-parity", Vector(10, 10, 10))
-        player = Entity("player", 0, Vector(0, 0, 0), Vector(1, 1, 1))
-        player.is_player = True
-        player.direction = Vector(1, 0, 0)
+        position = Vector(0, 0, 0)
+        direction = Vector(1, 0, 0)
         level = Level("sim-parity", Vector(10, 10, 10), game)
-        level.entity_add(player)
-        def render(wireframe=False):
+
+        def render(source, wireframe=False):
             draw._clear(0)
-            level.render_3d_sprite(roundtrip, 0.5, False, wireframe)
+            level.render_3d_sprite(source, position, direction, 0.5, False, wireframe)
             if not any(draw._buffer):
                 raise RuntimeError("simulator Level.render_3d_sprite drew no pixels")
             return bytes(draw._buffer)
 
         level.set_shadow_color(0)
-        plain = render()
-        if render(True) == plain:
+        plain = render(roundtrip)
+        assert render(loaded) == plain
+        if render(roundtrip, True) == plain:
             raise RuntimeError("simulator native polygon outline drew no pixels")
-        # The native file-backed binding uses drawShadow=false. Lighting
+        # The optional drawShadow argument defaults to false. Lighting
         # settings must not add a shadow through this public API.
-        for color, direction in ((0xF800, (1, 1, 1)), (0x001F, (0, 3, 4))):
+        for color, light_direction in ((0xF800, (1, 1, 1)), (0x001F, (0, 3, 4))):
             level.set_shadow_color(color)
-            level.set_light_direction(*direction)
-            if render() != plain:
+            level.set_light_direction(*light_direction)
+            if render(roundtrip) != plain:
                 raise RuntimeError("native file-backed sprite unexpectedly drew a shadow")
     finally:
         draw = None
@@ -2280,12 +2277,12 @@ def _run_gpio_buttons_check():
     from picoware.gui.draw import Draw
     from picoware.gui.keyboard import Keyboard
     from picoware.system import boards
-    from utime import sleep_ms
 
     original_keys = sim_runtime._keys
     original_board = sim_runtime.board
     original_id = input_module.BOARD_ID
     original_has_touch = input_module.BOARD_HAS_TOUCH
+    original_native_touch = picoware_boards.BOARD_HAS_TOUCH
     original_profile = picoware_boards.BOARD_ID
     original_shared = boards.BOARD_ID
     original_lcd = sim_runtime.get_lcd()
@@ -2301,17 +2298,18 @@ def _run_gpio_buttons_check():
         input_module.BOARD_HAS_TOUCH = 1
         picoware_boards.BOARD_ID = boards.BOARD_ID = input_module.BOARD_ID
         sim_runtime.headless = True
+        picoware_boards.BOARD_HAS_TOUCH = 1
+        gpio_buttons.init()
         inp = input_module.Input()
-        assert inp.touch_down is False
+        assert inp.point == (0, 0)
         for _ in range(2):
             sim_runtime.set_touch_point(205, 251, notify=False)
-            inp._poll_touch()
-            assert inp.touch_down is True
-            inp._poll_touch()
-            assert inp.touch_down is True
+            assert inp.button == buttons.BUTTON_CENTER
+            assert inp.point == (205, 251) and inp.point == (0, 0)
+            assert inp.button == buttons.BUTTON_NONE
+            assert inp.point == (205, 251)
             sim_runtime.clear_touch()
-            inp._poll_touch()
-            assert inp.touch_down is False and inp.point == (0, 0)
+            assert inp.button == buttons.BUTTON_NONE and inp.point == (0, 0)
         keyboard = Keyboard(Draw(), _KeyboardManagerProbe(inp))
 
         def touch_key(character):
@@ -2324,17 +2322,16 @@ def _run_gpio_buttons_check():
             raise AssertionError("missing touch key")
 
         def tick_keyboard():
-            sleep_ms(inp._delay_ms + 1)
             assert keyboard.run(swap=False)
 
         touch_key("a")
         tick_keyboard()
-        assert inp.touch_down and keyboard.response == "a"
+        assert keyboard.response == "a"
         tick_keyboard()
         assert keyboard.response == "a"
         sim_runtime.clear_touch()
         tick_keyboard()
-        assert not inp.touch_down
+        assert inp.point == (0, 0)
         touch_key("a")
         tick_keyboard()
         assert keyboard.response == "aa"
@@ -2352,7 +2349,7 @@ def _run_gpio_buttons_check():
                 if poll_first:
                     if not gpio_buttons.key_available() or not gpio_buttons.key_available():
                         raise RuntimeError("simulator GPIO press was lost while polling")
-                    inp._poll_touch()
+                    assert inp.point == (0, 0)
                     if sim_runtime.peek_key() != code:
                         raise RuntimeError("touch consumed a GPIO key")
                 if inp.button != expected or sim_runtime.has_key():
@@ -2375,6 +2372,7 @@ def _run_gpio_buttons_check():
         if inp is not None:
             inp.__del__()
         gpio_buttons.deinit()
+        picoware_boards.BOARD_HAS_TOUCH = original_native_touch
         input_module.BOARD_ID = original_id
         input_module.BOARD_HAS_TOUCH = original_has_touch
         picoware_boards.BOARD_ID = original_profile

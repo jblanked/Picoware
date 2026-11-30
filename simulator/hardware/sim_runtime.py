@@ -1,6 +1,7 @@
 import json
 import os
 import time
+from waveshare_touch import TOUCH_GESTURE_CLICK
 
 
 class StopSimulation(SystemExit):
@@ -1036,6 +1037,13 @@ def touch_gesture():
     return _touch_gesture
 
 
+def take_touch_gesture():
+    global _touch_gesture
+    gesture = _touch_gesture
+    _touch_gesture = 0
+    return gesture
+
+
 def register_touch_callback(callback):
     if callback is None:
         _touch_callbacks[:] = []
@@ -1098,7 +1106,7 @@ def run_script_file(path):
             parts = value.replace(",", " ").split()
             if len(parts) < 2:
                 raise ValueError("touch expects: touch X Y [GESTURE]")
-            gesture = int(parts[2]) if len(parts) > 2 else 6
+            gesture = int(parts[2]) if len(parts) > 2 else TOUCH_GESTURE_CLICK
             set_touch_point(int(parts[0]), int(parts[1]), gesture)
         elif command == "gesture":
             parts = value.replace(",", " ").split()
@@ -1384,7 +1392,7 @@ def poll_viewer_keys():
                     _held_key_order.clear()
                     continue
                 if parts[0] == "touch" and len(parts) >= 3:
-                    gesture = int(parts[3]) if len(parts) > 3 else 6
+                    gesture = int(parts[3]) if len(parts) > 3 else TOUCH_GESTURE_CLICK
                     set_touch_point(int(parts[1]), int(parts[2]), gesture)
                     continue
                 if len(parts) >= 2 and parts[0] in ("down", "up"):

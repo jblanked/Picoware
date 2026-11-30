@@ -33,6 +33,7 @@ class Game:
         self.black_name = options.get('black_name', '')
 
     def save_mode(self, preference):
+        if self.mode==3:return 3
         return (3 if preference in (1, 3) else 2) if self.mode == 2 else preference
 
     def cpu_turn(self):
@@ -79,7 +80,7 @@ class Game:
         return True
 
     def resign(self):
-        side = self.position.turn if self.mode else self.human
+        side = self.human if self.mode in (0, 3) else self.position.turn
         self.result = '0-1' if side == 1 else '1-0'
         self.reason = 'Resignation'
 
@@ -91,11 +92,32 @@ class Game:
                 'history': self.clock_history, 'result': self.result, 'reason': self.reason,
                 'mode': self.mode, 'human': self.human, 'level': self.level, 'time': self.time_control, 'custom_minutes': self.custom_minutes}
 
+    def record_chunks(self):
+        # Stream fields directly: no record dictionary or copied move list.
+        import json
+        from .storage import json_chunks
+        yield '{'
+        for i,key in enumerate(('version','text_time_control','id','date','name','white_name','black_name',
+                                'white_level','black_level','moves','clocks','history','result','reason',
+                                'mode','human','level','time','custom_minutes')):
+            if i:yield ','
+            yield json.dumps(key);yield ':'
+            if key=='moves':
+                yield '['
+                for n,move in enumerate(self.moves):
+                    if n:yield ','
+                    yield json.dumps(uci(move))
+                yield ']'
+            else:
+                value=1 if key=='version' else self.game_id if key=='id' else self.clock_history if key=='history' else self.time_control if key=='time' else getattr(self,key)
+                yield from json_chunks(value)
+        yield '}'
+
     @staticmethod
     def restore(data):
         if not isinstance(data, dict): raise ValueError('Invalid game record')
         if data.get('version') != 1: raise ValueError('Unsupported game version')
-        for key, allowed in (('mode', (0, 1, 2)), ('human', (-1, 1)), ('level', (0, 1, 2)), ('time', tuple(range(len(TIME_CONTROLS))))):
+        for key, allowed in (('mode', (0, 1, 2, 3)), ('human', (-1, 1)), ('level', (0, 1, 2)), ('time', tuple(range(len(TIME_CONTROLS))))):
             if data.get(key) not in allowed: raise ValueError('Invalid game settings')
         for key in ('white_level', 'black_level'):
             if data.get(key, data['level']) not in (0, 1, 2): raise ValueError('Invalid AI level')
@@ -159,7 +181,7 @@ class Game:
         if tags.get('SetUp','0')!='0' or 'FEN' in tags:
             raise ValueError('Custom starting positions are not supported')
         options=DEFAULTS.copy();options['mode']=1;options['time']=0
-        for tag,key,allowed in (('PicoChessMode','mode',(0,1,2)),
+        for tag,key,allowed in (('PicoChessMode','mode',(0,1,2,3)),
                                 ('PicoChessHuman','human',(-1,1)),
                                 ('PicoChessLevel','level',(0,1,2)),
                                 ('PicoChessWhiteLevel','white_level',(0,1,2)),
@@ -218,6 +240,9 @@ class Game:
         return names
 
     def pgn(self):
+        return ''.join(self.pgn_chunks())
+
+    def pgn_chunks(self):
         white, black = self.players()
         seconds, inc = self.initial_seconds, self.increment
         tags = [('Event', self.name or 'Casual Game'), ('Site', 'PicoChess'), ('Date', self.date),
@@ -227,18 +252,14 @@ class Game:
                 ('PicoChessMode', self.mode), ('PicoChessHuman', self.human),
                 ('PicoChessLevel', self.level), ('PicoChessWhiteLevel', self.white_level),
                 ('PicoChessBlackLevel', self.black_level), ('PicoChessReason', self.reason)]
-        lines = ['[%s "%s"]' % (k, str(v).replace('\\', '\\\\').replace('"', '\\"').replace('\n', ' ')) for k, v in tags]
-        lines.append('')
-        tokens = []
-        for i, label in enumerate(self.notation):
-            if i % 2 == 0: tokens.append(str(i // 2 + 1) + '.')
-            tokens.append(label)
-        tokens.append(self.result)
-        line = ''
-        for token in tokens:
-            if line and len(line) + len(token) + 1 > 78:
-                lines.append(line)
-                line = ''
-            line += (' ' if line else '') + token
-        lines.append(line)
-        return '\n'.join(lines) + '\n\n'
+        for k,v in tags:
+            yield '[%s "%s"]\n' % (k,str(v).replace('\\','\\\\').replace('"','\\"').replace('\n',' '))
+        yield '\n'
+        line=''
+        for i in range(len(self.notation)+1):
+            tokens=(self.result,) if i==len(self.notation) else ((str(i//2+1)+'.',self.notation[i]) if i%2==0 else (self.notation[i],))
+            for token in tokens:
+                if line and len(line)+len(token)+1>78:
+                    yield line+'\n';line=''
+                line+=(' ' if line else '')+token
+        yield line+'\n\n'

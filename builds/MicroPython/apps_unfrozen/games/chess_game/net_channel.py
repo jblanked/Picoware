@@ -47,7 +47,7 @@ class Channel:
                 if len(self.rx)>1024: raise ValueError('Network message too large')
         if self.link.ready:
             if self.pending is None and self.queue:
-                self.pending=('\n'+json.dumps({'s':self.sequence,'p':self.queue.pop(0)})+'\n').encode()
+                self.pending=('\n'+json.dumps({'s':self.sequence,'p':self.queue.pop(0)}, separators=(',', ':'))+'\n').encode()
                 if len(self.pending)>1024: raise ValueError('Network message too large')
                 self.sent_at=None
             if self.pending and not self.link.tx and (self.sent_at is None or ticks_diff(now,self.sent_at)>=getattr(self.link,'ack_timeout',5000)):

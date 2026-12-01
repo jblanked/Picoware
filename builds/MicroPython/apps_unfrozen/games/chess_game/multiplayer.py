@@ -28,8 +28,9 @@ class Multiplayer:
             return rows+[('Refresh','net_scan_internet',not self.internet or self.internet.finished),('Back','net_cancel_internet',True)]
         if a.screen=='net_games':
             games=self.discovery.games if self.discovery else []
-            rows=[(g[1]+' / '+g[2]+' / '+('White' if g[3]==1 else 'Black'),('net_game',i),True) for i,g in enumerate(games)]
-            if not rows:rows=[('Searching for open games...','info',False)]
+            rows=[(g[1]+' / '+g[2]+('' if self.kind=='BLE' else ' / '+('White' if g[3]==1 else 'Black')),('net_game',i),True) for i,g in enumerate(games)]
+            if not rows:rows=[('No nearby games' if self.kind=='BLE' and self.discovery and self.discovery.finished else 'Searching for open games...','info',False)]
+            if self.kind=='BLE':return rows+[('Refresh','net_scan_ble',True),('Back','net_cancel_wifi',True)]
             return rows+[('Enter host IP','net_manual',True),('Refresh','net_scan_wifi',True),('Back','net_cancel_wifi',True)]
         if a.screen=='net_wait':
             s=self.session;failed=s and s.failed
@@ -38,8 +39,9 @@ class Multiplayer:
                     ('Return to board','board',bool(s and s.game is a.game and a.started)),
                     ('Disconnect','net_leave',True)]
         has_wifi=bool(getattr(a.vm,'has_wifi',False))
-        available=has_wifi
-        rows=[('Connection: '+self.kind,('option','net_transport'),has_wifi),
+        has_ble=bool(getattr(a.vm,'has_bluetooth',False))
+        available=has_ble if self.kind=='BLE' else has_wifi
+        rows=[('Connection: '+self.kind,('option','net_transport'),has_wifi or has_ble),
               ('Your name: '+(a.options['white_name'] or 'Player'),('player_name','white_name'),True),
               ('Host plays: '+('White' if a.options['human']==1 else 'Black'),('option','human'),True),
               ('Clock: '+TIME_LABELS[a.options['time']],('option','time'),True)]
@@ -52,10 +54,11 @@ class Multiplayer:
     def open(self):
         a=self.app
         if self.session:a.menu('net_wait');return
-        a.menu('net');a.message='Connect Wi-Fi in Picoware first'
+        a.menu('net');a.message='Host or join a nearby game' if self.kind=='BLE' else 'Connect Wi-Fi in Picoware first'
 
     def action(self, action):
         a=self.app
+        if action=='net_scan_ble':self.scan_ble();return
         if action=='net_scan_internet':self.scan_internet();return
         if action=='net_cancel_internet':
             if self.internet:self.internet.close()
@@ -96,6 +99,7 @@ class Multiplayer:
             self.host=action=='net_host'
             if self.host:self.start(True)
             elif self.kind=='Internet':self.scan_internet()
+            elif self.kind=='BLE':self.scan_ble()
             else:
                 self.scan_wifi()
 
@@ -112,6 +116,27 @@ class Multiplayer:
                 kb.title='Use four numbers: 192.168.1.2';kb.is_save_pressed=False;a.dirty=True;return
         kb.reset();a.menu('net')
         if running:self.start(False)
+
+    def bluetooth(self):
+        a=self.app
+        from sys import platform
+        if platform=='esp32' and a.low_memory and getattr(a.vm,'_bluetooth',None) is None:
+            import gc, esp32
+            gc.collect()
+            # Native BLE startup needs about 62 KiB on Cardputer's current
+            # firmware. Reject before the native allocator can reset the board.
+            free=sum(heap[1] for heap in esp32.idf_heap_info(esp32.HEAP_DATA))
+            if free<70*1024:raise OSError('Not enough RAM for BLE')
+        return a.vm.bluetooth
+
+    def scan_ble(self):
+        from .net_ble import Discovery
+        if self.discovery:self.discovery.close();self.discovery=None
+        try:
+            self.discovery=Discovery(self.bluetooth());self.discovery_revision=-1
+            self.app.menu('net_games')
+        except (OSError,ValueError,MemoryError) as e:
+            self.app.message=str(e);self.app.dirty=True
 
     def scan_wifi(self):
         from .net_lobby import Lobby
@@ -154,6 +179,10 @@ class Multiplayer:
                 if not a.vm.wifi or not a.vm.wifi.is_connected():raise OSError('Wi-Fi disconnected')
                 link=WiFiLink(host,self.address)
                 self.status=('Host IP: '+a.vm.wifi.device_ip) if host else 'Connecting to '+self.address
+            elif self.kind=='BLE':
+                from .net_ble import BLELink
+                link=BLELink(self.bluetooth(),host,self.address)
+                self.status='Waiting via BLE' if host else 'Connecting via BLE'
             else:
                 raise ValueError('Unknown connection type')
             if retry:self.session.reconnect(link)
@@ -208,7 +237,7 @@ class Multiplayer:
                 except (OSError,ValueError) as e:
                     a.log_event('discovery',str(e),e)
                     self.discovery.close();self.discovery=None
-                    a.message='Discovery unavailable; enter host IP';a.dirty=True
+                    a.message='Bluetooth scan failed' if self.kind=='BLE' else 'Discovery unavailable; enter host IP';a.dirty=True
                 if self.discovery and self.discovery.revision!=self.discovery_revision:
                     self.discovery_revision=self.discovery.revision;a.menu_index=0;a.dirty=True
         if not self.session:return

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <stdint.h>
-#include "pico-game-engine/engine/entity.hpp"
+#include "pico-game-engine/engine/vector.hpp"
 
 typedef enum
 {
@@ -12,7 +12,12 @@ typedef enum
     BUILDING_TYPE_GARAGE
 } BuildingType;
 
+class Camera;
+class Draw;
+class Game;
 class Level;
+class Sprite3D;
+class Triangle3D;
 class Building;
 
 // One mesh/texture set per building type, shared by every building.
@@ -38,7 +43,7 @@ public:
 
     bool load(Level *level);
     void release();
-    void draw(const Building &building, Draw *draw, Game *game);
+    void draw(const Building &building, const Camera &camera, Draw *draw, Game *game);
     static bool boundsMayBeVisible(const Vector &minimum, const Vector &maximum,
                                    const Vector &cameraPosition, const Vector &cameraDirection,
                                    float cameraHeight, const Vector &screen,
@@ -60,22 +65,17 @@ private:
     bool loadModel(int type);
     bool reshape(Model &model, const Building &building);
     void rotateTriangle(Triangle3D &t, uint8_t facing);
-    bool cameraView(Game *game, Vector &position, Vector &direction, float &height) const;
 
     Level *level;
     Model models[TYPE_COUNT];
 };
 
-class Building : public Entity
+class Building
 {
 public:
-    Building();
-    Building(float x, float z, float width, float depth, bool isHouse);
-    Building(float x, float z, float width, float depth, float height, BuildingType type);
-    ~Building() override;
-
+    float x;
+    float z;
     bool isEnterable;
-    BuildingModels *models;
     uint8_t variant;
     uint8_t facing; // door side: 0 = +z, 1 = +x, 2 = -z, 3 = -x
     float halfDepth;
@@ -84,15 +84,14 @@ public:
     bool isHouse;
     BuildingType type;
 
-    bool contains(float x, float z, float padding = 0.0f) const;
-    static CallbackEntityEntityGame collisionCallbackRegistration();
-    static void collisionCallback(Entity *buildingEntity, Entity *other,
-                                  Game *game, void *context);
-    void collision(Entity *other, Game *game) override;
+    Building();
+    Building(float x, float z, float width, float depth, bool isHouse);
+    Building(float x, float z, float width, float depth, float height, BuildingType type);
+
+    bool contains(float px, float pz, float padding = 0.0f) const;
     static const char *getMeshPath(BuildingType type);
     static const char *getTexturePath(BuildingType type);
     static const char *getUVPath(BuildingType type);
-    void render(Draw *draw, Game *game) override;
     bool isInside(float pointX, float pointZ) const;
     bool isDoorApproach(float pointX, float pointZ) const;
     bool doorCrossing(float aX, float aZ, float bX, float bZ) const;

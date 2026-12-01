@@ -81,6 +81,7 @@ void Level::clear()
     cam_last_valid = false;
     ENGINE_MEM_FREE(renderOrder);
     renderOrder = nullptr;
+    scenery.release();
     ENGINE_MEM_FREE(spriteTriangleOrder);
     spriteTriangleOrder = nullptr;
     ENGINE_MEM_FREE(spriteTriangleDepths);
@@ -570,7 +571,7 @@ void Level::render(Game *game, bool clamp)
         }
     }
 
-    if (entity_count == 0)
+    if (entity_count == 0 && scenery.getCount() == 0)
     {
         return; // Nothing to render
     }
@@ -578,7 +579,8 @@ void Level::render(Game *game, bool clamp)
     if (hasBillboards)
         cam_last_valid = false;
     const bool use_depth_order = hasBillboards || gameCamera->perspective == CAMERA_THIRD_PERSON;
-    if (use_depth_order && renderOrder != nullptr && (hasBillboards || sortOrderChanged(*gameCamera)))
+    const bool resort = use_depth_order && (hasBillboards || sortOrderChanged(*gameCamera));
+    if (resort && renderOrder != nullptr)
     {
         Camera sortCamera = *gameCamera;
         if (gameCamera->perspective == CAMERA_FIRST_PERSON && player)
@@ -638,6 +640,7 @@ void Level::render(Game *game, bool clamp)
         entityCamera.position = player->position;
         entityCamera.direction = player->direction;
     }
+    scenery.begin(entityCamera, hasBillboards, use_depth_order, resort);
     for (int i = 0; i < entity_count; i++)
     {
         Entity *ent = entities[use_depth_order && renderOrder ? renderOrder[i] : i];
@@ -652,6 +655,7 @@ void Level::render(Game *game, bool clamp)
         if (!ent->billboard && ent->type != ENTITY_3D_SPRITE && !isOnScreen(ent, entityCamera, screenSize, game->pos))
             continue;
 
+        scenery.drawBefore(ent->position, game->draw, game);
         ent->render(game->draw, game);
         if (ent->billboard)
         {
@@ -689,6 +693,7 @@ void Level::render(Game *game, bool clamp)
                            gameCamera->height, clamp, drawShadow);
         }
     }
+    scenery.finish(game->draw, game);
 
     if (clearAllowed)
     {

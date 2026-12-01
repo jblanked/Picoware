@@ -169,8 +169,8 @@ bool BuildingModels::loadModel(int index)
     const BuildingType type = static_cast<BuildingType>(index);
     Model &model = models[index];
 
-    model.unit = ENGINE_MEM_NEW Sprite3D(false);
-    model.scratch = ENGINE_MEM_NEW Sprite3D(false);
+    model.unit = ENGINE_MEM_NEW Sprite3D();
+    model.scratch = ENGINE_MEM_NEW Sprite3D();
     if (!model.unit || !model.scratch ||
         !model.unit->fromPath(Building::getMeshPath(type), false))
         return false;

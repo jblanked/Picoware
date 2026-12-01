@@ -43,6 +43,17 @@ bool Landscape::create(Level *level)
         return this->level == level;
 
     this->level = level;
+#ifdef ENGINE_USE_PSRAM
+    const uint32_t specBase = BuildingSpecPSRAM::reserve(MAX_BUILDING_SPECS);
+    if (specBase == BuildingSpecPSRAM::INVALID)
+    {
+        ENGINE_LOG_INFO("[Landscape:create] Failed to reserve building specs\n");
+        release();
+        return false;
+    }
+    BuildingSpecPSRAM::retain();
+    psramBuildingSpecs = BuildingSpecPSRAM(specBase);
+#endif
     CallbackEntityDrawGame cityRender;
     cityRender.fn = &Landscape::renderCallback;
     cityRender.ctx = this;
@@ -185,6 +196,13 @@ void Landscape::release()
     city = nullptr;
     buildingCount = 0;
     buildingSpecCount = 0;
+#ifdef ENGINE_USE_PSRAM
+    if (psramBuildingSpecs.isValid())
+    {
+        psramBuildingSpecs = BuildingSpecPSRAM();
+        BuildingSpecPSRAM::release();
+    }
+#endif
     geometryError = false;
 }
 
@@ -502,7 +520,27 @@ void Landscape::buildHouse(float x, float z, float width, float depth,
     buildGarage(x, z, width, depth, height, wallColor);
 }
 
-void Landscape::addBuilding(const BuildingSpec &spec)
+bool Landscape::loadBuildingSpec(uint16_t index, BuildingSpecRAM &out) const
+{
+#ifdef ENGINE_USE_PSRAM
+    return psramBuildingSpecs.at(index).read(out);
+#else
+    out = buildingSpecs[index];
+    return true;
+#endif
+}
+
+bool Landscape::storeBuildingSpec(uint16_t index, const BuildingSpecRAM &spec)
+{
+#ifdef ENGINE_USE_PSRAM
+    return psramBuildingSpecs.at(index).set(spec);
+#else
+    buildingSpecs[index] = spec;
+    return true;
+#endif
+}
+
+void Landscape::addBuilding(const BuildingSpecRAM &spec)
 {
     if (buildingCount >= MAX_BUILDINGS)
     {
@@ -510,8 +548,8 @@ void Landscape::addBuilding(const BuildingSpec &spec)
         return;
     }
 
-    const bool isHouse = spec.type == 1;
-    const bool isTower = spec.type == 2;
+    const bool isHouse = spec.getType() == 1;
+    const bool isTower = spec.getType() == 2;
     BuildingType buildingType;
     if (isHouse)
     {
@@ -524,7 +562,7 @@ void Landscape::addBuilding(const BuildingSpec &spec)
     else
     {
         const int commercialType =
-            (spec.col * 3 + spec.row * 5 + spec.slot * 7) & 3;
+            (spec.getCol() * 3 + spec.getRow() * 5 + spec.getSlot() * 7) & 3;
         switch (commercialType)
         {
         case 1:
@@ -543,15 +581,16 @@ void Landscape::addBuilding(const BuildingSpec &spec)
         }
     }
     Building *building = ENGINE_MEM_NEW Building(
-        spec.x, spec.z, spec.width, spec.depth, spec.height, buildingType);
+        spec.getX(), spec.getZ(), spec.getWidth(), spec.getDepth(),
+        spec.getHeight(), buildingType);
     if (!building)
     {
         geometryError = true;
         return;
     }
     building->models = &buildingModels;
-    building->variant = spec.variant;
-    building->facing = spec.facing;
+    building->variant = spec.getVariant();
+    building->facing = spec.getFacing();
 
     const int oldCount = level->getEntityCount();
     level->entity_add(building);
@@ -609,18 +648,25 @@ void Landscape::fillCity(float centerX, float centerZ)
     }
     for (int i = 1; i < buildingSpecCount; ++i)
     {
-        const BuildingSpec key = buildingSpecs[i];
+        BuildingSpecRAM key;
+        loadBuildingSpec(i, key);
         int j = i - 1;
-        while (j >= 0 && buildingSpecs[j].distance < key.distance)
+        BuildingSpecRAM shifted;
+        while (j >= 0 && loadBuildingSpec(j, shifted) &&
+               shifted.getDistance() < key.getDistance())
         {
-            buildingSpecs[j + 1] = buildingSpecs[j];
+            storeBuildingSpec(j + 1, shifted);
             --j;
         }
-        buildingSpecs[j + 1] = key;
+        storeBuildingSpec(j + 1, key);
     }
 
     for (int specIndex = 0; specIndex < buildingSpecCount; ++specIndex)
-        addBuilding(buildingSpecs[specIndex]);
+    {
+        BuildingSpecRAM spec;
+        loadBuildingSpec(specIndex, spec);
+        addBuilding(spec);
+    }
 
     city->is_visible =
         roadChunk.mesh->getTriangleCount() > 0 || buildingCount > 0;
@@ -727,7 +773,7 @@ void Landscape::addBlock(int col, int row, float blockX, float blockZ,
             geometryError = true;
             continue;
         }
-        BuildingSpec &spec = buildingSpecs[buildingSpecCount++];
+        BuildingSpecRAM spec;
         spec.col = col;
         spec.row = row;
         spec.slot = index;
@@ -755,5 +801,11 @@ void Landscape::addBlock(int col, int row, float blockX, float blockZ,
             spec.facing = ((detail >> 20) & 1) ? faceX : faceZ;
         else
             spec.facing = edgeX < edgeZ ? faceX : faceZ;
+        if (!storeBuildingSpec(buildingSpecCount, spec))
+        {
+            geometryError = true;
+            continue;
+        }
+        ++buildingSpecCount;
     }
 }

@@ -31,6 +31,10 @@ Pedestrian::Pedestrian(PicoGTA *city, int index, const char *personName, Vector 
       collision_reversed(false),
       sidestepping(false),
       sidestepOffset(0.0f)
+#ifdef ENGINE_USE_PSRAM
+      ,
+      psramRetained(false)
+#endif
 {
     direction.x = 0.0f;
     direction.z = 1.0f;
@@ -102,23 +106,62 @@ Pedestrian::Pedestrian(PicoGTA *city, int index, const char *personName, Vector 
     sprite_3d->setPosition(position);
     sprite_3d->setDepthSortEnabled(true);
     sprite_3d->setWireframe(false);
+#ifdef ENGINE_USE_PSRAM
+    const uint32_t legBase = TrianglePSRAM::reserve((uint32_t)(leg_count * 12));
+    const uint32_t armBase = TrianglePSRAM::reserve((uint32_t)(arm_count * 12));
+    if (legBase == TrianglePSRAM::INVALID || armBase == TrianglePSRAM::INVALID)
+    {
+        ENGINE_MEM_DELETE sprite_3d;
+        sprite_3d = nullptr;
+        sprite_3d_type = SPRITE_3D_NONE;
+        return;
+    }
+    TrianglePSRAM::retain();
+    psramRetained = true;
+    psramLegBase = TrianglePSRAM(legBase);
+    psramArmBase = TrianglePSRAM(armBase);
+#endif
     for (int block = 0; block < leg_count; block++)
     {
         const int src = is_woman
                             ? (block < 6 ? 132 + block * 12 : 354 + (block - 6) * 12)
                             : (block < 2 ? 174 + block * 12 : 198 + (block - 2) * 12);
         for (int k = 0; k < 12; k++)
+#ifdef ENGINE_USE_PSRAM
+        {
+            Triangle3D t;
+            if (sprite_3d->getTriangle(src + k, t))
+                psramLegBase.at(block * 12 + k).set(t);
+        }
+#else
             sprite_3d->getTriangle(src + k, leg_base[block * 12 + k]);
+#endif
     }
     for (int block = 0; block < arm_count; block++)
     {
         const int src = is_woman ? 60 + block * 12 : 114 + block * 12;
         for (int k = 0; k < 12; k++)
+#ifdef ENGINE_USE_PSRAM
+        {
+            Triangle3D t;
+            if (sprite_3d->getTriangle(src + k, t))
+                psramArmBase.at(block * 12 + k).set(t);
+        }
+#else
             sprite_3d->getTriangle(src + k, arm_base[block * 12 + k]);
+#endif
     }
     leg_dirty = true;
     sprite_3d_type = SPRITE_3D_CUSTOM;
     aabb_dirty = true;
+}
+
+Pedestrian::~Pedestrian()
+{
+#ifdef ENGINE_USE_PSRAM
+    if (psramRetained)
+        TrianglePSRAM::release();
+#endif
 }
 
 void Pedestrian::update(Game *game)
@@ -183,7 +226,12 @@ void Pedestrian::update(Game *game)
         const float knee_z = (knee_pivot_y - leg_pivot_y) * ss;
         for (int k = 0; k < 12; k++)
         {
+#ifdef ENGINE_USE_PSRAM
+            Triangle3D b;
+            psramLegBase.at(block * 12 + k).read(b);
+#else
             Triangle3D &b = leg_base[block * 12 + k];
+#endif
             const float oy1 = b.y1 - leg_pivot_y;
             const float oy2 = b.y2 - leg_pivot_y;
             const float oy3 = b.y3 - leg_pivot_y;
@@ -225,7 +273,12 @@ void Pedestrian::update(Game *game)
         const float arm_ss = right_side ? arm_s : -arm_s;
         for (int k = 0; k < 12; k++)
         {
+#ifdef ENGINE_USE_PSRAM
+            Triangle3D b;
+            psramArmBase.at(block * 12 + k).read(b);
+#else
             Triangle3D &b = arm_base[block * 12 + k];
+#endif
             const float oy1 = b.y1 - arm_pivot_y;
             const float oy2 = b.y2 - arm_pivot_y;
             const float oy3 = b.y3 - arm_pivot_y;

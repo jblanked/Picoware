@@ -6,14 +6,7 @@ from picoware.system.decorator import (
     wifi_required,
     server_settings_required,
 )
-import pico_gta
-
-
-class PicoGTA(pico_gta.PicoGTA):
-    """Class for the PicoGTA game"""
-
-    __slots__ = ("is_active",)
-
+from pico_gta import PicoGTA
 
 STATE_DOWNLOADING = const(0)
 STATE_PLAYING = const(1)

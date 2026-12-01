@@ -870,13 +870,14 @@ bool Sprite3D::loadTriangle(uint16_t index, Triangle3D &out) const
 
 bool Sprite3D::reserveExtra(uint16_t extra)
 {
-#ifdef ENGINE_USE_PSRAM
-    if (psramAllowed)
-        return reserveTriangles((uint16_t)(triangle_count + extra));
-#else
-    (void)extra;
-#endif
-    return true;
+    return reserveTriangles((uint16_t)(triangle_count + extra));
+}
+
+void Sprite3D::positionSet(float x, float y, float z)
+{
+    position.x = x;
+    position.y = y;
+    position.z = z;
 }
 
 bool Sprite3D::reserveTriangles(uint16_t count)

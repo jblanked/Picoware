@@ -1,5 +1,6 @@
 #pragma once
 #include "building.hpp"
+#include "building_spec.hpp"
 #include "general.hpp"
 #include "map.hpp"
 #include "pico-game-engine/engine/entity.hpp"
@@ -81,24 +82,6 @@ public:
     void update(const Entity *player);
 
 private:
-    struct BuildingSpec
-    {
-        int col;
-        int row;
-        int slot;
-        float depth;
-        float distance;
-        float height;
-        uint16_t roofColor;
-        int type;
-        uint8_t variant;
-        uint8_t facing;
-        uint16_t wallColor;
-        float width;
-        float x;
-        float z;
-    };
-
     struct RenderChunk
     {
         Sprite3D *mesh = nullptr;
@@ -115,7 +98,7 @@ private:
     void addBlock(int col, int row, float blockX, float blockZ,
                   float centerX, float centerZ);
     void addBlocks(float centerX, float centerZ);
-    void addBuilding(const BuildingSpec &spec);
+    void addBuilding(const BuildingSpecRAM &spec);
     static void renderCallback(Entity *entity, Draw *draw, Game *game, void *context);
     void renderCity(Draw *draw, Game *game);
     bool boundsMayBeVisible(const Vector &minimum, const Vector &maximum,
@@ -143,7 +126,9 @@ private:
     void buildHouse(float x, float z, float width, float depth, float height,
                     uint16_t wallColor, uint16_t roofColor);
     void fillCity(float centerX, float centerZ);
+    bool loadBuildingSpec(uint16_t index, BuildingSpecRAM &out) const;
     float minFloat(float left, float right) const;
+    bool storeBuildingSpec(uint16_t index, const BuildingSpecRAM &spec);
 
     float anchorX;
     float anchorZ;
@@ -184,7 +169,11 @@ private:
     int buildingCount;
     Building *buildings[MAX_BUILDINGS] = {};
     int buildingSpecCount;
-    BuildingSpec buildingSpecs[MAX_BUILDING_SPECS];
+#ifdef ENGINE_USE_PSRAM
+    BuildingSpecPSRAM psramBuildingSpecs;
+#else
+    BuildingSpecRAM buildingSpecs[MAX_BUILDING_SPECS];
+#endif
     BuildingModels buildingModels;
     RenderChunk roadChunk;
     Sprite3D *activeMesh;

@@ -1,12 +1,17 @@
 #pragma once
 #include "pico-game-engine/engine/entity.hpp"
 
+#ifdef ENGINE_USE_PSRAM
+#include "pico-game-engine/engine/triangle_psram.hpp"
+#endif
+
 class PicoGTA;
 
 class Pedestrian : public Entity
 {
 public:
     Pedestrian(PicoGTA *city, int index, const char *name, Vector position, uint16_t color);
+    ~Pedestrian() override;
 
     float getDirectionX() const { return direction.x; }
     float getDirectionZ() const { return direction.z; }
@@ -59,6 +64,12 @@ private:
     bool collision_reversed;
     bool sidestepping;
     float sidestepOffset;
+#ifdef ENGINE_USE_PSRAM
+    bool psramRetained;
+    TrianglePSRAM psramLegBase;
+    TrianglePSRAM psramArmBase;
+#else
     Triangle3D leg_base[96];
     Triangle3D arm_base[72];
+#endif
 };

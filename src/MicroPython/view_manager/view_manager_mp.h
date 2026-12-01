@@ -31,6 +31,8 @@ extern "C"
         uint8_t _view_count;
         mp_obj_t views;      // array
         mp_obj_t view_stack; // array
+        //
+        mp_obj_t _thread_manager;
     } view_manager_mp_obj_t;
 
     extern const mp_obj_type_t view_manager_mp_type;
@@ -47,6 +49,7 @@ extern "C"
     mp_obj_t view_manager_mp_set_current_view(mp_obj_t self_in, mp_obj_t view);
     mp_obj_t view_manager_mp_set_selected_color(mp_obj_t self_in, mp_obj_t color);
     mp_obj_t view_manager_mp_set_stack_depth(mp_obj_t self_in, mp_obj_t depth);
+    mp_obj_t view_manager_mp_set_thread_manager(mp_obj_t self_in, mp_obj_t thread_manager);
     mp_obj_t view_manager_mp_set_view_count(mp_obj_t self_in, mp_obj_t count);
     mp_obj_t view_manager_mp_set_views(mp_obj_t self_in, mp_obj_t views);
     mp_obj_t view_manager_mp_set_view_stack(mp_obj_t self_in, mp_obj_t view_stack);

@@ -25,6 +25,7 @@ mp_obj_t view_manager_mp_make_new(const mp_obj_type_t *type, size_t n_args, size
     self->_current_view = mp_const_none;
     self->_selected_color = 0x001F;
     self->_stack_depth = 0;
+    self->_thread_manager = mp_const_none;
     self->_view_count = 0;
     self->views = mp_obj_new_list(10, NULL);
     self->view_stack = mp_obj_new_list(10, NULL);
@@ -40,6 +41,7 @@ mp_obj_t view_manager_mp_del(mp_obj_t self_in)
         self->_active = false;
         self->_current_view = mp_const_none;
         self->_stack_depth = 0;
+        self->_thread_manager = mp_const_none;
         self->_view_count = 0;
         self->views = mp_obj_new_list(0, NULL);
         self->view_stack = mp_obj_new_list(0, NULL);
@@ -75,6 +77,10 @@ void view_manager_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destinatio
         case MP_QSTR__stack_depth:
             destination[0] = mp_obj_new_int(self->_stack_depth);
             break;
+        case MP_QSTR_thread_manager:
+        case MP_QSTR__thread_manager:
+            destination[0] = self->_thread_manager;
+            break;
         case MP_QSTR__view_count:
             destination[0] = mp_obj_new_int(self->_view_count);
             break;
@@ -86,6 +92,7 @@ void view_manager_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destinatio
             break;
         case MP_QSTR___del__:
             destination[0] = MP_OBJ_FROM_PTR(&view_manager_mp_del_obj);
+            destination[1] = self_in;
             break;
         default:
             destination[1] = MP_OBJ_SENTINEL;
@@ -122,6 +129,10 @@ void view_manager_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destinatio
             break;
         case MP_QSTR__view_count:
             view_manager_mp_set_view_count(self_in, destination[1]);
+            destination[0] = MP_OBJ_NULL;
+            break;
+        case MP_QSTR__thread_manager:
+            view_manager_mp_set_thread_manager(self_in, destination[1]);
             destination[0] = MP_OBJ_NULL;
             break;
         case MP_QSTR_views:
@@ -192,6 +203,15 @@ mp_obj_t view_manager_mp_set_stack_depth(mp_obj_t self_in, mp_obj_t depth)
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(view_manager_mp_set_stack_depth_obj, view_manager_mp_set_stack_depth);
+
+mp_obj_t view_manager_mp_set_thread_manager(mp_obj_t self_in, mp_obj_t thread_manager)
+{
+    view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    if (self)
+        self->_thread_manager = thread_manager;
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(view_manager_mp_set_thread_manager_obj, view_manager_mp_set_thread_manager);
 
 mp_obj_t view_manager_mp_set_view_count(mp_obj_t self_in, mp_obj_t count)
 {
@@ -278,6 +298,7 @@ static const mp_rom_map_elem_t view_manager_mp_locals_dict_table[] = {
     {MP_ROM_QSTR(MP_QSTR_set_foreground_color), MP_ROM_PTR(&view_manager_mp_set_foreground_color_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_selected_color), MP_ROM_PTR(&view_manager_mp_set_selected_color_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_stack_depth), MP_ROM_PTR(&view_manager_mp_set_stack_depth_obj)},
+    {MP_ROM_QSTR(MP_QSTR_set_thread_manager), MP_ROM_PTR(&view_manager_mp_set_thread_manager_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_view_count), MP_ROM_PTR(&view_manager_mp_set_view_count_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_views), MP_ROM_PTR(&view_manager_mp_set_views_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_view_stack), MP_ROM_PTR(&view_manager_mp_set_view_stack_obj)},

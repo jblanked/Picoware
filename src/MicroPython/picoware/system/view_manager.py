@@ -57,7 +57,7 @@ class ViewManager(view_manager.ViewManager):
         from picoware.system.time import Time
         from picoware.system.thread import ThreadManager
         from picoware.system.log import Log, LOG_MODE_ALL, LOG_MODE_REPL
-        from picoware.system.colors import TFT_BLUE, TFT_BLACK, TFT_WHITE
+        from picoware.system.colors import TFT_BLACK, TFT_WHITE
         from picoware.system.buttons import BUTTON_ESCAPE
         from picoware.system.boards import (
             BOARD_CARDPUTER,
@@ -200,6 +200,8 @@ class ViewManager(view_manager.ViewManager):
             self.set_selected_color(value)
         elif name == "_stack_depth":
             self.set_stack_depth(value)
+        elif name == "_thread_manager":
+            self.set_thread_manager(value)
         elif name == "_view_count":
             self.set_view_count(value)
         elif name == "_views":
@@ -437,11 +439,6 @@ class ViewManager(view_manager.ViewManager):
     def time(self):
         """Return the Time instance."""
         return self._time
-
-    @property
-    def thread_manager(self):
-        """Return the ThreadManager instance."""
-        return self._thread_manager
 
     @property
     def uart(self):

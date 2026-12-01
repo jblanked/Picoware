@@ -99,6 +99,28 @@ bool Landscape::create(Level *level)
         release();
         return false;
     }
+
+    buildings = ENGINE_MEM_NEW Building[MAX_BUILDINGS];
+    if (!buildings)
+    {
+        ENGINE_LOG_INFO("[Landscape:create] Failed to allocate building list\n");
+        ENGINE_MEM_DELETE entity;
+        release();
+        return false;
+    }
+
+    if (!level->scenery.reserve(MAX_BUILDINGS))
+    {
+        ENGINE_LOG_INFO("[Landscape:create] Failed to reserve scenery\n");
+        ENGINE_MEM_DELETE entity;
+        release();
+        return false;
+    }
+    CallbackSceneryDraw buildingDraw;
+    buildingDraw.fn = &Landscape::buildingCallback;
+    buildingDraw.ctx = this;
+    level->scenery.setDraw(buildingDraw);
+
     entity->is_visible = false;
 
     const int oldCount = level->getEntityCount();
@@ -113,6 +135,13 @@ bool Landscape::create(Level *level)
 
     city = entity;
     return true;
+}
+
+void Landscape::buildingCallback(int index, Draw *draw, Game *game,
+                                 const Camera &camera, void *context)
+{
+    Landscape *landscape = static_cast<Landscape *>(context);
+    landscape->buildingModels.draw(landscape->buildings[index], camera, draw, game);
 }
 
 void Landscape::renderCallback(Entity *entity, Draw *draw, Game *game, void *context)
@@ -174,15 +203,10 @@ bool Landscape::boundsMayBeVisible(const Vector &minimum, const Vector &maximum,
 
 void Landscape::release()
 {
-    for (int i = 0; i < buildingCount; ++i)
+    if (buildings)
     {
-        if (!buildings[i])
-            continue;
-        if (level)
-            level->entity_remove(buildings[i]);
-        else
-            ENGINE_MEM_DELETE buildings[i];
-        buildings[i] = nullptr;
+        ENGINE_MEM_DELETE[] buildings;
+        buildings = nullptr;
     }
     buildingModels.release();
     if (roadChunk.mesh)
@@ -192,6 +216,8 @@ void Landscape::release()
     activeTriangleCapacity = 0;
     activeBoundsActive = false;
     activeBoundsValid = false;
+    if (level)
+        level->scenery.release();
     level = nullptr;
     city = nullptr;
     buildingCount = 0;
@@ -238,19 +264,17 @@ bool Landscape::blocked(float x, float z, bool isCar,
 
     for (int i = 0; i < buildingCount; ++i)
     {
-        Building *building = buildings[i];
-        if (!building)
-            continue;
-        if (building->isEnterable &&
-            (!isCar || building->type == BUILDING_TYPE_GARAGE))
+        const Building &building = buildings[i];
+        if (building.isEnterable &&
+            (!isCar || building.type == BUILDING_TYPE_GARAGE))
         {
-            if (building->walkPassable(x, z, fromX, fromZ))
+            if (building.walkPassable(x, z, fromX, fromZ))
                 continue;
-            if (building->contains(x, z, CAR_RADIUS))
+            if (building.contains(x, z, CAR_RADIUS))
                 return true;
             continue;
         }
-        if (building->contains(x, z, CAR_RADIUS))
+        if (building.contains(x, z, CAR_RADIUS))
             return true;
     }
     return false;
@@ -260,9 +284,8 @@ bool Landscape::insideBuilding(float x, float z) const
 {
     for (int i = 0; i < buildingCount; ++i)
     {
-        if (buildings[i] &&
-            buildings[i]->isEnterable &&
-            buildings[i]->contains(x, z))
+        if (buildings[i].isEnterable &&
+            buildings[i].contains(x, z))
             return true;
     }
     return false;
@@ -272,8 +295,7 @@ bool Landscape::crossesBuilding(float x0, float z0, float x1, float z1) const
 {
     for (int i = 0; i < buildingCount; ++i)
     {
-        if (buildings[i] &&
-            buildings[i]->intersectsSegment(x0, z0, x1, z1))
+        if (buildings[i].intersectsSegment(x0, z0, x1, z1))
             return true;
     }
     return false;
@@ -283,7 +305,7 @@ const Building *Landscape::getBuilding(int index) const
 {
     if (index < 0 || index >= buildingCount)
         return nullptr;
-    return buildings[index];
+    return &buildings[index];
 }
 
 bool Landscape::addSpace(uint16_t triangles)
@@ -580,28 +602,19 @@ void Landscape::addBuilding(const BuildingSpecRAM &spec)
             break;
         }
     }
-    Building *building = ENGINE_MEM_NEW Building(
+    Building &building = buildings[buildingCount];
+    building = Building(
         spec.getX(), spec.getZ(), spec.getWidth(), spec.getDepth(),
         spec.getHeight(), buildingType);
-    if (!building)
+    building.variant = spec.getVariant();
+    building.facing = spec.getFacing();
+
+    if (!level->scenery.add(building.x, building.z))
     {
         geometryError = true;
         return;
     }
-    building->models = &buildingModels;
-    building->variant = spec.getVariant();
-    building->facing = spec.getFacing();
-
-    const int oldCount = level->getEntityCount();
-    level->entity_add(building);
-    if (level->getEntityCount() != oldCount + 1)
-    {
-        geometryError = true;
-        ENGINE_MEM_DELETE building;
-        return;
-    }
-
-    buildings[buildingCount++] = building;
+    ++buildingCount;
     city->is_visible = true;
 }
 
@@ -611,14 +624,7 @@ void Landscape::fillCity(float centerX, float centerZ)
         return;
 
     geometryError = false;
-    for (int i = 0; i < buildingCount; ++i)
-    {
-        if (!buildings[i])
-            continue;
-        if (level)
-            level->entity_remove(buildings[i]);
-        buildings[i] = nullptr;
-    }
+    level->scenery.clear();
     buildingCount = 0;
     buildingSpecCount = 0;
     if (!roadChunk.mesh)

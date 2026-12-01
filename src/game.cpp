@@ -1876,10 +1876,10 @@ void PicoGTA::drawMinimap(Draw *canvas)
         const Building *building = landscape.getBuilding(i);
         if (!building)
             continue;
-        float startX = middleX + (building->position.x - centerX - building->halfWidth) * step;
-        float endX = middleX + (building->position.x - centerX + building->halfWidth) * step;
-        float startZ = middleZ + (building->position.y - centerZ - building->halfDepth) * step;
-        float endZ = middleZ + (building->position.y - centerZ + building->halfDepth) * step;
+        float startX = middleX + (building->x - centerX - building->halfWidth) * step;
+        float endX = middleX + (building->x - centerX + building->halfWidth) * step;
+        float startZ = middleZ + (building->z - centerZ - building->halfDepth) * step;
+        float endZ = middleZ + (building->z - centerZ + building->halfDepth) * step;
         startX = maxFloat(startX, (float)left);
         startZ = maxFloat(startZ, (float)top);
         endX = minFloat(endX, (float)(left + size));

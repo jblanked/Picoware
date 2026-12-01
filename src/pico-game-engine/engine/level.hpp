@@ -2,6 +2,7 @@
 #include "vector.hpp"
 #include "camera.hpp"
 #include "callback.hpp"
+#include "scenery.hpp"
 
 #ifndef ENGINE_MAX_PROJECTION_VERTICES
 #define ENGINE_MAX_PROJECTION_VERTICES 8
@@ -49,6 +50,7 @@ public:
 
     const char *name;
     Vector size;
+    Scenery scenery;
 
 private:
     bool projectBillboard(const Camera &cam, const Vector &epos, float world_height,

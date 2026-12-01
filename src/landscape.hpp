@@ -99,6 +99,8 @@ private:
                   float centerX, float centerZ);
     void addBlocks(float centerX, float centerZ);
     void addBuilding(const BuildingSpecRAM &spec);
+    static void buildingCallback(int index, Draw *draw, Game *game,
+                                 const Camera &camera, void *context);
     static void renderCallback(Entity *entity, Draw *draw, Game *game, void *context);
     void renderCity(Draw *draw, Game *game);
     bool boundsMayBeVisible(const Vector &minimum, const Vector &maximum,
@@ -167,7 +169,7 @@ private:
         {0xC618, 0x9CB2},
         {0xA145, 0xFFE0}};
     int buildingCount;
-    Building *buildings[MAX_BUILDINGS] = {};
+    Building *buildings = nullptr; // heap array, allocated in create
     int buildingSpecCount;
 #ifdef ENGINE_USE_PSRAM
     BuildingSpecPSRAM psramBuildingSpecs;

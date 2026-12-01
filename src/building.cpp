@@ -14,13 +14,9 @@ static constexpr float DOOR_HEIGHT = 2.20f;
 static constexpr uint16_t OFFICE_BODY_COLOR = 0x7BCF;
 
 Building::Building()
-    : Entity("Building", ENTITY_3D_SPRITE, Vector(0.0f, 0.0f),
-             Vector(0.0f, 0.0f, 0.0f), nullptr, nullptr, nullptr,
-             CallbackEntityGame(), CallbackEntityGame(), CallbackEntityGame(),
-             CallbackEntityDrawGame(), collisionCallbackRegistration(),
-             false, SPRITE_3D_NONE, 0xFFFF),
+    : x(0.0f),
+      z(0.0f),
       isEnterable(false),
-      models(nullptr),
       variant(0),
       facing(0),
       halfDepth(0),
@@ -38,16 +34,9 @@ Building::Building(float x, float z, float width, float depth, bool isHouse)
 }
 
 Building::Building(float x, float z, float width, float depth, float height, BuildingType type)
-    // Zero size: the engine's pair collision needs a sprite or an offset box,
-    // and Landscape::blocked() already handles building collision.
-    : Entity("Building", ENTITY_3D_SPRITE, Vector(x, z),
-             Vector(x, 0.0f, z),
-             nullptr, nullptr, nullptr,
-             CallbackEntityGame(), CallbackEntityGame(), CallbackEntityGame(),
-             CallbackEntityDrawGame(), collisionCallbackRegistration(),
-             false, SPRITE_3D_NONE, 0xFFFF),
+    : x(x),
+      z(z),
       isEnterable(type == BUILDING_TYPE_HOUSE || type == BUILDING_TYPE_GARAGE),
-      models(nullptr),
       variant(0),
       facing(0),
       halfDepth(depth * 0.5f),
@@ -58,16 +47,6 @@ Building::Building(float x, float z, float width, float depth, float height, Bui
 {
     if (height <= 0.0f)
         this->height = 3.0f;
-}
-
-Building::~Building()
-{
-}
-
-void Building::render(Draw *draw, Game *game)
-{
-    if (models)
-        models->draw(*this, draw, game);
 }
 
 const char *Building::getMeshPath(BuildingType type)
@@ -286,33 +265,7 @@ void BuildingModels::rotateTriangle(Triangle3D &t, uint8_t facing)
     }
 }
 
-bool BuildingModels::cameraView(Game *game, Vector &position, Vector &direction,
-                                float &height) const
-{
-    Camera *camera = game->getCamera();
-    if (!camera)
-        return false;
-
-    position = camera->position;
-    direction = camera->direction;
-    height = camera->height;
-    if (camera->perspective != CAMERA_FIRST_PERSON)
-        return true;
-
-    for (int i = 0; i < level->getEntityCount(); ++i)
-    {
-        Entity *candidate = level->getEntity(i);
-        if (candidate && candidate->is_player)
-        {
-            position = candidate->position;
-            direction = candidate->direction;
-            return true;
-        }
-    }
-    return false;
-}
-
-void BuildingModels::draw(const Building &building, Draw *draw, Game *game)
+void BuildingModels::draw(const Building &building, const Camera &camera, Draw *draw, Game *game)
 {
     if (!level || !draw || !game || building.type < 0 || building.type >= TYPE_COUNT)
         return;
@@ -321,27 +274,21 @@ void BuildingModels::draw(const Building &building, Draw *draw, Game *game)
     if (!model.scratch || !model.unit)
         return;
 
-    Vector cameraPosition;
-    Vector cameraDirection;
-    float cameraHeight = 0.0f;
-    if (!cameraView(game, cameraPosition, cameraDirection, cameraHeight))
-        return;
-
     const Vector &light = level->getLightDirection();
     const bool drawShadow = level->getShadowColor() != 0 && light.y > 0.01f;
-    const Vector minimum(building.position.x - building.halfWidth, 0.0f,
-                         building.position.y - building.halfDepth);
-    const Vector maximum(building.position.x + building.halfWidth, building.height,
-                         building.position.y + building.halfDepth);
-    if (!boundsMayBeVisible(minimum, maximum, cameraPosition, cameraDirection,
-                            cameraHeight, draw->getDisplaySize(), drawShadow, light))
+    const Vector minimum(building.x - building.halfWidth, 0.0f,
+                         building.z - building.halfDepth);
+    const Vector maximum(building.x + building.halfWidth, building.height,
+                         building.z + building.halfDepth);
+    if (!boundsMayBeVisible(minimum, maximum, camera.position, camera.direction,
+                            camera.height, draw->getDisplaySize(), drawShadow, light))
         return;
 
     if (!reshape(model, building))
         return;
-    model.scratch->positionSet(building.position.x, building.position.y, building.position.z);
-    level->render3DSprite(model.scratch, draw, cameraPosition, cameraDirection,
-                          cameraHeight, false, drawShadow);
+    model.scratch->positionSet(building.x, building.z, 0.0f);
+    level->render3DSprite(model.scratch, draw, camera.position, camera.direction,
+                          camera.height, false, drawShadow);
 }
 
 bool BuildingModels::boundsMayBeVisible(const Vector &minimum, const Vector &maximum,
@@ -410,49 +357,16 @@ bool BuildingModels::boundsMayBeVisible(const Vector &minimum, const Vector &max
            height * centerY + bottomExtent * cameraZ + height * halfY + bottomExtent * extentZ >= 0.0f;
 }
 
-CallbackEntityEntityGame Building::collisionCallbackRegistration()
+bool Building::contains(float px, float pz, float padding) const
 {
-    CallbackEntityEntityGame callback;
-    callback.fn = &Building::collisionCallback;
-    callback.ctx = nullptr;
-    return callback;
-}
-
-void Building::collisionCallback(Entity *buildingEntity, Entity *other,
-                                 Game *, void *)
-{
-    Building *building = static_cast<Building *>(buildingEntity);
-    if (!building || !other)
-        return;
-
-    const float nextX = other->position.x;
-    const float nextZ = other->position.y;
-    if (building->isEnterable &&
-        building->walkPassable(nextX, nextZ,
-                               other->old_position.x,
-                               other->old_position.y))
-        return;
-
-    if (building->contains(nextX, nextZ, other->radius))
-        other->position_set(other->old_position.x,
-                            other->old_position.y);
-}
-
-void Building::collision(Entity *other, Game *game)
-{
-    collisionCallback(this, other, game, nullptr);
-}
-
-bool Building::contains(float pointX, float pointZ, float padding) const
-{
-    return fabsf(pointX - position.x) < halfWidth + padding &&
-           fabsf(pointZ - position.y) < halfDepth + padding;
+    return fabsf(px - x) < halfWidth + padding &&
+           fabsf(pz - z) < halfDepth + padding;
 }
 
 bool Building::isInside(float pointX, float pointZ) const
 {
-    return fabsf(pointX - position.x) < halfWidth &&
-           fabsf(pointZ - position.y) < halfDepth;
+    return fabsf(pointX - x) < halfWidth &&
+           fabsf(pointZ - z) < halfDepth;
 }
 
 bool Building::isDoorApproach(float pointX, float pointZ) const
@@ -468,12 +382,12 @@ bool Building::isDoorApproach(float pointX, float pointZ) const
         type == BUILDING_TYPE_GARAGE
             ? GARAGE_DOOR_HALF_RATIO * width
             : HOUSE_DOOR_HALF_RATIO * width;
-    const float lateral = sideways ? pointZ - position.y : pointX - position.x;
+    const float lateral = sideways ? pointZ - z : pointX - x;
     if (fabsf(lateral) > doorHalfWidth)
         return false;
 
     const float along = sideways ? pointX : pointZ;
-    const float center = sideways ? position.x : position.y;
+    const float center = sideways ? x : z;
     const float halfForward = sideways ? halfWidth : halfDepth;
     const float front = center + (positive ? halfForward : -halfForward);
     if (along >= front - 0.90f && along <= front + 0.90f)
@@ -500,14 +414,14 @@ bool Building::doorCrossing(float aX, float aZ, float bX, float bZ) const
         type == BUILDING_TYPE_GARAGE
             ? GARAGE_DOOR_HALF_RATIO * width
             : HOUSE_DOOR_HALF_RATIO * width;
-    const float lateralPoint = sideways ? aZ - position.y : aX - position.x;
-    const float lateralFrom = sideways ? bZ - position.y : bX - position.x;
+    const float lateralPoint = sideways ? aZ - z : aX - x;
+    const float lateralFrom = sideways ? bZ - z : bX - x;
     if (fabsf(lateralPoint) > doorHalfWidth || fabsf(lateralFrom) > doorHalfWidth)
         return false;
 
     const float alongPoint = sideways ? aX : aZ;
     const float alongFrom = sideways ? bX : bZ;
-    const float center = sideways ? position.x : position.y;
+    const float center = sideways ? x : z;
     const float halfForward = sideways ? halfWidth : halfDepth;
     const float front = center + (positive ? halfForward : -halfForward);
     if (fabsf(alongPoint - front) <= 0.90f &&
@@ -542,10 +456,10 @@ bool Building::walkPassable(float pointX, float pointZ,
 
 bool Building::intersectsSegment(float x0, float z0, float x1, float z1) const
 {
-    const float left = position.x - halfWidth;
-    const float right = position.x + halfWidth;
-    const float near = position.y - halfDepth;
-    const float far = position.y + halfDepth;
+    const float left = x - halfWidth;
+    const float right = x + halfWidth;
+    const float near = z - halfDepth;
+    const float far = z + halfDepth;
     const float dx = x1 - x0;
     const float dz = z1 - z0;
     float begin = 0.0f;

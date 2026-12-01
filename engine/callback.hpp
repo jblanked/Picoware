@@ -5,6 +5,7 @@
 // Each holds a plain function pointer and a void* context (for captured state).
 
 // Forward declarations
+class Camera;
 class Entity;
 class Game;
 class Draw;
@@ -72,6 +73,18 @@ struct CallbackLevel
     {
         if (fn)
             fn(l, ctx);
+    }
+    explicit operator bool() const { return fn != nullptr; }
+};
+
+struct CallbackSceneryDraw
+{
+    void (*fn)(int, Draw *, Game *, const Camera &, void *) = nullptr;
+    void *ctx = nullptr;
+    void operator()(int index, Draw *d, Game *g, const Camera &c) const
+    {
+        if (fn)
+            fn(index, d, g, c, ctx);
     }
     explicit operator bool() const { return fn != nullptr; }
 };

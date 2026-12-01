@@ -176,18 +176,36 @@ static MP_DEFINE_CONST_FUN_OBJ_2(engine_mp_update_game_input_obj, engine_mp_upda
 void engine_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
 {
     engine_mp_obj_t *self = static_cast<engine_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (self->freed)
+    if (!self || self->freed)
         return;
     if (destination[0] == MP_OBJ_NULL)
     {
-        // Load attributes
         if (attribute == MP_QSTR_game)
         {
             destination[0] = self->game_obj;
+            destination[1] = self_in;
         }
         else if (attribute == MP_QSTR___del__)
         {
             destination[0] = MP_OBJ_FROM_PTR(&engine_mp_del_obj);
+            destination[1] = self_in;
+        }
+        else
+        {
+            destination[1] = MP_OBJ_SENTINEL; // let MicroPython resolve methods from locals dictionary.
+        }
+    }
+    else
+    {
+        if (attribute == MP_QSTR_input)
+        {
+            GameEngine *ctx = engine_get_context(self);
+            if (ctx)
+                ctx->updateGameInput((uint8_t)mp_obj_get_int(destination[0]));
+        }
+        else
+        {
+            destination[1] = MP_OBJ_SENTINEL; // let MicroPython resolve methods from locals dictionary.
         }
     }
 }
@@ -224,7 +242,7 @@ static const mp_rom_map_elem_t engine_mp_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_engine)},
     {MP_ROM_QSTR(MP_QSTR_Billboard), MP_ROM_PTR(&billboard_mp_type)},
     {MP_ROM_QSTR(MP_QSTR_Camera), MP_ROM_PTR(&camera_mp_type)},
-    {MP_ROM_QSTR(MP_QSTR_Engine), MP_ROM_PTR(&engine_mp_type)},
+    {MP_ROM_QSTR(MP_QSTR_GameEngine), MP_ROM_PTR(&engine_mp_type)},
     {MP_ROM_QSTR(MP_QSTR_Entity), MP_ROM_PTR(&entity_mp_type)},
     {MP_ROM_QSTR(MP_QSTR_Game), MP_ROM_PTR(&game_mp_type)},
     {MP_ROM_QSTR(MP_QSTR_Image), MP_ROM_PTR(&image_mp_type)},

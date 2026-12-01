@@ -1,4 +1,5 @@
 #include "wifi.h"
+#include "../../view_manager/view_manager_mp.h"
 
 MP_REGISTER_ROOT_POINTER(mp_obj_t mjs_wifi_mp_instance);
 #define wifi_mp_instance MP_STATE_VM(mjs_wifi_mp_instance)
@@ -127,7 +128,7 @@ void wifi_create(struct mjs *mjs, mjs_val_t *wifi_obj)
     mp_obj_list_append(import_fromlist, MP_OBJ_NEW_QSTR(MP_QSTR_WiFi));
     mp_obj_t wifi_mod = mp_import_name(mp_obj_str_get_qstr(import_name), import_fromlist, MP_OBJ_NEW_SMALL_INT(0));
     mp_obj_t wifi_mp_class = mp_load_attr(wifi_mod, MP_QSTR_WiFi);
-    wifi_mp_instance = mp_call_function_0(wifi_mp_class);
+    wifi_mp_instance = mp_call_function_1(wifi_mp_class, view_manager_global);
 
     *wifi_obj = mjs_mk_object(mjs);
 

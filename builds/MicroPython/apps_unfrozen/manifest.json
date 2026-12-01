@@ -1146,6 +1146,7 @@
             "picoware/apps_unfrozen/games/chess_game/assets/rotating_pieces_3.bin.332",
             "picoware/apps_unfrozen/games/chess_game/net_channel.py",
             "picoware/apps_unfrozen/games/chess_game/net_wifi.py",
+            "picoware/apps_unfrozen/games/chess_game/net_ble.py",
             "picoware/apps_unfrozen/games/chess_game/net_internet.py",
             "picoware/apps_unfrozen/games/chess_game/net_lobby.py",
             "picoware/apps_unfrozen/games/chess_game/net_game.py",

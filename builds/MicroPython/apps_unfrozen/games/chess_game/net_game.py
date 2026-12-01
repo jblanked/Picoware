@@ -76,9 +76,12 @@ class Session:
                     self.sync_index=end
                 else:
                     self.channel.send(self.state('end'));self.sync_index=None
-            if self.ready and self.channel.idle and (self.last_ping is None or ticks_diff(now,self.last_ping)>=1000):
-                self.channel.send(self.state('state') if self.host else {'t':'ping'})
-                self.last_ping=now
+            if self.ready and self.channel.idle:
+                # Timed games need a fresh authoritative clock on the guest display.
+                interval = 1000 if self.host and self.game.time_control else getattr(self.channel.link, 'heartbeat_ms', 1000)
+                if self.last_ping is None or ticks_diff(now, self.last_ping) >= interval:
+                    self.channel.send(self.state('state') if self.host else {'t':'ping'})
+                    self.last_ping = now
             if self.channel.link.ready:
                 if self.connected_at is None:self.connected_at=now
                 alive=self.channel.last_rx if self.channel.last_rx is not None else self.connected_at

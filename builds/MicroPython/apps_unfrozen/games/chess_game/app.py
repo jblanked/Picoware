@@ -134,7 +134,7 @@ class App:
         gc.collect()
 
     def title(self):
-        if self.screen.startswith('net'): return {'net':'Multiplayer','net_wait':'Connection','net_games':'LAN games'}.get(self.screen,'Multiplayer')
+        if self.screen.startswith('net'): return {'net':'Multiplayer','net_wait':'Connection','net_games':'Nearby games' if self.multiplayer and self.multiplayer.kind=='BLE' else 'LAN games'}.get(self.screen,'Multiplayer')
         if self.screen=='end': return self.result_title()
         if self.screen=='promotion': return 'Promote pawn'
         if self.screen=='confirm':
@@ -231,8 +231,9 @@ class App:
             self.search=None;self.selected=None;self.destinations=()
             self.clear_move_notice();self.dirty=True;return
         if value=='net_transport':
-            kinds=('Wi-Fi','Internet')
+            kinds=('Wi-Fi','Internet','BLE')
             self.multiplayer.kind=kinds[(kinds.index(self.multiplayer.kind)+direction)%len(kinds)]
+            self.message='Host or join a nearby game' if self.multiplayer.kind=='BLE' else 'Connect Wi-Fi in Picoware first'
             self.dirty=True;return
         if value=='view3d' and not self.view3d_available:return
         if value in ('angle3d','camera3d','zoom3d') and not self.rotation_allowed():return

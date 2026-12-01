@@ -442,6 +442,11 @@ mp_obj_t sprite3d_mp_position_set(size_t n_args, const mp_obj_t *args)
     float y = n_args > 2 ? mp_obj_get_float(args[2]) : ctx->getPosition().y;
     float z = n_args > 3 ? mp_obj_get_float(args[3]) : ctx->getPosition().z;
     ctx->positionSet(x, y, z);
+    mp_obj_t native_vec = mp_obj_cast_to_native_base(self->position_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
+    vec->x = x;
+    vec->y = y;
+    vec->z = z;
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(sprite3d_mp_position_set_obj, 2, 4, sprite3d_mp_position_set);

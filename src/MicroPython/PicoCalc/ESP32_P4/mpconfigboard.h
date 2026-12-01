@@ -14,3 +14,6 @@
 #define MICROPY_PY_BLUETOOTH_ENABLE_PAIRING_BONDING (1)
 
 #define MICROPY_TRACKED_ALLOC (1)
+
+void lcd_deinit(void);
+#define MICROPY_PORT_DEINIT_FUNC lcd_deinit()

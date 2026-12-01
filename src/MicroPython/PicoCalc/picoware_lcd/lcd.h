@@ -110,6 +110,11 @@ extern "C"
 #if defined(PICOCALC_ESP32_P4)
     void lcd_write16_buf_2d(const uint16_t *buffer, uint16_t width, uint16_t height);
     void lcd_stream_write16(const uint16_t *buffer, uint16_t width, uint16_t height);
+    void lcd_stream_prepare16(const uint16_t *buffer, uint16_t width, uint16_t height,
+                              uint8_t buffer_index);
+    void lcd_stream_wait_send16(uint8_t buffer_index, uint16_t width, uint16_t height);
+    void lcd_stream_abort(void);
+    void lcd_shutdown(void);
     void lcd_ppa_srm_init(void);
     void lcd_ppa_srm_deinit(void);
 #endif

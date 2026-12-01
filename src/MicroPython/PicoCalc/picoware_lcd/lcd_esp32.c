@@ -33,9 +33,9 @@ static uint8_t lcd_stream_buffer[2][LCD_TRANSFER_BUFFER_BYTES] DMA_ATTR __attrib
 static uint8_t lcd_stream_buffer_index;
 static size_t lcd_transfer_max_pixels = LCD_TRANSFER_BUFFER_BYTES / 2;
 static spi_transaction_t lcd_stream_transaction;
-static bool lcd_stream_transaction_pending;
-static bool lcd_stream_bus_acquired;
 static bool lcd_stream_active;
+static SemaphoreHandle_t lcd_stream_ppa_done_sem[2];
+static bool lcd_stream_ppa_pending[2];
 
 static uint16_t lcd_scroll_top;
 static uint16_t lcd_memory_scroll_height = FRAME_HEIGHT;
@@ -74,12 +74,13 @@ static esp_err_t lcd_transmit(const uint8_t *data, size_t len)
 }
 
 static esp_err_t lcd_ppa_srm_copy_to_wire_buffer(const uint16_t *buffer, size_t width, size_t height,
-                                                  uint8_t *wire_buffer, size_t wire_buffer_bytes)
+                                                  uint8_t *wire_buffer, size_t wire_buffer_bytes,
+                                                  ppa_trans_mode_t mode, void *user_data)
 {
     if (lcd_srm_client == NULL || buffer == NULL || wire_buffer == NULL ||
         width == 0 || height == 0 ||
         width > LCD_PPA_MAX_PIXELS || height > LCD_PPA_MAX_PIXELS / width ||
-        width * height > wire_buffer_bytes / 2)
+        (size_t)width * height > wire_buffer_bytes / 2)
     {
         return ESP_ERR_INVALID_ARG;
     }
@@ -108,10 +109,27 @@ static esp_err_t lcd_ppa_srm_copy_to_wire_buffer(const uint16_t *buffer, size_t 
         .scale_x = 1.0f,
         .scale_y = 1.0f,
         .byte_swap = true,
-        .mode = PPA_TRANS_MODE_BLOCKING,
+        .mode = mode,
+        .user_data = user_data,
     };
 
     return ppa_do_scale_rotate_mirror(lcd_srm_client, &config);
+}
+
+static bool lcd_stream_ppa_done_callback(ppa_client_handle_t ppa_client,
+                                         ppa_event_data_t *event_data,
+                                         void *user_data)
+{
+    (void)ppa_client;
+    (void)event_data;
+    if (user_data == NULL)
+    {
+        return false;
+    }
+    SemaphoreHandle_t done_sem = (SemaphoreHandle_t)user_data;
+    BaseType_t higher_priority_task_woken = pdFALSE;
+    xSemaphoreGiveFromISR(done_sem, &higher_priority_task_woken);
+    return higher_priority_task_woken == pdTRUE;
 }
 
 void lcd_ppa_srm_init(void)
@@ -121,17 +139,44 @@ void lcd_ppa_srm_init(void)
         return;
     }
 
+    for (uint8_t i = 0; i < 2; i++)
+    {
+        if (lcd_stream_ppa_done_sem[i] == NULL)
+        {
+            lcd_stream_ppa_done_sem[i] = xSemaphoreCreateBinary();
+            if (lcd_stream_ppa_done_sem[i] == NULL)
+            {
+                ESP_LOGW(TAG, "PPA stream completion semaphore allocation failed");
+                return;
+            }
+        }
+        lcd_stream_ppa_pending[i] = false;
+    }
+
     if (lcd_srm_client == NULL)
     {
         ppa_client_config_t client_config = {
             .oper_type = PPA_OPERATION_SRM,
-            .max_pending_trans_num = 1,
+            .max_pending_trans_num = 2,
             .data_burst_length = PPA_DATA_BURST_LENGTH_128,
         };
         esp_err_t err = ppa_register_client(&client_config, &lcd_srm_client);
         if (err != ESP_OK)
         {
             ESP_LOGW(TAG, "PPA SRM client registration failed: %s", esp_err_to_name(err));
+            return;
+        }
+
+        ppa_event_callbacks_t callbacks = {
+            .on_trans_done = lcd_stream_ppa_done_callback,
+        };
+        err = ppa_client_register_event_callbacks(lcd_srm_client, &callbacks);
+        if (err != ESP_OK)
+        {
+            ESP_LOGW(TAG, "PPA SRM completion callback registration failed: %s",
+                     esp_err_to_name(err));
+            (void)ppa_unregister_client(lcd_srm_client);
+            lcd_srm_client = NULL;
             return;
         }
     }
@@ -144,6 +189,14 @@ void lcd_ppa_srm_init(void)
 void lcd_ppa_srm_deinit(void)
 {
     lcd_srm_copy_enabled = false;
+    for (uint8_t i = 0; i < 2; i++)
+    {
+        if (lcd_stream_ppa_pending[i])
+        {
+            xSemaphoreTake(lcd_stream_ppa_done_sem[i], portMAX_DELAY);
+            lcd_stream_ppa_pending[i] = false;
+        }
+    }
     if (lcd_srm_client != NULL)
     {
         esp_err_t err = ppa_unregister_client(lcd_srm_client);
@@ -153,6 +206,14 @@ void lcd_ppa_srm_deinit(void)
             return;
         }
         lcd_srm_client = NULL;
+    }
+    for (uint8_t i = 0; i < 2; i++)
+    {
+        if (lcd_stream_ppa_done_sem[i] != NULL)
+        {
+            vSemaphoreDelete(lcd_stream_ppa_done_sem[i]);
+            lcd_stream_ppa_done_sem[i] = NULL;
+        }
     }
 }
 
@@ -184,6 +245,38 @@ void lcd_release(void)
     {
         xSemaphoreGive(lcd_sem);
     }
+}
+
+void lcd_stream_abort(void)
+{
+    if (!lcd_stream_active)
+    {
+        return;
+    }
+
+    for (uint8_t i = 0; i < 2; i++)
+    {
+        if (lcd_stream_ppa_pending[i])
+        {
+            xSemaphoreTake(lcd_stream_ppa_done_sem[i], portMAX_DELAY);
+            lcd_stream_ppa_pending[i] = false;
+        }
+    }
+
+    gpio_set_level(LCD_CSX, 1);
+    gpio_set_level(LCD_DCX, 1);
+    lcd_stream_active = false;
+    lcd_release();
+}
+
+void lcd_shutdown(void)
+{
+    lcd_stream_abort();
+    lcd_initialised = false;
+    gpio_set_level(LCD_CSX, 1);
+    gpio_set_level(LCD_DCX, 1);
+    lcd_transfer_error = ESP_OK;
+    lcd_stream_active = false;
 }
 
 void lcd_write_cmd(uint8_t cmd)
@@ -317,7 +410,8 @@ void lcd_write16_buf_2d(const uint16_t *buffer, uint16_t width, uint16_t height)
 
                 esp_err_t ppa_err =
                     lcd_ppa_srm_copy_to_wire_buffer(buffer + row * width, width, lines,
-                                                    lcd_transfer_buffer, LCD_TRANSFER_BUFFER_BYTES);
+                                                    lcd_transfer_buffer, LCD_TRANSFER_BUFFER_BYTES,
+                                                    PPA_TRANS_MODE_BLOCKING, NULL);
                 if (ppa_err == ESP_OK)
                 {
                     if (lcd_transmit(lcd_transfer_buffer, pixels * 2) != ESP_OK)
@@ -348,6 +442,11 @@ void lcd_write16_buf_2d(const uint16_t *buffer, uint16_t width, uint16_t height)
 // in wire byte order and remain valid until the next write or stream end.
 bool lcd_stream_begin(void)
 {
+    if (lcd_stream_active)
+    {
+        lcd_stream_abort();
+    }
+
     lcd_acquire();
     if (lcd_stream_active || lcd_spi == NULL ||
         lcd_y_offset != 0 || lcd_scroll_top != 0 || lcd_scroll_bottom != 0)
@@ -364,22 +463,76 @@ bool lcd_stream_begin(void)
         return false;
     }
 
-    esp_err_t err = spi_device_acquire_bus(lcd_spi, portMAX_DELAY);
-    if (err != ESP_OK)
-    {
-        lcd_transfer_error = err;
-        ESP_LOGE(TAG, "SPI stream bus acquire failed: %s", esp_err_to_name(err));
-        lcd_release();
-        return false;
-    }
-
-    lcd_stream_transaction_pending = false;
-    lcd_stream_bus_acquired = true;
     lcd_stream_active = true;
     lcd_stream_buffer_index = 0;
     gpio_set_level(LCD_DCX, 1);
     gpio_set_level(LCD_CSX, 0);
     return true;
+}
+
+void lcd_stream_prepare16(const uint16_t *buffer, uint16_t width, uint16_t height,
+                          uint8_t buffer_index)
+{
+    if (!lcd_stream_active || buffer == NULL || width == 0 || height == 0 ||
+        buffer_index >= 2)
+    {
+        return;
+    }
+
+    size_t pixels = (size_t)width * height;
+    if (pixels > LCD_TRANSFER_BUFFER_BYTES / 2)
+    {
+        return;
+    }
+
+    uint8_t *wire_buffer = lcd_stream_buffer[buffer_index];
+    lcd_stream_ppa_pending[buffer_index] = false;
+
+    if (lcd_srm_copy_enabled && lcd_stream_ppa_done_sem[buffer_index] != NULL)
+    {
+        (void)xSemaphoreTake(lcd_stream_ppa_done_sem[buffer_index], 0);
+        lcd_stream_ppa_pending[buffer_index] = true;
+        esp_err_t ppa_err = lcd_ppa_srm_copy_to_wire_buffer(
+            buffer, width, height, wire_buffer, LCD_TRANSFER_BUFFER_BYTES,
+            PPA_TRANS_MODE_NON_BLOCKING, lcd_stream_ppa_done_sem[buffer_index]);
+        if (ppa_err == ESP_OK)
+        {
+            return;
+        }
+
+        lcd_stream_ppa_pending[buffer_index] = false;
+        if (!lcd_srm_error_logged)
+        {
+            ESP_LOGW(TAG, "PPA SRM stream staging failed; using CPU staging: %s",
+                     esp_err_to_name(ppa_err));
+            lcd_srm_error_logged = true;
+        }
+        lcd_srm_copy_enabled = false;
+    }
+
+    for (size_t i = 0; i < pixels; i++)
+    {
+        uint16_t color = buffer[i];
+        wire_buffer[i * 2] = (uint8_t)(color >> 8);
+        wire_buffer[i * 2 + 1] = (uint8_t)color;
+    }
+}
+
+void lcd_stream_wait_send16(uint8_t buffer_index, uint16_t width, uint16_t height)
+{
+    if (!lcd_stream_active || buffer_index >= 2 || width == 0 || height == 0)
+    {
+        return;
+    }
+
+    if (lcd_stream_ppa_pending[buffer_index])
+    {
+        xSemaphoreTake(lcd_stream_ppa_done_sem[buffer_index], portMAX_DELAY);
+        lcd_stream_ppa_pending[buffer_index] = false;
+    }
+
+    size_t pixels = (size_t)width * height;
+    lcd_stream_write(lcd_stream_buffer[buffer_index], pixels * 2);
 }
 
 void lcd_stream_write16(const uint16_t *buffer, uint16_t width, uint16_t height)
@@ -395,39 +548,10 @@ void lcd_stream_write16(const uint16_t *buffer, uint16_t width, uint16_t height)
         return;
     }
 
-    uint8_t buffer_index = lcd_stream_buffer_index;
-    uint8_t *wire_buffer = lcd_stream_buffer[buffer_index];
-    esp_err_t ppa_err = ESP_ERR_INVALID_STATE;
-
-    if (lcd_srm_copy_enabled)
-    {
-        ppa_err = lcd_ppa_srm_copy_to_wire_buffer(buffer, width, height,
-                                                  wire_buffer, LCD_TRANSFER_BUFFER_BYTES);
-    }
-
-    if (ppa_err != ESP_OK)
-    {
-        if (lcd_srm_copy_enabled)
-        {
-            if (!lcd_srm_error_logged)
-            {
-                ESP_LOGW(TAG, "PPA SRM stream staging failed; using CPU staging: %s",
-                         esp_err_to_name(ppa_err));
-                lcd_srm_error_logged = true;
-            }
-            lcd_srm_copy_enabled = false;
-        }
-
-        for (size_t i = 0; i < pixels; i++)
-        {
-            uint16_t color = buffer[i];
-            wire_buffer[i * 2] = (uint8_t)(color >> 8);
-            wire_buffer[i * 2 + 1] = (uint8_t)color;
-        }
-    }
-
+    uint8_t buffer_index = lcd_stream_buffer_index & 1;
+    lcd_stream_prepare16(buffer, width, height, buffer_index);
+    lcd_stream_wait_send16(buffer_index, width, height);
     lcd_stream_buffer_index ^= 1;
-    lcd_stream_write(wire_buffer, pixels * 2);
 }
 
 void lcd_stream_write(const uint8_t *bytes, size_t count)
@@ -440,20 +564,6 @@ void lcd_stream_write(const uint8_t *bytes, size_t count)
     size_t offset = 0;
     while (offset < count)
     {
-        if (lcd_stream_transaction_pending)
-        {
-            spi_transaction_t *result = NULL;
-            esp_err_t err = spi_device_get_trans_result(lcd_spi, &result, portMAX_DELAY);
-            if (err != ESP_OK)
-            {
-                lcd_transfer_error = err;
-                ESP_LOGE(TAG, "SPI stream transfer failed: %s", esp_err_to_name(err));
-                lcd_stream_transaction_pending = false;
-                return;
-            }
-            lcd_stream_transaction_pending = false;
-        }
-
         size_t remaining = count - offset;
         size_t chunk = remaining;
         size_t max_transfer_bytes = lcd_transfer_max_pixels * 2;
@@ -466,14 +576,13 @@ void lcd_stream_write(const uint8_t *bytes, size_t count)
             .length = chunk * 8,
             .tx_buffer = bytes + offset,
         };
-        esp_err_t err = spi_device_queue_trans(lcd_spi, &lcd_stream_transaction, portMAX_DELAY);
+        esp_err_t err = spi_device_polling_transmit(lcd_spi, &lcd_stream_transaction);
         if (err != ESP_OK)
         {
             lcd_transfer_error = err;
-            ESP_LOGE(TAG, "SPI stream queue failed: %s", esp_err_to_name(err));
+            ESP_LOGE(TAG, "SPI stream transfer failed: %s", esp_err_to_name(err));
             return;
         }
-        lcd_stream_transaction_pending = true;
         offset += chunk;
     }
 }
@@ -485,25 +594,8 @@ void lcd_stream_end(void)
         return;
     }
 
-    if (lcd_stream_transaction_pending)
-    {
-        spi_transaction_t *result = NULL;
-        esp_err_t err = spi_device_get_trans_result(lcd_spi, &result, portMAX_DELAY);
-        if (err != ESP_OK)
-        {
-            lcd_transfer_error = err;
-            ESP_LOGE(TAG, "SPI stream completion failed: %s", esp_err_to_name(err));
-        }
-        lcd_stream_transaction_pending = false;
-    }
-
     gpio_set_level(LCD_CSX, 1);
     gpio_set_level(LCD_DCX, 1);
-    if (lcd_stream_bus_acquired)
-    {
-        spi_device_release_bus(lcd_spi);
-        lcd_stream_bus_acquired = false;
-    }
     lcd_stream_active = false;
     lcd_release();
 }

@@ -65,6 +65,8 @@ static lcd_pixel_t p4_heap_framebuffer[HEAP_BUFFER_SIZE] EXT_RAM_BSS_ATTR
 static uint16_t palette[256] __attribute__((aligned(4)));
 #if defined(PICOCALC_ESP32_P4)
 static uint16_t lcd_line_buffer[DISPLAY_WIDTH * LCD_CHUNK_LINES] __attribute__((aligned(PPA_OUTPUT_ALIGNMENT)));
+static uint16_t lcd_psram_stream_buffer[2][DISPLAY_WIDTH * LCD_CHUNK_LINES]
+    __attribute__((aligned(PPA_OUTPUT_ALIGNMENT)));
 #else
 static uint16_t lcd_line_buffer[DISPLAY_WIDTH * LCD_CHUNK_LINES] __attribute__((aligned(4)));
 #endif
@@ -172,6 +174,30 @@ static void psram_read_span(int x, int y, lcd_pixel_t *pixels, size_t count)
         remaining -= chunk_size;
     }
 }
+
+#if defined(PICOCALC_ESP32_P4)
+static void psram_read_span_block(int x, int y, uint16_t width, uint16_t height,
+                                  lcd_pixel_t *pixels)
+{
+    if (pixels == NULL || width == 0 || height == 0)
+    {
+        return;
+    }
+
+    if (x == 0 && width == DISPLAY_WIDTH)
+    {
+        uint32_t addr = psram_framebuffer_pixel_addr(x, y);
+        psram_qspi_read(&psram_instance, addr, (uint8_t *)pixels,
+                        (size_t)width * height * LCD_PIXEL_BYTES);
+        return;
+    }
+
+    for (uint16_t line = 0; line < height; line++)
+    {
+        psram_read_span(x, y + line, &pixels[(size_t)line * width], width);
+    }
+}
+#endif
 
 static void write_framebuffer_pixel(int x, int y, lcd_pixel_t pixel)
 {
@@ -627,6 +653,9 @@ void picocalc_lcd_init(void)
 
 void lcd_deinit(void)
 {
+#if defined(PICOCALC_ESP32_P4)
+    lcd_stream_abort();
+#endif
     if (module_initialized)
     {
 #if defined(PICOCALC_ESP32_P4)
@@ -643,6 +672,9 @@ void lcd_deinit(void)
 
         module_initialized = false;
     }
+#if defined(PICOCALC_ESP32_P4)
+    lcd_shutdown();
+#endif
 }
 
 void lcd_swap(void)
@@ -670,22 +702,55 @@ void picoware_lcd_swap_region(uint16_t x, uint16_t y, uint16_t width, uint16_t h
                             (lcd_mode == LCD_MODE_PSRAM || heap_framebuffer != NULL);
     if (full_frame && lcd_stream_begin())
     {
-        for (uint16_t row = 0; row < height; row += LCD_CHUNK_LINES)
+        uint16_t chunk_count = (height + LCD_CHUNK_LINES - 1) / LCD_CHUNK_LINES;
+        uint16_t prepared_count = chunk_count < 2 ? chunk_count : 2;
+
+        for (uint16_t chunk = 0; chunk < prepared_count; chunk++)
         {
+            uint16_t row = chunk * LCD_CHUNK_LINES;
             uint16_t lines = height - row < LCD_CHUNK_LINES ? height - row : LCD_CHUNK_LINES;
+            uint8_t buffer_index = chunk & 1;
             if (lcd_mode == LCD_MODE_PSRAM)
             {
-                for (uint16_t line = 0; line < lines; line++)
-                {
-                    psram_read_span(x, y + row + line,
-                                    &lcd_line_buffer[(size_t)line * width], width);
-                }
-                lcd_stream_write16(lcd_line_buffer, width, lines);
+                psram_read_span_block(x, y + row, width, lines,
+                                      lcd_psram_stream_buffer[buffer_index]);
+                lcd_stream_prepare16(lcd_psram_stream_buffer[buffer_index],
+                                     width, lines, buffer_index);
             }
             else
             {
-                lcd_stream_write16(&heap_framebuffer[(size_t)(y + row) * DISPLAY_WIDTH + x],
-                                   width, lines);
+                lcd_stream_prepare16(&heap_framebuffer[(size_t)(y + row) * DISPLAY_WIDTH + x],
+                                     width, lines, buffer_index);
+            }
+        }
+
+        for (uint16_t chunk = 0; chunk < chunk_count; chunk++)
+        {
+            uint16_t row = chunk * LCD_CHUNK_LINES;
+            uint16_t lines = height - row < LCD_CHUNK_LINES ? height - row : LCD_CHUNK_LINES;
+            uint8_t buffer_index = chunk & 1;
+
+            lcd_stream_wait_send16(buffer_index, width, lines);
+
+            if (chunk + 2 < chunk_count)
+            {
+                uint16_t next_row = (chunk + 2) * LCD_CHUNK_LINES;
+                uint16_t next_lines =
+                    height - next_row < LCD_CHUNK_LINES ? height - next_row : LCD_CHUNK_LINES;
+                uint8_t next_index = (chunk + 2) & 1;
+                if (lcd_mode == LCD_MODE_PSRAM)
+                {
+                    psram_read_span_block(x, y + next_row, width, next_lines,
+                                          lcd_psram_stream_buffer[next_index]);
+                    lcd_stream_prepare16(lcd_psram_stream_buffer[next_index],
+                                         width, next_lines, next_index);
+                }
+                else
+                {
+                    lcd_stream_prepare16(
+                        &heap_framebuffer[(size_t)(y + next_row) * DISPLAY_WIDTH + x],
+                        width, next_lines, next_index);
+                }
             }
         }
 

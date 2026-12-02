@@ -57,7 +57,7 @@ static MP_DEFINE_CONST_FUN_OBJ_1(pico_gta_mp_del_obj, pico_gta_mp_del);
 void pico_gta_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
 {
     pico_gta_mp_obj_t *self = static_cast<pico_gta_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (!self || self->freed)
+    if (!self)
         return;
     if (destination[0] == MP_OBJ_NULL)
     {
@@ -68,17 +68,13 @@ void pico_gta_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
         }
         else if (attribute == MP_QSTR_is_active)
         {
-            PicoGTA *ctx = pico_gta_get_context(self);
+            PicoGTA *ctx = self->freed ? nullptr : pico_gta_get_context(self);
             destination[0] = mp_obj_new_bool(ctx ? ctx->isActive() : false);
         }
         else
         {
-            destination[1] = MP_OBJ_SENTINEL; // let MicroPython resolve methods from locals dictionary.
+            destination[1] = MP_OBJ_SENTINEL; // fall through to locals_dict (e.g. run)
         }
-    }
-    else
-    {
-        destination[1] = MP_OBJ_SENTINEL; // let MicroPython resolve methods from locals dictionary.
     }
 }
 

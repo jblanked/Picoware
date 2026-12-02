@@ -9,6 +9,7 @@
 #include ENGINE_LOG_INCLUDE
 #endif
 
+#define PICO_GTA_CITY_FIELD_OF_VIEW 40
 #define PICO_GTA_WALK_FRAMES 2
 
 #define ASSETS_FOLDER "picoware/apps/games/pico_gta/assets/"

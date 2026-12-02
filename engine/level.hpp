@@ -8,10 +8,15 @@
 #define ENGINE_MAX_PROJECTION_VERTICES 8
 #endif
 
+#ifndef ENGINE_TEXTURE_CACHE_SLOTS
+#define ENGINE_TEXTURE_CACHE_SLOTS 6
+#endif
+
 // Forward declarations
 class Game;
 class Sprite3D;
 class Entity;
+class Triangle3D;
 
 class Level
 {
@@ -72,8 +77,15 @@ private:
     Vector lightDirection;
     int *renderOrder;
     uint16_t *spriteTriangleOrder;
+    Triangle3D *spriteWorldTriangles;
     float *spriteTriangleDepths;
     uint16_t spriteTriangleCapacity;
+    uint16_t *textureCacheBuffer[ENGINE_TEXTURE_CACHE_SLOTS];
+    uint32_t textureCacheAddress[ENGINE_TEXTURE_CACHE_SLOTS];
+    uint16_t textureCacheWidth[ENGINE_TEXTURE_CACHE_SLOTS];
+    uint16_t textureCacheHeight[ENGINE_TEXTURE_CACHE_SLOTS];
+    uint32_t textureCacheRecency[ENGINE_TEXTURE_CACHE_SLOTS];
+    uint32_t textureCacheCounter;
     uint16_t shadowColor;
     Vector cam_last;
     bool cam_last_valid;

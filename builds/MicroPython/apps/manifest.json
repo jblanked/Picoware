@@ -208,9 +208,31 @@
         "title": "Lathe Calculator",
         "description": "A lathe calculation application",
         "file_structure": [
-            "picoware/apps/LatheCalc.mpy"
+            "picoware/apps/LatheCalc.mpy",
+            "picoware/apps/lathecalc/__init__.py",
+            "picoware/apps/lathecalc/calculations.mpy",
+            "picoware/apps/lathecalc/constants.mpy",
+            "picoware/apps/lathecalc/geometry.mpy",
+            "picoware/apps/lathecalc/input.mpy",
+            "picoware/apps/lathecalc/input_geometry.mpy",
+            "picoware/apps/lathecalc/input_machining.mpy",
+            "picoware/apps/lathecalc/input_main.mpy",
+            "picoware/apps/lathecalc/input_setup.mpy",
+            "picoware/apps/lathecalc/model.mpy",
+            "picoware/apps/lathecalc/materials.mpy",
+            "picoware/apps/lathecalc/material_info.mpy",
+            "picoware/apps/lathecalc/limits.mpy",
+            "picoware/apps/lathecalc/references.mpy",
+            "picoware/apps/lathecalc/reference_help.mpy",
+            "picoware/apps/lathecalc/reference_guides.mpy",
+            "picoware/apps/lathecalc/reference_tables.mpy",
+            "picoware/apps/lathecalc/settings.mpy",
+            "picoware/apps/lathecalc/settings_schema.mpy",
+            "picoware/apps/lathecalc/ui.mpy",
+            "picoware/apps/lathecalc/units.mpy",
+            "picoware/apps/lathecalc/threading.mpy"
         ],
-        "version": "1.0"
+        "version": "3.0"
     },
     {
         "title": "MicroBrowser",
@@ -1146,6 +1168,7 @@
             "picoware/apps/games/chess_game/assets/rotating_pieces_3.bin.332",
             "picoware/apps/games/chess_game/net_channel.mpy",
             "picoware/apps/games/chess_game/net_wifi.mpy",
+            "picoware/apps/games/chess_game/net_ble.mpy",
             "picoware/apps/games/chess_game/net_internet.mpy",
             "picoware/apps/games/chess_game/net_lobby.mpy",
             "picoware/apps/games/chess_game/net_game.mpy",

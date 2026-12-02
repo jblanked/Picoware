@@ -34,6 +34,7 @@ Player::Player(const char *user_name, const char *user_pass) : Entity(username, 
     name = this->username;                                       // set name
     snprintf(password, sizeof(this->password), "%s", user_pass); // set password with bounds checking
     this->is_visible = false;                                    // dont show player's sprite
+    updateCollisionAABB();
 }
 
 Player::~Player()
@@ -2290,6 +2291,7 @@ void Player::update(Game *game)
 
     if (ghoulsGame)
         ghoulsGame->update();
+    updateCollisionAABB();
     if (!ghoulsGame || !ghoulsGame->isRunning())
         return;
 
@@ -2493,6 +2495,18 @@ void Player::update(Game *game)
     default:
         break;
     }
+    updateCollisionAABB();
+}
+
+void Player::updateCollisionAABB()
+{
+    aabb_min.x = position.x;
+    aabb_min.y = position.z;
+    aabb_min.z = position.y;
+    aabb_max.x = position.x + size.x;
+    aabb_max.y = position.z + size.z;
+    aabb_max.z = position.y + size.y;
+    aabb_dirty = false;
 }
 
 void Player::updateEquippedWeaponPosition()
@@ -2697,6 +2711,7 @@ void Player::updateEntityFromServerLine(Level *currentLevel, const char *line)
         if (TIME_MILLIS - lastPredictionTick > PREDICTION_RESYNC_TICKS)
         {
             position_set(ex, ey, ez);
+            updateCollisionAABB();
             direction.x = e_dir_x;
             direction.y = e_dir_y;
             plane.x = e_pl_x;

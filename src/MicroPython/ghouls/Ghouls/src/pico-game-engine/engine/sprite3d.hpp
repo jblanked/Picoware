@@ -46,6 +46,7 @@ private:
     float *triangleUvs;
     uint16_t uvTriangleCount;
     uint16_t *textureData;
+    bool textureShared;
     uint32_t texturePsramAddress;
     uint16_t textureWidth;
     uint16_t textureHeight;
@@ -86,6 +87,7 @@ public:
     bool fromTexturePath(const char *path, uint16_t width, uint16_t height);
     bool getTexture(const uint16_t *&pixels, uint16_t &width, uint16_t &height) const;
     bool getTexture(void *buffer, size_t buffer_size) const;
+    uint32_t getTexturePsramAddress() const { return texturePsramAddress; }
     Vector getPosition() const { return position; }
     bool getTriangle(uint16_t index, Triangle3D &out) const;
     bool getTriangle(uint16_t index, float &x1, float &y1, float &z1,
@@ -112,6 +114,7 @@ public:
     void setScale(float scale) { scale_factor = scale; }
     void setDepthSortEnabled(bool enabled) { depthSortEnabled = enabled; }
     void setWireframe(bool wireframe);
+    bool shareTexture(const Sprite3D *source);
     bool toPath(const char *path) const;
     bool isDepthSortEnabled() const { return depthSortEnabled; }
     bool updateTriangle(uint16_t index, const Triangle3D &triangle);

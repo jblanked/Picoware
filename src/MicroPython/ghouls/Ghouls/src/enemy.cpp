@@ -54,6 +54,7 @@ Enemy::Enemy(const char *name, Vector position, EnemyType enemyType, float heigh
     this->health = ENEMY_HEALTH_BASE;
     this->max_health = ENEMY_HEALTH_BASE;
     sprite_3d->setWireframe(WIREFRAME_ENABLED);
+    updateAABB();
 }
 
 bool Enemy::moveWithAvoidance(Game *game, float move_x, float move_y)
@@ -130,6 +131,9 @@ Vector Enemy::getPlayerPosition(Game *game)
 
 void Enemy::update(Game *game)
 {
+    if (aabb_dirty)
+        updateAABB();
+
     if (this->state == ENTITY_DEAD)
     {
         return; // don't update if dead
@@ -204,6 +208,9 @@ void Enemy::update(Game *game)
             // state = ENTITY_MOVING_TO_START;
         }
     }
+
+    if (aabb_dirty)
+        updateAABB();
     else if (state == ENTITY_MOVING_TO_START)
     {
         float dx = start_position.x - position.x;

@@ -31,6 +31,7 @@ Sprite3D::Sprite3D(bool usePsram) : active(false), position(Vector(0, 0)), psram
                                     rotation_y(0), scale_factor(1.0f), depthSortEnabled(false),
                                     triangle_capacity(0), triangle_count(0), triangles(nullptr),
                                     triangleUvs(nullptr), uvTriangleCount(0), textureData(nullptr),
+                                    textureShared(false),
                                     texturePsramAddress(0xFFFFFFFFu), textureWidth(0), textureHeight(0),
                                     type(SPRITE_CUSTOM)
 {
@@ -131,9 +132,10 @@ void Sprite3D::clearTriangles()
         ENGINE_MEM_FREE(triangleUvs);
     triangleUvs = nullptr;
     uvTriangleCount = 0;
-    if (textureData)
+    if (textureData && !textureShared)
         ENGINE_MEM_FREE(textureData);
     textureData = nullptr;
+    textureShared = false;
     texturePsramAddress = 0xFFFFFFFFu;
     textureWidth = 0;
     textureHeight = 0;
@@ -639,9 +641,10 @@ bool Sprite3D::fromTexturePath(const char *path, uint16_t width, uint16_t height
         }
         ENGINE_PSRAM_WRITE(address, new_texture, texture_size);
         ENGINE_MEM_FREE(new_texture);
-        if (textureData)
+        if (textureData && !textureShared)
             ENGINE_MEM_FREE(textureData);
         textureData = nullptr;
+        textureShared = false;
         texturePsramAddress = address;
         textureWidth = width;
         textureHeight = height;
@@ -654,9 +657,10 @@ bool Sprite3D::fromTexturePath(const char *path, uint16_t width, uint16_t height
     }
 #endif
 
-    if (textureData)
+    if (textureData && !textureShared)
         ENGINE_MEM_FREE(textureData);
     textureData = new_texture;
+    textureShared = false;
     texturePsramAddress = 0xFFFFFFFFu;
     textureWidth = width;
     textureHeight = height;
@@ -667,6 +671,36 @@ bool Sprite3D::fromTexturePath(const char *path, uint16_t width, uint16_t height
     (void)height;
     return false;
 #endif
+}
+
+bool Sprite3D::shareTexture(const Sprite3D *source)
+{
+    if (!source || !source->hasTexture())
+        return false;
+
+    const uint16_t *pixels = nullptr;
+    uint16_t width = 0;
+    uint16_t height = 0;
+    source->getTexture(pixels, width, height);
+#ifdef ENGINE_USE_PSRAM
+    if (!pixels && !psramAllowed)
+        return false;
+#endif
+    if (textureData && !textureShared)
+        ENGINE_MEM_FREE(textureData);
+    textureData = const_cast<uint16_t *>(pixels);
+    textureShared = pixels != nullptr;
+    texturePsramAddress = pixels ? 0xFFFFFFFFu : source->getTexturePsramAddress();
+    textureWidth = width;
+    textureHeight = height;
+#ifdef ENGINE_USE_PSRAM
+    if (!pixels && !psramRetained)
+    {
+        TrianglePSRAM::retain();
+        psramRetained = true;
+    }
+#endif
+    return true;
 }
 
 bool Sprite3D::getTriangleUVs(uint16_t index, float uv[6]) const

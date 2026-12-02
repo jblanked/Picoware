@@ -1,11 +1,8 @@
-"""C engine wrapper."""
+"""C engine wrapper.
 
-import c
+Methods:
+    - exec(path): Executes the C code from the specified file path and returns the result.
+    - run(c_code): Executes the provided C code and returns the result.
+"""
 
-class C(c.C):
-    """A MicroPython wrapper for the C engine.
-    
-    Methods:
-        - exec(path): Executes the C code from the specified file path and returns the result.
-        - run(c_code): Executes the provided C code and returns the result.
-    """
+from c import C

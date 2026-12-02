@@ -1,10 +1,6 @@
 #pragma once
 #include "pico-game-engine/engine/entity.hpp"
 
-#ifdef ENGINE_USE_PSRAM
-#include "pico-game-engine/engine/triangle_psram.hpp"
-#endif
-
 class PicoGTA;
 
 class Pedestrian : public Entity
@@ -45,6 +41,7 @@ public:
     void setTurnCount(int count) { turnCount = count; }
     void setWalkSpeed(float walkSpeed) { speed = walkSpeed; }
     void update(Game *game) override;
+    void update3DSpritePosition() override;
 
 private:
     PicoGTA *city;
@@ -64,12 +61,14 @@ private:
     bool collision_reversed;
     bool sidestepping;
     float sidestepOffset;
-#ifdef ENGINE_USE_PSRAM
-    bool psramRetained;
-    TrianglePSRAM psramLegBase;
-    TrianglePSRAM psramArmBase;
-#else
-    Triangle3D leg_base[96];
-    Triangle3D arm_base[72];
-#endif
+    int outfit_id;
+    bool pose_walking;
+    float pose_weight;
+    bool pose_stale;
+
+    static Sprite3D *unitModels[2];
+    static Sprite3D *sharedModels[2];
+    static Sprite3D *outfitTextures[7];
+    static const Pedestrian *poseOwners[2];
+    static int modelUsers;
 };

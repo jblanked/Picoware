@@ -6,6 +6,13 @@
 #define PICO_GTA_WALK_FRAMES 2
 #endif
 
+Sprite3D *Pedestrian::unitModels[2] = {nullptr, nullptr};
+Sprite3D *Pedestrian::sharedModels[2] = {nullptr, nullptr};
+Sprite3D *Pedestrian::outfitTextures[7] = {nullptr, nullptr, nullptr, nullptr,
+                                           nullptr, nullptr, nullptr};
+const Pedestrian *Pedestrian::poseOwners[2] = {nullptr, nullptr};
+int Pedestrian::modelUsers = 0;
+
 Pedestrian::Pedestrian(PicoGTA *city, int index, const char *personName, Vector position, uint16_t color)
     : Entity(personName, ENTITY_NPC, position,
              Vector((index % 2) == 0 ? 0.681f : 0.726f,
@@ -30,35 +37,20 @@ Pedestrian::Pedestrian(PicoGTA *city, int index, const char *personName, Vector 
       arm_count(is_woman ? 6 : 4),
       collision_reversed(false),
       sidestepping(false),
-      sidestepOffset(0.0f)
-#ifdef ENGINE_USE_PSRAM
-      ,
-      psramRetained(false)
-#endif
+      sidestepOffset(0.0f),
+      outfit_id(0),
+      pose_walking(false),
+      pose_weight(0.0f),
+      pose_stale(true)
 {
     direction.x = 0.0f;
     direction.z = 1.0f;
     speed = 0.02f;
 
-    sprite_3d = ENGINE_MEM_NEW Sprite3D();
-    if (!sprite_3d)
-    {
-        sprite_3d_type = SPRITE_3D_NONE;
-        return;
-    }
-
     const bool isWoman = (index % 2) == 0;
     const char *meshPath = isWoman
                                ? ASSETS_FOLDER "/woman.sprite3d"
                                : ASSETS_FOLDER "/man.sprite3d";
-    if (!sprite_3d->fromPath(meshPath, false))
-    {
-        ENGINE_MEM_DELETE sprite_3d;
-        sprite_3d = nullptr;
-        sprite_3d_type = SPRITE_3D_NONE;
-        return;
-    }
-
     const char *uvPath = nullptr;
     const char *texturePath = nullptr;
     const int outfitIndex = isWoman ? (index / 2) % 3 : ((index - 1) / 2) % 4;
@@ -94,63 +86,37 @@ Pedestrian::Pedestrian(PicoGTA *city, int index, const char *personName, Vector 
         break;
     }
 
-    if (!sprite_3d->fromUVPath(uvPath) ||
-        !sprite_3d->fromTexturePath(texturePath, 128, 64))
+    const int slot = isWoman ? 0 : 1;
+    if (!sharedModels[slot])
     {
-        ENGINE_MEM_DELETE sprite_3d;
-        sprite_3d = nullptr;
-        sprite_3d_type = SPRITE_3D_NONE;
-        return;
-    }
-
-    sprite_3d->setPosition(position);
-    sprite_3d->setDepthSortEnabled(true);
-    sprite_3d->setWireframe(false);
-#ifdef ENGINE_USE_PSRAM
-    const uint32_t legBase = TrianglePSRAM::reserve((uint32_t)(leg_count * 12));
-    const uint32_t armBase = TrianglePSRAM::reserve((uint32_t)(arm_count * 12));
-    if (legBase == TrianglePSRAM::INVALID || armBase == TrianglePSRAM::INVALID)
-    {
-        ENGINE_MEM_DELETE sprite_3d;
-        sprite_3d = nullptr;
-        sprite_3d_type = SPRITE_3D_NONE;
-        return;
-    }
-    TrianglePSRAM::retain();
-    psramRetained = true;
-    psramLegBase = TrianglePSRAM(legBase);
-    psramArmBase = TrianglePSRAM(armBase);
-#endif
-    for (int block = 0; block < leg_count; block++)
-    {
-        const int src = is_woman
-                            ? (block < 6 ? 132 + block * 12 : 354 + (block - 6) * 12)
-                            : (block < 2 ? 174 + block * 12 : 198 + (block - 2) * 12);
-        for (int k = 0; k < 12; k++)
-#ifdef ENGINE_USE_PSRAM
+        Sprite3D *unit = ENGINE_MEM_NEW Sprite3D();
+        Sprite3D *model = ENGINE_MEM_NEW Sprite3D();
+        if (!unit || !model || !unit->fromPath(meshPath, false) ||
+            !model->fromPath(meshPath, false) || !model->fromUVPath(uvPath))
         {
-            Triangle3D t;
-            if (sprite_3d->getTriangle(src + k, t))
-                psramLegBase.at(block * 12 + k).set(t);
+            ENGINE_MEM_DELETE unit;
+            ENGINE_MEM_DELETE model;
+            sprite_3d_type = SPRITE_3D_NONE;
+            return;
         }
-#else
-            sprite_3d->getTriangle(src + k, leg_base[block * 12 + k]);
-#endif
+        model->setDepthSortEnabled(true);
+        unitModels[slot] = unit;
+        sharedModels[slot] = model;
     }
-    for (int block = 0; block < arm_count; block++)
+    outfit_id = isWoman ? outfitIndex : 3 + outfitIndex;
+    if (!outfitTextures[outfit_id])
     {
-        const int src = is_woman ? 60 + block * 12 : 114 + block * 12;
-        for (int k = 0; k < 12; k++)
-#ifdef ENGINE_USE_PSRAM
+        Sprite3D *texture = ENGINE_MEM_NEW Sprite3D();
+        if (!texture || !texture->fromTexturePath(texturePath, 128, 64))
         {
-            Triangle3D t;
-            if (sprite_3d->getTriangle(src + k, t))
-                psramArmBase.at(block * 12 + k).set(t);
+            ENGINE_MEM_DELETE texture;
+            sprite_3d_type = SPRITE_3D_NONE;
+            return;
         }
-#else
-            sprite_3d->getTriangle(src + k, arm_base[block * 12 + k]);
-#endif
+        outfitTextures[outfit_id] = texture;
     }
+    sprite_3d = sharedModels[slot];
+    modelUsers++;
     leg_dirty = true;
     sprite_3d_type = SPRITE_3D_CUSTOM;
     aabb_dirty = true;
@@ -158,10 +124,25 @@ Pedestrian::Pedestrian(PicoGTA *city, int index, const char *personName, Vector 
 
 Pedestrian::~Pedestrian()
 {
-#ifdef ENGINE_USE_PSRAM
-    if (psramRetained)
-        TrianglePSRAM::release();
-#endif
+    if (!sprite_3d)
+        return;
+    sprite_3d = nullptr;
+    sprite_3d_type = SPRITE_3D_NONE;
+    if (--modelUsers > 0)
+        return;
+    for (int i = 0; i < 2; i++)
+    {
+        ENGINE_MEM_DELETE sharedModels[i];
+        ENGINE_MEM_DELETE unitModels[i];
+        sharedModels[i] = nullptr;
+        unitModels[i] = nullptr;
+        poseOwners[i] = nullptr;
+    }
+    for (int i = 0; i < 7; i++)
+    {
+        ENGINE_MEM_DELETE outfitTextures[i];
+        outfitTextures[i] = nullptr;
+    }
 }
 
 void Pedestrian::update(Game *game)
@@ -205,6 +186,29 @@ void Pedestrian::update(Game *game)
     if (!leg_dirty)
         return;
 
+    pose_walking = walking;
+    pose_weight = walk_weight;
+    pose_stale = true;
+    leg_dirty = moving || walk_stop_frames > 0;
+    aabb_dirty = true;
+}
+
+// Bind shared model, pose it
+void Pedestrian::update3DSpritePosition()
+{
+    if (!sprite_3d)
+        return;
+    sprite_3d->setPosition(position);
+    sprite_3d->setRotation(sprite_rotation);
+    sprite_3d->shareTexture(outfitTextures[outfit_id]);
+    const int slot = is_woman ? 0 : 1;
+    if (!pose_stale && poseOwners[slot] == this)
+        return;
+    poseOwners[slot] = this;
+    pose_stale = false;
+    const Sprite3D *unit = unitModels[slot];
+    const bool walking = pose_walking;
+    const float walk_weight = pose_weight;
     const float swing = walking ? sinf(walk_phase) * 0.6f * walk_weight : 0.0f;
     const float c = cosf(swing);
     const float s = sinf(swing);
@@ -224,14 +228,13 @@ void Pedestrian::update(Game *game)
         const float knee_s = sinf(knee_angle);
         const float knee_y = leg_pivot_y + (knee_pivot_y - leg_pivot_y) * c;
         const float knee_z = (knee_pivot_y - leg_pivot_y) * ss;
+        const int src = is_woman
+                            ? (block < 6 ? 132 + block * 12 : 354 + (block - 6) * 12)
+                            : (block < 2 ? 174 + block * 12 : 198 + (block - 2) * 12);
         for (int k = 0; k < 12; k++)
         {
-#ifdef ENGINE_USE_PSRAM
             Triangle3D b;
-            psramLegBase.at(block * 12 + k).read(b);
-#else
-            Triangle3D &b = leg_base[block * 12 + k];
-#endif
+            unit->getTriangle(src + k, b);
             const float oy1 = b.y1 - leg_pivot_y;
             const float oy2 = b.y2 - leg_pivot_y;
             const float oy3 = b.y3 - leg_pivot_y;
@@ -256,9 +259,6 @@ void Pedestrian::update(Game *game)
                 n3y = knee_y + dy3 * knee_c - dz3 * knee_s;
                 n3z = knee_z + dz3 * knee_c + dy3 * knee_s;
             }
-            const int src = is_woman
-                                ? (block < 6 ? 132 + block * 12 : 354 + (block - 6) * 12)
-                                : (block < 2 ? 174 + block * 12 : 198 + (block - 2) * 12);
             sprite_3d->updateTriangle(src + k, b.x1, n1y, n1z, b.x2, n2y, n2z,
                                       b.x3, n3y, n3z, b.color, b.wireframe);
         }
@@ -271,14 +271,11 @@ void Pedestrian::update(Game *game)
     {
         const bool right_side = is_woman ? (block == 1 || block >= 4) : (block & 1);
         const float arm_ss = right_side ? arm_s : -arm_s;
+        const int src = is_woman ? 60 + block * 12 : 114 + block * 12;
         for (int k = 0; k < 12; k++)
         {
-#ifdef ENGINE_USE_PSRAM
             Triangle3D b;
-            psramArmBase.at(block * 12 + k).read(b);
-#else
-            Triangle3D &b = arm_base[block * 12 + k];
-#endif
+            unit->getTriangle(src + k, b);
             const float oy1 = b.y1 - arm_pivot_y;
             const float oy2 = b.y2 - arm_pivot_y;
             const float oy3 = b.y3 - arm_pivot_y;
@@ -288,14 +285,10 @@ void Pedestrian::update(Game *game)
             const float n2z = b.z2 * arm_c + oy2 * arm_ss;
             const float n3y = arm_pivot_y + oy3 * arm_c - b.z3 * arm_ss;
             const float n3z = b.z3 * arm_c + oy3 * arm_ss;
-            const int src = is_woman ? 60 + block * 12 : 114 + block * 12;
             sprite_3d->updateTriangle(src + k, b.x1, n1y, n1z, b.x2, n2y, n2z,
                                       b.x3, n3y, n3z, b.color, b.wireframe);
         }
     }
-
-    leg_dirty = moving || walk_stop_frames > 0;
-    aabb_dirty = true;
 }
 
 void Pedestrian::keepOnSidewalk()

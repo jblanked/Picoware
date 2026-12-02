@@ -21,8 +21,15 @@ Level::Level()
       lightDirection(Vector(0.577f, 0.577f, 0.577f)),
       renderOrder(nullptr),
       spriteTriangleOrder(nullptr),
+      spriteWorldTriangles(nullptr),
       spriteTriangleDepths(nullptr),
       spriteTriangleCapacity(0),
+      textureCacheBuffer{},
+      textureCacheAddress{},
+      textureCacheWidth{},
+      textureCacheHeight{},
+      textureCacheRecency{},
+      textureCacheCounter(0),
       shadowColor(0),
       cam_last(Vector(0, 0)),
       cam_last_valid(false),
@@ -42,8 +49,15 @@ Level::Level(const char *name, const Vector &size, Game *game, CallbackLevel sta
       lightDirection(Vector(0.577f, 0.577f, 0.577f)),
       renderOrder(nullptr),
       spriteTriangleOrder(nullptr),
+      spriteWorldTriangles(nullptr),
       spriteTriangleDepths(nullptr),
       spriteTriangleCapacity(0),
+      textureCacheBuffer{},
+      textureCacheAddress{},
+      textureCacheWidth{},
+      textureCacheHeight{},
+      textureCacheRecency{},
+      textureCacheCounter(0),
       shadowColor(0),
       cam_last(Vector(0, 0)),
       cam_last_valid(false),
@@ -84,9 +98,18 @@ void Level::clear()
     scenery.release();
     ENGINE_MEM_FREE(spriteTriangleOrder);
     spriteTriangleOrder = nullptr;
+    ENGINE_MEM_FREE(spriteWorldTriangles);
+    spriteWorldTriangles = nullptr;
     ENGINE_MEM_FREE(spriteTriangleDepths);
     spriteTriangleDepths = nullptr;
     spriteTriangleCapacity = 0;
+    for (size_t slot = 0; slot < ENGINE_TEXTURE_CACHE_SLOTS; slot++)
+    {
+        ENGINE_MEM_FREE(textureCacheBuffer[slot]);
+        textureCacheBuffer[slot] = nullptr;
+        textureCacheAddress[slot] = 0xFFFFFFFFu;
+    }
+    textureCacheCounter = 0;
 }
 
 // Get list of collisions for a given entity
@@ -812,17 +835,52 @@ void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &p
     uint16_t texture_width = 0;
     uint16_t texture_height = 0;
     const bool has_texture = sprite3d->getTexture(texture, texture_width, texture_height);
-    uint16_t *texture_buffer = nullptr;
 #ifdef ENGINE_LCD_TEXTURED_TRIANGLE
     if (has_texture && !texture)
     {
-        const size_t pixel_count = static_cast<size_t>(texture_width) * texture_height;
-        if (pixel_count <= static_cast<size_t>(-1) / sizeof(uint16_t))
+        // cached copy per texture address
+        const uint32_t texture_address = sprite3d->getTexturePsramAddress();
+        uint16_t cache_slot = 0;
+        bool cache_hit = false;
+        for (uint16_t slot = 0; slot < ENGINE_TEXTURE_CACHE_SLOTS; ++slot)
         {
-            const size_t texture_size = pixel_count * sizeof(uint16_t);
-            texture_buffer = static_cast<uint16_t *>(ENGINE_MEM_MALLOC(texture_size));
-            if (texture_buffer && sprite3d->getTexture(texture_buffer, texture_size))
-                texture = texture_buffer;
+            if (textureCacheAddress[slot] == texture_address &&
+                textureCacheWidth[slot] == texture_width &&
+                textureCacheHeight[slot] == texture_height)
+            {
+                cache_slot = slot;
+                cache_hit = true;
+                break;
+            }
+        }
+        if (cache_hit)
+        {
+            texture = textureCacheBuffer[cache_slot];
+            textureCacheRecency[cache_slot] = ++textureCacheCounter;
+        }
+        else
+        {
+            for (uint16_t slot = 1; slot < ENGINE_TEXTURE_CACHE_SLOTS; ++slot)
+                if (textureCacheRecency[slot] < textureCacheRecency[cache_slot])
+                    cache_slot = slot;
+            const size_t pixel_count = static_cast<size_t>(texture_width) * texture_height;
+            if (pixel_count <= static_cast<size_t>(-1) / sizeof(uint16_t))
+            {
+                const size_t texture_size = pixel_count * sizeof(uint16_t);
+                uint16_t *buffer = static_cast<uint16_t *>(ENGINE_MEM_MALLOC(texture_size));
+                if (buffer && sprite3d->getTexture(buffer, texture_size))
+                {
+                    ENGINE_MEM_FREE(textureCacheBuffer[cache_slot]);
+                    textureCacheBuffer[cache_slot] = buffer;
+                    textureCacheAddress[cache_slot] = texture_address;
+                    textureCacheWidth[cache_slot] = texture_width;
+                    textureCacheHeight[cache_slot] = texture_height;
+                    textureCacheRecency[cache_slot] = ++textureCacheCounter;
+                    texture = buffer;
+                }
+                else
+                    ENGINE_MEM_FREE(buffer);
+            }
         }
     }
 #endif
@@ -833,22 +891,27 @@ void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &p
             triangle_count * sizeof(uint16_t));
         float *new_depths = (float *)ENGINE_MEM_MALLOC(
             triangle_count * sizeof(float));
-        if (new_order && new_depths)
+        Triangle3D *new_world = (Triangle3D *)ENGINE_MEM_MALLOC(
+            triangle_count * sizeof(Triangle3D));
+        if (new_order && new_depths && new_world)
         {
             ENGINE_MEM_FREE(spriteTriangleOrder);
             ENGINE_MEM_FREE(spriteTriangleDepths);
+            ENGINE_MEM_FREE(spriteWorldTriangles);
             spriteTriangleOrder = new_order;
             spriteTriangleDepths = new_depths;
+            spriteWorldTriangles = new_world;
             spriteTriangleCapacity = triangle_count;
         }
         else
         {
             ENGINE_MEM_FREE(new_order);
             ENGINE_MEM_FREE(new_depths);
+            ENGINE_MEM_FREE(new_world);
             sort_triangles = false;
         }
     }
-    if (!spriteTriangleOrder || !spriteTriangleDepths)
+    if (!spriteTriangleOrder || !spriteTriangleDepths || !spriteWorldTriangles)
         sort_triangles = false;
 
     uint16_t render_count = triangle_count;
@@ -861,11 +924,28 @@ void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &p
             if (!sprite3d->getWorldTriangle(triangle_index, triangle))
                 continue;
 
-            const float center_x = (triangle.x1 + triangle.x2 + triangle.x3) / 3.0f;
-            const float center_z = (triangle.z1 + triangle.z2 + triangle.z3) / 3.0f;
-            const float delta_x = center_x - player_pos.x;
-            const float delta_z = center_z - player_pos.y;
+            // Back-face cull: skip triangles facing away
+            const float cx = (triangle.x1 + triangle.x2 + triangle.x3) * (1.0f / 3.0f);
+            const float cy = (triangle.y1 + triangle.y2 + triangle.y3) * (1.0f / 3.0f);
+            const float cz = (triangle.z1 + triangle.z2 + triangle.z3) * (1.0f / 3.0f);
+            const float e1x = triangle.x2 - triangle.x1;
+            const float e1y = triangle.y2 - triangle.y1;
+            const float e1z = triangle.z2 - triangle.z1;
+            const float e2x = triangle.x3 - triangle.x1;
+            const float e2y = triangle.y3 - triangle.y1;
+            const float e2z = triangle.z3 - triangle.z1;
+            const float nx = e1y * e2z - e1z * e2y;
+            const float ny = e1z * e2x - e1x * e2z;
+            const float nz = e1x * e2y - e1y * e2x;
+            if (nx * (player_pos.x - cx) + ny * (view_height - cy) +
+                    nz * (player_pos.y - cz) <=
+                0.0f)
+                continue;
+
+            const float delta_x = cx - player_pos.x;
+            const float delta_z = cz - player_pos.y;
             spriteTriangleDepths[sorted_count] = delta_x * player_dir.x + delta_z * player_dir.y;
+            spriteWorldTriangles[sorted_count] = triangle;
             spriteTriangleOrder[sorted_count] = triangle_index;
             ++sorted_count;
         }
@@ -876,6 +956,7 @@ void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &p
             {
                 const uint16_t triangle_index = spriteTriangleOrder[current];
                 const float depth = spriteTriangleDepths[current];
+                const Triangle3D world = spriteWorldTriangles[current];
                 uint16_t insert = current;
                 while (insert >= gap &&
                        (spriteTriangleDepths[insert - gap] < depth ||
@@ -884,10 +965,12 @@ void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &p
                 {
                     spriteTriangleDepths[insert] = spriteTriangleDepths[insert - gap];
                     spriteTriangleOrder[insert] = spriteTriangleOrder[insert - gap];
+                    spriteWorldTriangles[insert] = spriteWorldTriangles[insert - gap];
                     insert -= gap;
                 }
                 spriteTriangleDepths[insert] = depth;
                 spriteTriangleOrder[insert] = triangle_index;
+                spriteWorldTriangles[insert] = world;
             }
         }
         render_count = sorted_count;
@@ -899,7 +982,9 @@ void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &p
                                             ? spriteTriangleOrder[draw_index]
                                             : draw_index;
         Triangle3D triangle;
-        if (!sprite3d->getTransformedTriangle(triangle_index, player_pos, triangle, view_height))
+        if (sort_triangles)
+            triangle = spriteWorldTriangles[draw_index];
+        else if (!sprite3d->getTransformedTriangle(triangle_index, player_pos, triangle, view_height))
             continue;
 
         const float xs[] = {triangle.x1, triangle.x2, triangle.x3};
@@ -934,9 +1019,6 @@ void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &p
             drawProjectedTriangle(draw, vertices, screenSize, triangle.color, triangle.wireframe, clamp);
         }
     }
-
-    if (texture_buffer)
-        ENGINE_MEM_FREE(texture_buffer);
 }
 
 void Level::render3DSprite(const char *path, Draw *draw, const Vector &player_pos, const Vector &player_dir, float view_height, bool clamp, bool wireframe, bool drawShadow)

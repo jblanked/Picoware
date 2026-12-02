@@ -135,7 +135,7 @@ public:
     bool has3DSprite() const;                 // Check if the entity has an associated 3D sprite
     void set3DSpriteRotation(float rotation); // Set the rotation of the 3D sprite
     void set3DSpriteScale(float scale);       // Set the scale of the 3D sprite
-    void update3DSpritePosition();            // Update the position of the 3D sprite
+    virtual void update3DSpritePosition();    // Update the position of the 3D sprite
     void updateAABB();
 
     bool hasChangedPosition() const; // Check if the entity's position has changed

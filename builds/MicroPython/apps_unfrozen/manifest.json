@@ -208,9 +208,31 @@
         "title": "Lathe Calculator",
         "description": "A lathe calculation application",
         "file_structure": [
-            "picoware/apps_unfrozen/LatheCalc.py"
+            "picoware/apps_unfrozen/LatheCalc.py",
+            "picoware/apps_unfrozen/lathecalc/__init__.py",
+            "picoware/apps_unfrozen/lathecalc/calculations.py",
+            "picoware/apps_unfrozen/lathecalc/constants.py",
+            "picoware/apps_unfrozen/lathecalc/geometry.py",
+            "picoware/apps_unfrozen/lathecalc/input.py",
+            "picoware/apps_unfrozen/lathecalc/input_geometry.py",
+            "picoware/apps_unfrozen/lathecalc/input_machining.py",
+            "picoware/apps_unfrozen/lathecalc/input_main.py",
+            "picoware/apps_unfrozen/lathecalc/input_setup.py",
+            "picoware/apps_unfrozen/lathecalc/model.py",
+            "picoware/apps_unfrozen/lathecalc/materials.py",
+            "picoware/apps_unfrozen/lathecalc/material_info.py",
+            "picoware/apps_unfrozen/lathecalc/limits.py",
+            "picoware/apps_unfrozen/lathecalc/references.py",
+            "picoware/apps_unfrozen/lathecalc/reference_help.py",
+            "picoware/apps_unfrozen/lathecalc/reference_guides.py",
+            "picoware/apps_unfrozen/lathecalc/reference_tables.py",
+            "picoware/apps_unfrozen/lathecalc/settings.py",
+            "picoware/apps_unfrozen/lathecalc/settings_schema.py",
+            "picoware/apps_unfrozen/lathecalc/ui.py",
+            "picoware/apps_unfrozen/lathecalc/units.py",
+            "picoware/apps_unfrozen/lathecalc/threading.py"
         ],
-        "version": "1.0"
+        "version": "3.0"
     },
     {
         "title": "MicroBrowser",

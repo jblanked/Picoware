@@ -43,8 +43,10 @@ mp_obj_t view_manager_mp_del(mp_obj_t self_in)
         self->_stack_depth = 0;
         self->_thread_manager = mp_const_none;
         self->_view_count = 0;
-        self->views = mp_obj_new_list(0, NULL);
-        self->view_stack = mp_obj_new_list(0, NULL);
+        self->views = mp_const_none;
+        self->view_stack = mp_const_none;
+        if (view_manager_global == self_in)
+            view_manager_global = MP_OBJ_NULL;
     }
     return mp_const_none;
 }
@@ -105,43 +107,33 @@ void view_manager_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destinatio
         {
         case MP_QSTR__active:
             view_manager_mp_set_active(self_in, destination[1]);
-            destination[0] = MP_OBJ_NULL;
             break;
         case MP_QSTR__background_color:
             view_manager_mp_set_background_color(self_in, destination[1]);
-            destination[0] = MP_OBJ_NULL;
             break;
         case MP_QSTR__current_view:
             view_manager_mp_set_current_view(self_in, destination[1]);
-            destination[0] = MP_OBJ_NULL;
             break;
         case MP_QSTR__foreground_color:
             view_manager_mp_set_foreground_color(self_in, destination[1]);
-            destination[0] = MP_OBJ_NULL;
             break;
         case MP_QSTR__selected_color:
             view_manager_mp_set_selected_color(self_in, destination[1]);
-            destination[0] = MP_OBJ_NULL;
             break;
         case MP_QSTR__stack_depth:
             view_manager_mp_set_stack_depth(self_in, destination[1]);
-            destination[0] = MP_OBJ_NULL;
             break;
         case MP_QSTR__view_count:
             view_manager_mp_set_view_count(self_in, destination[1]);
-            destination[0] = MP_OBJ_NULL;
             break;
         case MP_QSTR__thread_manager:
             view_manager_mp_set_thread_manager(self_in, destination[1]);
-            destination[0] = MP_OBJ_NULL;
             break;
         case MP_QSTR_views:
             view_manager_mp_set_views(self_in, destination[1]);
-            destination[0] = MP_OBJ_NULL;
             break;
         case MP_QSTR_view_stack:
             view_manager_mp_set_view_stack(self_in, destination[1]);
-            destination[0] = MP_OBJ_NULL;
             break;
         default:
             destination[1] = MP_OBJ_SENTINEL;

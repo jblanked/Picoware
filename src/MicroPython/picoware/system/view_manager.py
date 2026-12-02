@@ -200,7 +200,7 @@ class ViewManager(view_manager.ViewManager):
             self.set_selected_color(value)
         elif name == "_stack_depth":
             self.set_stack_depth(value)
-        elif name == "_thread_manager":
+        elif name in ("_thread_manager", "thread_manager"):
             self.set_thread_manager(value)
         elif name == "_view_count":
             self.set_view_count(value)
@@ -522,9 +522,6 @@ class ViewManager(view_manager.ViewManager):
             self._time.__deinit()
             del self._time
             self._time = None
-        if self._thread_manager:
-            del self._thread_manager
-            self._thread_manager = None
         if self._timer is not None:
             self._timer.__deinit()
             del self._timer

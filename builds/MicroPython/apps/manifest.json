@@ -1146,6 +1146,7 @@
             "picoware/apps/games/chess_game/audio/klock.bin",
             "picoware/apps/games/chess_game/basic.mpy",
             "picoware/apps/games/chess_game/model.mpy",
+            "picoware/apps/games/chess_game/text_import.mpy",
             "picoware/apps/games/chess_game/render.mpy",
             "picoware/apps/games/chess_game/render_board.mpy",
             "picoware/apps/games/chess_game/render_menu.mpy",

@@ -1,5 +1,4 @@
 """Multiplayer lobby and App integration; networking remains on the UI thread."""
-from .net_game import Session
 from .model import Game, TIME_LABELS
 from .motion import Motion
 from picoware.system import buttons as B
@@ -9,7 +8,7 @@ class Multiplayer:
     def __init__(self, app):
         self.app=app;self.kind='Wi-Fi';self.host=True;self.address=''
         self.cpu=False;self.level=app.options['level'];self.discovery=None;self.discovery_revision=-1
-        self.link=None;self.session=None;self.save_pending=0;self.internet=None
+        self.link=None;self.session=None;self.internet=None
         self.status='Host or join a game'
 
     def player_items(self):
@@ -158,6 +157,7 @@ class Multiplayer:
                 raise ValueError('Unknown connection type')
             if retry:self.session.reconnect(link)
             else:
+                from .net_game import Session
                 game=None
                 if host:
                     options=a.options.copy();options['mode']=3
@@ -165,11 +165,7 @@ class Multiplayer:
                     options['white_name']=local if options['human']==1 else ''
                     options['black_name']=local if options['human']==-1 else ''
                     game=Game(options)
-                    try:
-                        from time import localtime
-                        t=localtime()
-                        if 2024<=t[0]<=2099:game.date='%04d.%02d.%02d'%t[:3]
-                    except (ValueError,OSError):pass
+                    a.date_game(game)
                 self.session=Session(link,host,game,a.options['white_name'] or 'Player')
             if host and not retry and self.kind=='Wi-Fi':
                 from .net_lobby import Lobby
@@ -218,18 +214,9 @@ class Multiplayer:
         if self.kind=='Internet' and self.link and self.link.connected and not self.link.ready:
             if self.status!='Waiting via Internet':
                 self.status='Waiting via Internet';a.message=self.status;a.dirty=True
-        # Send/acknowledge the move and finish its animation before touching SD.
-        # Keep a recovery snapshot per move; full exports happen at explicit
-        # save, disconnect, app exit, and game end.
-        if self.save_pending and not a.motion and not s.events and (s.failed or (s.ready and s.channel.idle)):
-            full=self.save_pending==2
-            if a.store.save(a.game,a.options['save'],full,checkpoint=not full):
-                self.save_pending=0
-            else:
-                a.message=a.store.error;a.dirty=True
-                a.log_event('checkpoint',a.store.error)
-                self.save_pending=0  # Retry through explicit Save, not every frame.
-
+        flush = False
+        if s.ready and a.game is s.game and a.game.time_control and a.game.result == '*':
+            a.queue_save()
         for kind,value in s.events:
             if kind=='sync':
                 a.game=s.game;a.started=True;a.resume_game=None;a.replay=a.replay_position=None
@@ -237,8 +224,8 @@ class Multiplayer:
                 # Draw the synchronized board before loading/starting the AI.
                 a.cpu_settled_ms=now;a.result_pending_ms=None
                 a.flipped=s.side==-1;a.split=a.options['split'];a.notation_scroll=-1
-                a.screen='board';a.message='';self.save_pending=1;a.log_event('synchronized')
-                if a.game.result!='*':a.result_pending_ms=now
+                a.screen='board';a.message='';a.queue_save();a.log_event('synchronized')
+                if a.game.result!='*':a.result_pending_ms=now;flush=True
             elif kind=='connected':
                 a.message='';a.log_event('connected')
             elif kind=='move':
@@ -247,16 +234,19 @@ class Multiplayer:
                 else:
                     a.motion=None
                     if a.game.result!='*':a.result_pending_ms=now
-                self.save_pending=2 if a.game.result!='*' else max(1,self.save_pending)
+                a.queue_save()
+                if a.game.result != '*': flush = True
             elif kind=='result':
-                self.save_pending=2;a.result_pending_ms=now
+                flush=True;a.result_pending_ms=now
             elif kind=='pause':
+                if a.started and a.game is s.game: flush = True
                 a.motion=None
                 self.status='Paused: '+value;a.message=self.status
                 if a.screen=='net_address':a.vm.keyboard.reset()
                 a.menu('net_wait')
             a.dirty=True
         s.events=[]
+        if flush: a.save(True)
         if s.ready:self.status='Connected via '+self.kind
 
     def close(self):
@@ -265,4 +255,4 @@ class Multiplayer:
         if self.discovery:self.discovery.close();self.discovery=None
         if self.session:self.session.close()
         elif self.link:self.link.close()
-        self.session=None;self.link=None;self.save_pending=0
+        self.session=None;self.link=None

@@ -31,9 +31,9 @@ class Assets:
             if source.readinto(data)!=length or source.read(1):raise ValueError('Invalid artwork: '+name)
         return data
 
-    def load(self, storage, options, enabled, cell, board_art=True):
+    def load(self, storage, options, enabled, cell, board_art=True, kings_only=False):
         side=min(32,cell)
-        key = (enabled, options['board'], options['pieces'], options['ui'], board_art, side)
+        key = (enabled, options['board'], options['pieces'], options['ui'], board_art, side, kings_only)
         if key == self.key:
             if self.buffer is not None and len(self.buffer) != cell * cell * 2:
                 try: self.buffer = bytearray(cell * cell * 2)
@@ -48,14 +48,15 @@ class Assets:
             if board_art:
                 self.board = self.binary(storage, NAMES[options['board']] + '_board', 4096)
                 # Keep each sprite separate to avoid a contiguous 24 KiB allocation.
-                pieces=[]
+                pieces=[None]*12
                 with open(storage.vfs_prefix+'/'+PATH+NAMES[options['pieces']]+'_pieces.bin','rb') as source:
                     if source.seek(0,2)!=24576: raise ValueError('Invalid pieces')
                     source.seek(0)
                     row=bytearray(64) if side<32 else None
-                    for index in range(12):
+                    for index in ((5,11) if kings_only else range(12)):
                         sprite=bytearray(side*side*2)
                         if side==32:
+                            source.seek(index*2048)
                             if source.readinto(sprite)!=2048: raise ValueError('Invalid piece')
                         else:
                             for y in range(side):
@@ -64,7 +65,7 @@ class Assets:
                                 for x in range(side):
                                     src=(x*32//side)*2;dst=(y*side+x)*2
                                     sprite[dst]=row[src];sprite[dst+1]=row[src+1]
-                        pieces.append(sprite)
+                        pieces[index]=sprite
                 self.pieces=pieces;self.piece_side=side
                 self.mask = self.binary(storage, NAMES[options['pieces']] + '_pieces.mask', 1536)
                 self.buffer = bytearray(cell * cell * 2)

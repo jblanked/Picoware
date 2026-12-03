@@ -1124,6 +1124,7 @@
             "picoware/apps_unfrozen/games/chess_game/audio/klock.bin",
             "picoware/apps_unfrozen/games/chess_game/basic.py",
             "picoware/apps_unfrozen/games/chess_game/model.py",
+            "picoware/apps_unfrozen/games/chess_game/text_import.py",
             "picoware/apps_unfrozen/games/chess_game/render.py",
             "picoware/apps_unfrozen/games/chess_game/render_board.py",
             "picoware/apps_unfrozen/games/chess_game/render_menu.py",

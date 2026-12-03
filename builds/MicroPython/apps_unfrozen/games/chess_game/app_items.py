@@ -62,10 +62,7 @@ def items(self):
                 ('Delete game',('delete',self.replay_id),sd),
                 ('Back to library','replay_library',True)]
     if self.screen == 'library':
-        rows=[]
-        for ident,game in self.library_games:
-            label=((game.name or ident)+' '+game.result+' '+str(len(game.moves))+' ply') if game else ident+' (damaged)'
-            rows.append((label,('replay' if game else 'delete',ident),True))
+        rows=self.library_games[:]
         rows.extend([('Previous page','page_back',self.library_page>0),
                      ('Next page','page_next',(self.library_page+1)*5<len(self.library_ids)),('Back','back',True)])
         return rows

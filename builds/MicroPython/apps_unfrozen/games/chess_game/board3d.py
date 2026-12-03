@@ -343,6 +343,8 @@ class Board3D:
     def draw(self,app):
         from .render import clock_label,footer_hint
         r=self.r;r.prepare(app);g=r.geometry;self.setup(g,app.flipped,app.options.get('angle3d',0),app.options.get('camera3d',0),app.options.get('zoom3d',100))
+        if self.perspective and self.mesh:
+            self.mesh.close();self.mesh=None
         self.flipped=app.flipped
         theme=app.options['pieces']
         path=app.vm.storage.vfs_prefix+'/picoware/apps/games/chess_game/assets/rotating_pieces'+('_'+str(theme) if theme else '')+'.bin'

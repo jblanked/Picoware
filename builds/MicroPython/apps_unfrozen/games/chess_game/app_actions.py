@@ -2,56 +2,60 @@
 from .app import Game, TIME_LABELS, CAMERA_NAMES, SAVE_LABELS, LABELS, B, ticks_ms, ticks_diff, Position
 
 
+def menu_item(self, action):
+    kind,value=action
+    if kind=='option':
+        if value=='custom_minutes': self.action('custom_time')
+        else: self.change_option(value,1)
+    elif kind=='zoom':
+        if not self.rotation_allowed():return
+        self.options['zoom3d']=max(70,min(130,self.options.get('zoom3d',100)+value*10))
+    elif kind=='camera':
+        if not self.rotation_allowed():return
+        self.options['camera3d']=(self.options.get('camera3d',0)+value)%len(CAMERA_NAMES)
+        self.options['angle3d']=0
+    elif kind=='rotate':
+        if not self.rotation_allowed():return
+        self.options['angle3d']=(self.options['angle3d']+value*5)%360
+    elif kind=='player_name':
+        self.name_parent=self.screen;self.player_name_key=value
+        kb=self.vm.keyboard;kb.reset();kb.title=('White' if value=='white_name' else 'Black')+' player / Enter: save'
+        kb.response=self.options[value];self.screen='player_name'
+    elif kind=='option_forward': self.change_option(value,1)
+    elif kind=='option_back': self.change_option(value,-1)
+    elif kind=='promote': self.commit((self.selected,self.promotion_to,value))
+    elif kind=='replay': self.open_replay(value)
+    elif kind=='delete':
+        self.pending=('delete',value); self.menu('confirm'); self.menu_index=1
+        self.message='Removes archive, PGN and TXT'
+    elif kind=='square':
+        if self.rotation_mode and self.renderer.active_3d:return
+        if self.selected==value and not self.replay and not self.motion:
+            self.selected=None; self.destinations=(); self.clear_move_notice()
+        else:
+            self.cursor=value; self.select()
+    elif kind=='menu_page':
+        self.menu_index=value
+    elif kind=='scroll_moves':
+        count=len((self.replay or self.game).moves)
+        self.notation_scroll=max(0,min(max(0,count-1),self.notation_scroll+value))
+    elif kind=='footer':
+        self.action(('view','menu','autoplay' if self.replay else 'notation')[value])
+    elif kind=='notation':
+        if self.replay: self.seek(value+1)
+        else: self.notation_focus=True
+    elif kind=='menu':
+        self.menu_index=value
+        item=self.items()[value]
+        if item[2]: self.action(item[1])
+        else: self.message='Choose a save format in Options' if item[1]=='save' else 'Unavailable'
+    elif kind=='back': self.action('back')
+    self.dirty=True
+
+
 def action(self, action):
     if isinstance(action,tuple):
-        kind,value=action
-        if kind=='option':
-            if value=='custom_minutes': self.action('custom_time')
-            else: self.change_option(value,1)
-        elif kind=='zoom':
-            if not self.rotation_allowed():return
-            self.options['zoom3d']=max(70,min(130,self.options.get('zoom3d',100)+value*10))
-        elif kind=='camera':
-            if not self.rotation_allowed():return
-            self.options['camera3d']=(self.options.get('camera3d',0)+value)%len(CAMERA_NAMES)
-            self.options['angle3d']=0
-        elif kind=='rotate':
-            if not self.rotation_allowed():return
-            self.options['angle3d']=(self.options['angle3d']+value*5)%360
-        elif kind=='player_name':
-            self.name_parent=self.screen;self.player_name_key=value
-            kb=self.vm.keyboard;kb.reset();kb.title=('White' if value=='white_name' else 'Black')+' player / Enter: save'
-            kb.response=self.options[value];self.screen='player_name'
-        elif kind=='option_forward': self.change_option(value,1)
-        elif kind=='option_back': self.change_option(value,-1)
-        elif kind=='promote': self.commit((self.selected,self.promotion_to,value))
-        elif kind=='replay': self.open_replay(value)
-        elif kind=='delete':
-            self.pending=('delete',value); self.menu('confirm'); self.menu_index=1
-            self.message='Removes archive, PGN and TXT'
-        elif kind=='square':
-            if self.rotation_mode and self.renderer.active_3d:return
-            if self.selected==value and not self.replay and not self.motion:
-                self.selected=None; self.destinations=(); self.clear_move_notice()
-            else:
-                self.cursor=value; self.select()
-        elif kind=='menu_page':
-            self.menu_index=value
-        elif kind=='scroll_moves':
-            count=len((self.replay or self.game).moves)
-            self.notation_scroll=max(0,min(max(0,count-1),self.notation_scroll+value))
-        elif kind=='footer':
-            self.action(('view','menu','autoplay' if self.replay else 'notation')[value])
-        elif kind=='notation':
-            if self.replay: self.seek(value+1)
-            else: self.notation_focus=True
-        elif kind=='menu':
-            self.menu_index=value
-            item=self.items()[value]
-            if item[2]: self.action(item[1])
-            else: self.message='Choose a save format in Options' if item[1]=='save' else 'Unavailable'
-        elif kind=='back': self.action('back')
-        self.dirty=True; return
+        return menu_item(self, action)
     if action=='custom_time':
         self.edit_parent=self.screen
         kb=self.vm.keyboard;kb.reset();kb.title='Minutes (1-180)'
@@ -93,7 +97,7 @@ def action(self, action):
         pending=self.pending; self.pending=None
         if isinstance(pending,tuple) and pending[0]=='delete':
             if self.store.delete(pending[1]):
-                self.action('replay_library'); self.message='Deleted game '+pending[1]
+                self.return_to_library(deleted=pending[1]); self.message='Deleted game '+pending[1]
             else:
                 self.pending=pending; self.menu_index=1; self.message=self.store.error
         elif pending=='start': self.new_game()
@@ -122,8 +126,10 @@ def action(self, action):
     elif action=='undo':
         self.clear_move_notice()
         self.search=None; self.motion=None
-        if self.game.undo() and self.game.cpu_turn(): self.game.undo()
-        self.selected=None; self.destinations=(); self.save(); self.screen='board'
+        if self.game.undo():
+            if self.game.cpu_turn(): self.game.undo()
+            self.queue_save()
+        self.selected=None; self.destinations=(); self.screen='board'
     elif action=='resign': self.pending='resign'; self.menu('confirm')
     elif action=='save':
         if (self.replay or self.game).save_mode(self.options['save']) and self.store.available:
@@ -138,8 +144,7 @@ def action(self, action):
             if self.store.export(self.replay,self.options['save']): self.message='Exported '+self.replay.game_id
             else: self.message=self.store.error
     elif action=='replay_library':
-        self.motion=None
-        self.replay=self.replay_position=None; self.autoplay=False; self.library(returning=True)
+        self.return_to_library()
     elif action=='close_replay':
         self.motion=None
         self.replay=self.replay_position=None; self.autoplay=False; self.notation_scroll=-1
@@ -160,5 +165,7 @@ def action(self, action):
     elif action=='exit':
         if self.game.save_mode(self.options['save']) and not self.save():
             self.pending='exit'; self.menu('confirm')
-        else: self.vm.back()
+        else:
+            self.exit_saved=True
+            self.vm.back()
     self.dirty=True

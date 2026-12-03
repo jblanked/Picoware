@@ -8,13 +8,18 @@ compositor. No engine/firmware changes or duplicate game loop are needed.
 
 class BoardScene:
     def __init__(self, draw, render):
-        import engine
-        self.engine_type = engine.Engine
-        from picoware.system.vector import Vector
+        self.draw_source = draw
+        self.engine_type = None
         self.game = self.level = self.entity = self.engine = None
         self.render_frame = render
         self.app = None
         self.frames = 0
+
+    def start(self):
+        import engine
+        self.engine_type = engine.Engine
+        from picoware.system.vector import Vector
+        draw = self.draw_source
         try:
             # Native Game creates/owns its camera. Do not register the Level in
             # Game's owning level array: the Python wrappers are explicit owners.
@@ -39,6 +44,8 @@ class BoardScene:
         self.render_frame(self.app)
 
     def draw(self, app):
+        if self.engine is None:
+            self.start()
         self.app = app
         self.engine_type.render(self.engine)
 

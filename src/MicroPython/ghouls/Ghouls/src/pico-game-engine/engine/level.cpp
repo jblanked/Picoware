@@ -863,6 +863,9 @@ void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &p
             for (uint16_t slot = 1; slot < ENGINE_TEXTURE_CACHE_SLOTS; ++slot)
                 if (textureCacheRecency[slot] < textureCacheRecency[cache_slot])
                     cache_slot = slot;
+            ENGINE_MEM_FREE(textureCacheBuffer[cache_slot]);
+            textureCacheBuffer[cache_slot] = nullptr;
+            textureCacheAddress[cache_slot] = 0xFFFFFFFFu;
             const size_t pixel_count = static_cast<size_t>(texture_width) * texture_height;
             if (pixel_count <= static_cast<size_t>(-1) / sizeof(uint16_t))
             {
@@ -870,7 +873,6 @@ void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &p
                 uint16_t *buffer = static_cast<uint16_t *>(ENGINE_MEM_MALLOC(texture_size));
                 if (buffer && sprite3d->getTexture(buffer, texture_size))
                 {
-                    ENGINE_MEM_FREE(textureCacheBuffer[cache_slot]);
                     textureCacheBuffer[cache_slot] = buffer;
                     textureCacheAddress[cache_slot] = texture_address;
                     textureCacheWidth[cache_slot] = texture_width;

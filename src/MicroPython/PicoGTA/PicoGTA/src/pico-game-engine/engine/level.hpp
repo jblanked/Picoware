@@ -9,7 +9,7 @@
 #endif
 
 #ifndef ENGINE_TEXTURE_CACHE_SLOTS
-#define ENGINE_TEXTURE_CACHE_SLOTS 6
+#define ENGINE_TEXTURE_CACHE_SLOTS 3
 #endif
 
 // Forward declarations

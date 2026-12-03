@@ -11,7 +11,8 @@ Sprite3D *Pedestrian::sharedModels[2] = {nullptr, nullptr};
 Sprite3D *Pedestrian::outfitTextures[7] = {nullptr, nullptr, nullptr, nullptr,
                                            nullptr, nullptr, nullptr};
 const Pedestrian *Pedestrian::poseOwners[2] = {nullptr, nullptr};
-int Pedestrian::modelUsers = 0;
+int Pedestrian::modelUsers[2] = {0, 0};
+int Pedestrian::outfitUsers[7] = {0, 0, 0, 0, 0, 0, 0};
 
 Pedestrian::Pedestrian(PicoGTA *city, int index, const char *personName, Vector position, uint16_t color)
     : Entity(personName, ENTITY_NPC, position,
@@ -41,7 +42,9 @@ Pedestrian::Pedestrian(PicoGTA *city, int index, const char *personName, Vector 
       outfit_id(0),
       pose_walking(false),
       pose_weight(0.0f),
-      pose_stale(true)
+      pose_stale(true),
+      unit_model(nullptr),
+      outfit_texture(nullptr)
 {
     direction.x = 0.0f;
     direction.z = 1.0f;
@@ -87,10 +90,14 @@ Pedestrian::Pedestrian(PicoGTA *city, int index, const char *personName, Vector 
     }
 
     const int slot = isWoman ? 0 : 1;
-    if (!sharedModels[slot])
+    outfit_id = isWoman ? outfitIndex : 3 + outfitIndex;
+    Sprite3D *unit = unitModels[slot];
+    Sprite3D *model = sharedModels[slot];
+    Sprite3D *texture = outfitTextures[outfit_id];
+    if (!model)
     {
-        Sprite3D *unit = ENGINE_MEM_NEW Sprite3D();
-        Sprite3D *model = ENGINE_MEM_NEW Sprite3D();
+        unit = ENGINE_MEM_NEW Sprite3D();
+        model = ENGINE_MEM_NEW Sprite3D();
         if (!unit || !model || !unit->fromPath(meshPath, false) ||
             !model->fromPath(meshPath, false) || !model->fromUVPath(uvPath))
         {
@@ -100,23 +107,30 @@ Pedestrian::Pedestrian(PicoGTA *city, int index, const char *personName, Vector 
             return;
         }
         model->setDepthSortEnabled(true);
-        unitModels[slot] = unit;
-        sharedModels[slot] = model;
     }
-    outfit_id = isWoman ? outfitIndex : 3 + outfitIndex;
-    if (!outfitTextures[outfit_id])
+    if (!texture)
     {
-        Sprite3D *texture = ENGINE_MEM_NEW Sprite3D();
+        texture = ENGINE_MEM_NEW Sprite3D();
         if (!texture || !texture->fromTexturePath(texturePath, 128, 64))
         {
             ENGINE_MEM_DELETE texture;
+            if (!sharedModels[slot])
+            {
+                ENGINE_MEM_DELETE unit;
+                ENGINE_MEM_DELETE model;
+            }
             sprite_3d_type = SPRITE_3D_NONE;
             return;
         }
-        outfitTextures[outfit_id] = texture;
     }
-    sprite_3d = sharedModels[slot];
-    modelUsers++;
+    unitModels[slot] = unit;
+    sharedModels[slot] = model;
+    outfitTextures[outfit_id] = texture;
+    sprite_3d = model;
+    unit_model = unit;
+    outfit_texture = texture;
+    modelUsers[slot]++;
+    outfitUsers[outfit_id]++;
     leg_dirty = true;
     sprite_3d_type = SPRITE_3D_CUSTOM;
     aabb_dirty = true;
@@ -128,20 +142,19 @@ Pedestrian::~Pedestrian()
         return;
     sprite_3d = nullptr;
     sprite_3d_type = SPRITE_3D_NONE;
-    if (--modelUsers > 0)
-        return;
-    for (int i = 0; i < 2; i++)
+    if (--outfitUsers[outfit_id] == 0)
     {
-        ENGINE_MEM_DELETE sharedModels[i];
-        ENGINE_MEM_DELETE unitModels[i];
-        sharedModels[i] = nullptr;
-        unitModels[i] = nullptr;
-        poseOwners[i] = nullptr;
+        ENGINE_MEM_DELETE outfitTextures[outfit_id];
+        outfitTextures[outfit_id] = nullptr;
     }
-    for (int i = 0; i < 7; i++)
+    const int slot = is_woman ? 0 : 1;
+    if (--modelUsers[slot] == 0)
     {
-        ENGINE_MEM_DELETE outfitTextures[i];
-        outfitTextures[i] = nullptr;
+        ENGINE_MEM_DELETE sharedModels[slot];
+        ENGINE_MEM_DELETE unitModels[slot];
+        sharedModels[slot] = nullptr;
+        unitModels[slot] = nullptr;
+        poseOwners[slot] = nullptr;
     }
 }
 
@@ -200,13 +213,13 @@ void Pedestrian::update3DSpritePosition()
         return;
     sprite_3d->setPosition(position);
     sprite_3d->setRotation(sprite_rotation);
-    sprite_3d->shareTexture(outfitTextures[outfit_id]);
+    sprite_3d->shareTexture(outfit_texture);
     const int slot = is_woman ? 0 : 1;
     if (!pose_stale && poseOwners[slot] == this)
         return;
     poseOwners[slot] = this;
     pose_stale = false;
-    const Sprite3D *unit = unitModels[slot];
+    const Sprite3D *unit = unit_model;
     const bool walking = pose_walking;
     const float walk_weight = pose_weight;
     const float swing = walking ? sinf(walk_phase) * 0.6f * walk_weight : 0.0f;
@@ -234,7 +247,8 @@ void Pedestrian::update3DSpritePosition()
         for (int k = 0; k < 12; k++)
         {
             Triangle3D b;
-            unit->getTriangle(src + k, b);
+            if (!unit->getTriangle(src + k, b))
+                continue;
             const float oy1 = b.y1 - leg_pivot_y;
             const float oy2 = b.y2 - leg_pivot_y;
             const float oy3 = b.y3 - leg_pivot_y;
@@ -275,7 +289,8 @@ void Pedestrian::update3DSpritePosition()
         for (int k = 0; k < 12; k++)
         {
             Triangle3D b;
-            unit->getTriangle(src + k, b);
+            if (!unit->getTriangle(src + k, b))
+                continue;
             const float oy1 = b.y1 - arm_pivot_y;
             const float oy2 = b.y2 - arm_pivot_y;
             const float oy3 = b.y3 - arm_pivot_y;

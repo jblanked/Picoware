@@ -1,5 +1,4 @@
 """Plain Cardputer graphics and readable menus without artwork or 3D objects."""
-from .basic import MASKS
 from .draw_helpers import layout
 
 
@@ -66,23 +65,17 @@ class Renderer:
     def notation(self,*args):
         self.view_module('board').notation(self,*args)
 
-    def basic_piece(self,x,y,cell,piece):
-        if not piece:return
-        mask=MASKS[abs(piece)-1]
-        fill,edge=(65535,0) if piece>0 else (0,65535)
-        # Two bounded row passes preserve the outline without pixel lists/caches.
-        for layer in (0,1):
-            for py in range(cell):
-                bits=mask[py*16//cell];start=-1
-                for px in range(cell+1):
-                    if px<cell and bits&(1<<(15-px*16//cell)):
-                        if start<0:start=px
-                    elif start>=0:
-                        if layer:self.rect(x+start,y+py,px-start,1,fill)
-                        else:
-                            left=max(0,start-1);top=max(0,py-1)
-                            self.rect(x+left,y+top,min(cell,px+1)-left,min(cell,py+2)-top,edge)
-                        start=-1
+    def basic_piece(self, x, y, cell, piece):
+        if not piece:
+            return
+        # The Cardputer font is 7×12. A contrasting tile keeps each side
+        # readable on either square color, including during moves.
+        white = piece > 0
+        glyph = (" PNBRQK" if white else " pnbrqk")[abs(piece)]
+        left = x + (cell - 9) // 2
+        top = y + (cell - 12) // 2
+        self.rect(left, top + 1, 9, 10, 0xFFFF if white else 0)
+        self.draw._text(left + 1, top, glyph, 0 if white else 0xFFFF, 1)
 
     def home(self,app):
         self.menu(app,'PicoChess',app.items(),app.menu_index)

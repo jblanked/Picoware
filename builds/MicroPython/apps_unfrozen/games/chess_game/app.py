@@ -18,11 +18,11 @@ class App:
     def __init__(self, vm):
         from picoware.system.boards import BOARD_ID, BOARD_HAS_SD, BOARD_HAS_TOUCH, BOARD_HAS_KEYBOARD, BOARD_CARDPUTER
         self.vm = vm
-        self.store = Store(vm.storage, bool(BOARD_HAS_SD))
+        self.low_memory = BOARD_ID == BOARD_CARDPUTER
+        self.store = Store(vm.storage, bool(BOARD_HAS_SD), self.low_memory)
         from .sound import Sound
         self.sound = Sound(vm)
         self.options = self.store.preferences()
-        self.low_memory = BOARD_ID == BOARD_CARDPUTER
         self.view3d_available = not self.low_memory
         if not self.view3d_available:self.options['view3d']=False
         self.split = self.options['split']
@@ -39,6 +39,9 @@ class App:
         self.screen, self.menu_index = 'home', 0
         self.menu_parents = {}
         self.started, self.closed = False, False
+        self.save_pending = 0
+        self.save_since = None
+        self.exit_saved = False
         self.cursor, self.selected = 20, None
         self.destinations = ()
         self.rotation_mode=False
@@ -81,22 +84,37 @@ class App:
             # Import before the game clock starts, not on the first CPU turn.
             from .ai import Search
 
-    def date_game(self):
+    def date_game(self, game):
         try:
             from time import localtime
             t = localtime()
-            if 2024 <= t[0] <= 2099: self.game.date = '%04d.%02d.%02d' % t[:3]
+            if 2024 <= t[0] <= 2099: game.date = '%04d.%02d.%02d' % t[:3]
         except (ValueError, OSError): pass
 
     def log_event(self, stage, detail='', error=None):
         diagnostic_event(self,stage,detail,error)
 
-    def save(self, archive=False):
+    def queue_save(self):
+        if self.save_since is None and self.game.save_mode(self.options['save']):
+            self.save_since = ticks_ms()
+            self.save_pending = 1
+
+    def checkpoint(self, now):
+        if self.save_since is not None and ticks_diff(now, self.save_since) >= 30000:
+            self.save(archive=self.save_pending == 2, checkpoint=self.save_pending == 1)
+
+    def save(self, archive=False, checkpoint=False):
         if not self.started: return True
-        if not self.store.save(self.game, self.options['save'], archive):
+        if not self.store.save(self.game, self.options['save'], archive, checkpoint):
             self.message = self.store.error
-            self.log_event('save',self.store.error)
+            self.dirty = True
+            self.save_since = ticks_ms()
+            self.save_pending = max(self.save_pending, 1 if checkpoint else 2)
             return False
+        self.save_since = None
+        self.save_pending = 0
+        if self.low_memory and self.game.save_mode(self.options['save']):
+            self.game.trim_undos()
         return True
 
     def pref(self):
@@ -168,31 +186,70 @@ class App:
         else: self.renderer.menu(self,self.title(),self.items(),self.menu_index)
         self.dirty = False
 
-    def library(self, returning=False):
+    def library(self):
         self.library_ids = self.store.identifiers()
         self.library_page = 0
         self.load_page()
-        # A closed replay must not become the library's Back destination.
-        self.menu('library', remember_parent=not returning)
+        self.menu('library')
         if not self.library_ids: self.message='No saved games'
 
     def load_page(self):
-        # Only retain summaries, not entire histories for five games.
-        self.library_games=[]
+        self.library_games = []
         for ident in self.library_ids[self.library_page*5:self.library_page*5+5]:
-            game=self.store.load(ident)
-            if game:
-                class Summary:
-                    pass
-                item=Summary(); item.name=game.name; item.result=game.result; item.moves=range(len(game.moves))
-                self.library_games.append((ident,item))
-            else: self.library_games.append((ident,None))
+            try:
+                row = self.library_row(ident, self.store.summary(ident))
+            except MemoryError:
+                # The archive can still be opened when more memory is available.
+                row = (ident, ('replay', ident), True)
+            self.library_games.append(row)
+
+    @staticmethod
+    def library_row(ident, summary):
+        if summary is None: return (ident+' (damaged)', ('delete', ident), True)
+        name, result, plies = summary
+        return ('%s %s %d ply' % (name or ident, result, plies), ('replay', ident), True)
+
+    def return_to_library(self, deleted=None):
+        selection = 0
+        if deleted is not None:
+            self.replay = self.replay_position = None
+            if deleted in self.library_ids:
+                index = self.library_ids.index(deleted)
+                del self.library_ids[index]
+            else:
+                self.library_ids = self.store.identifiers()
+                index = 0
+            self.library_page, selection = divmod(min(index, max(0, len(self.library_ids)-1)), 5)
+            self.load_page()
+        elif self.replay:
+            selection = self.update_library_row(self.replay_id, self.replay)
+        self.motion = self.replay = self.replay_position = None
+        self.autoplay = False
+        self.menu('library', remember_parent=False)
+        self.menu_index = selection
+
+    def update_library_row(self, ident, game):
+        for index, row in enumerate(self.library_games):
+            if row[1][1] == ident:
+                summary = (game.name, game.result, len(game.moves)) if game else None
+                self.library_games[index] = self.library_row(ident, summary)
+                return index
+        return 0
 
     def open_replay(self, ident):
-        game=self.store.load(ident)
+        try:
+            game = self.store.load(ident, replay=True)
+        except MemoryError:
+            self.message = 'Not enough memory to open game'
+            return
         if game is None:
+            self.menu_index = self.update_library_row(ident, None)
             self.message='Cannot read game'; return
         self.motion=None
+        if self.low_memory:
+            game.trim_undos()
+            # Archive playback uses the validated result and never searches for moves.
+            game.keys.clear()
         self.split=self.options['split']
         self.replay=game; self.replay_id=ident; self.replay_position=Position(); self.replay_index=0
         self.autoplay=False; self.notation_scroll=-1
@@ -209,9 +266,13 @@ class App:
         while self.replay_index<index:
             self.replay_position.push(self.replay.moves[self.replay_index])
             self.replay_index+=1
+        first_undo = len(self.replay.moves) - len(self.replay.undos)
+        if index < self.replay_index and index < first_undo:
+            self.replay_position = self.replay.position_at(index)
+            self.replay_index = index
         while self.replay_index>index:
             self.replay_index-=1
-            self.replay_position.pop(self.replay.moves[self.replay_index],self.replay.undos[self.replay_index])
+            self.replay_position.pop(self.replay.moves[self.replay_index], self.replay.undos[self.replay_index-first_undo])
         self.notation_scroll=-1
         if self.replay_index==len(self.replay.moves): self.autoplay=False
         self.dirty=True
@@ -292,7 +353,7 @@ class App:
                 self.message=self.store.error; return
         if self.game.moves and not self.save(True):
             self.message='Save failed; current game retained'; self.menu('game'); return
-        self.pref(); self.split=self.options['split']; self.game=Game(self.options); self.prepare_ai(); self.date_game(); self.started=True
+        self.pref(); self.split=self.options['split']; self.game=Game(self.options); self.prepare_ai(); self.date_game(self.game); self.started=True
         self.resume_game=None; self.replay=self.replay_position=None; self.search=None
         self.motion=None; self.cpu_settled_ms=None; self.result_pending_ms=None
         self.selected=None; self.destinations=(); self.cursor=20
@@ -328,9 +389,8 @@ class App:
             if self.screen=='player_name':
                 self.options[self.player_name_key]=name;self.pref()
             elif self.replay:
-                if self.store.rename_game(self.replay_id,name):
-                    self.replay.name=name
-                    for game in (self.game,self.resume_game):
+                if self.store.rename_game(self.replay_id,name,self.replay):
+                    for game in (self.game,self._resume_game):
                         if game and game.game_id==self.replay_id: game.name=name
                     self.message='Name saved'
                 else: self.message=self.store.error
@@ -386,7 +446,10 @@ class App:
             self.motion=motion
             self.selected=None; self.destinations=(); self.search=None
             self.notation_scroll=-1; self.screen='board'
-            if not self.save(): self.menu('game')
+            if self.game.result == '*':
+                self.queue_save()
+            elif not self.save(True):
+                self.menu('game')
             self.last_ms=ticks_ms()
         self.dirty=True
 
@@ -518,6 +581,7 @@ class App:
             except (OSError,ValueError,MemoryError) as e:
                 self.message=str(e);self.dirty=True
                 self.log_event('network-poll',str(e),e)
+        self.checkpoint(now)
         if self.screen=='net_address':
             self.multiplayer.edit_address();return
         if self.screen in ('name','player_name'):
@@ -545,6 +609,8 @@ class App:
                 clock_elapsed=min(elapsed,max(0,ticks_diff(now,self.cpu_settled_ms)-200))
                 self.cpu_settled_ms=None
             if self.game.tick(clock_elapsed): self.search=None; self.save(True); self.menu('end')
+            elif clock_elapsed and self.game.time_control and self.game.result == '*':
+                self.queue_save()
         if self.rotation_mode and not self.rotation_allowed():
             self.rotation_mode=False;self.dirty=True
         button=self.camera_button(self.vm.button)
@@ -592,7 +658,7 @@ class App:
                     job.poll(ticks_ms());sleep_ms(10)
         if self.screen in ('name','player_name','custom_time','net_address'): self.vm.keyboard.reset()
         self.motion=None
-        self.save()
+        if not self.exit_saved: self.save()
         self.search=None
         self.sound.close()
         self.renderer.scene.close()

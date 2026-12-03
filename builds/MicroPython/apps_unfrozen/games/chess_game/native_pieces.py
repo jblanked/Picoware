@@ -9,8 +9,7 @@ class NativePieces:
         self.width,self.height=draw.size.x,draw.size.y
         self.camera=None
         self.cache={};self.order=[];self.source=None;self.source_path=None;self.side=32
-        self.pixels=bytearray(1024);self.mask=bytearray(128)
-        self.small_pixels=memoryview(self.pixels)[:256];self.small_mask=memoryview(self.mask)[:32]
+        self.pixels=self.mask=self.small_pixels=self.small_mask=None
         self.frame_buffer=None;self.frame_rows=();self.frame_side=None;self.frame_view=None
         try:
             self.game=engine.Game('Chess sprites',draw.size,65535,0,None,None,None,None,draw)
@@ -27,6 +26,13 @@ class NativePieces:
             if mem_free()>49152:
                 try:self.frame_buffer=bytearray(4608)
                 except MemoryError:pass
+            if self.frame_buffer is None:
+                self.pixels=bytearray(1024);self.mask=bytearray(128)
+            else:
+                # The chunk buffer already owns enough space for one sprite.
+                view=memoryview(self.frame_buffer)
+                self.pixels=view[:1024];self.mask=view[1024:1152]
+            self.small_pixels=memoryview(self.pixels)[:256];self.small_mask=memoryview(self.mask)[:32]
         except Exception:
             self.close();raise
 

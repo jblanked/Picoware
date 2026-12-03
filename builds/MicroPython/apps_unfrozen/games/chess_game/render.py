@@ -168,10 +168,37 @@ class Renderer:
         plain_network=app.low_memory and app.multiplayer and (app.screen.startswith('net') or app.multiplayer.session)
         enabled=app.options['assets'] and app.store.available and not self.monochrome and not plain_network
         if not enabled:self.panel_cache.clear()
-        self.assets.load(app.store.storage,app.options,enabled,self.geometry['cell'],board_art)
+        self.assets.load(app.store.storage,app.options,enabled,self.geometry['cell'],board_art,app.screen=='home')
+        sprite_key=(self.assets.revision,self.geometry['cell'])
+        if not self.assets.pieces or sprite_key!=self.sprite_cache_key:
+            self.sprite_cache.clear();self.sprite_cache_key=sprite_key
+        if self.assets.board is not None or self.basic_cell!=self.geometry['cell']:
+            self.basic_cache.clear()
         self.targets=[]
 
+    def release_3d(self):
+        if self.board3d is None:return
+        self.board3d.close();self.board3d=None
+        # Closing the sprite engine clears the firmware callback context.
+        self.reset_scene()
+
+    def reset_scene(self):
+        # Rebuild on next play, outside the native render callback.
+        self.scene.close()
+        from .scene import BoardScene
+        self.scene=BoardScene(self.draw,self.board_frame)
+        self.active_3d=False;self.board_key=None
+
+    def release_board(self):
+        if self.board3d is None and self.scene.engine is None:return
+        self.release_3d()
+        if self.scene.engine is not None:self.reset_scene()
+        self.sprite_cache.clear();self.basic_cache.clear()
+        self.square_states.clear();self.motion_squares.clear()
+
     def board(self, app):
+        if not app.options.get('view3d',False) or self.monochrome:
+            self.release_3d()
         self.scene.draw(app)
 
     def board_frame(self, app):
@@ -187,9 +214,11 @@ class Renderer:
         return self.view_module('board').notation(self, app, game, g, fg, accent, muted)
 
     def home(self, app):
+        self.release_board()
         return self.view_module('menu').home(self, app)
 
     def menu(self, app, title, items, index):
+        self.release_board()
         return self.view_module('menu').menu(self, app, title, items, index)
 
     def menu_navigation(self, x, y, w, h, first, rows, count, home=False):

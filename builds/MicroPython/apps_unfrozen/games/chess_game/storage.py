@@ -1,6 +1,6 @@
 """SD persistence through Picoware Storage; no hard-coded VFS mount point."""
 import json
-from .model import Game, DEFAULTS
+from .model import Game, DEFAULTS, valid_name
 
 ROOT = 'picoware/picochess'
 GAMES = ROOT + '/games'
@@ -8,8 +8,9 @@ SAVE_LABELS = ('Nothing', 'TXT', 'PGN', 'PGN + TXT')
 
 
 class Store:
-    def __init__(self, storage, has_sd=True):
+    def __init__(self, storage, has_sd=True, compact=False):
         self.storage, self.has_sd = storage, has_sd
+        self.compact = compact
         self.on_error = None
         self.available = False
         self.error = ''
@@ -72,7 +73,7 @@ class Store:
         for k in prefs:
             if k in ('white_name', 'black_name'):
                 value = data.get(k, '')
-                if isinstance(value, str) and len(value) <= 32 and all(ord(c) >= 32 and ord(c) != 127 for c in value):
+                if valid_name(value):
                     prefs[k] = value
             elif k=='angle3d':
                 value=data.get(k)
@@ -158,19 +159,44 @@ class Store:
         data=self.read_json(ROOT+'/active.json')
         return bool(isinstance(data,dict) and (preference or data.get('mode') in (2,3)))
 
+    def restore(self, data):
+        return Game.restore(data, self.compact)
+
     def resume(self):
-        if self.available: return self.read_json(ROOT + '/active.json', Game.restore)
+        if self.available: return self.read_json(ROOT + '/active.json', self.restore)
         return None
 
-    def load(self, ident):
+    def summary(self, ident):
+        base = GAMES + '/' + ident
+        row = self.read_json(base + '.json', record_summary)
+        if row is not None: return row
+        return self.read_export(ident, summary=True)
+
+    def load(self, ident, replay=False):
         if len(ident) != 8 or not ident.isdigit(): return None
         base=GAMES+'/'+ident
-        game=self.read_json(base+'.json',Game.restore)
-        if game is not None: return game
+        restore = (lambda data: Game.restore(data, True, True)) if replay and self.compact else self.restore
+        game=self.read_json(base+'.json',restore)
+        if game is None: game=self.read_export(ident)
+        if game is not None and replay:
+            # Keep repetition checks during validation, not during playback.
+            game.keys.clear()
+            # Replay never mutates history pairs; share equal adjacent clocks.
+            history=game.clock_history
+            for i in range(1,len(history)):
+                if history[i]==history[i-1]:history[i]=history[i-1]
+        return game
+
+    def read_export(self, ident, summary=False):
+        base = GAMES + '/' + ident
         for suffix in ('.txt','.txt.bak','.pgn','.pgn.bak'):
             try:
                 if not self.storage.exists(base+suffix): continue
-                game=Game.from_text(self.storage.read(base+suffix))
+                text = self.storage.read(base+suffix)
+                if summary:
+                    from .text_import import text_summary
+                    return text_summary(text)
+                game=Game.from_text(text)
                 game.game_id=ident
                 return game
             except (OSError,ValueError,TypeError,KeyError,IndexError): pass
@@ -198,31 +224,43 @@ class Store:
             self.error = 'Delete failed: ' + str(e)
             return False
 
-    def rename_game(self, ident, name):
+    def rename_game(self, ident, name, game=None):
         if not self.recheck(): return False
-        game = self.load(ident)
-        if game is None:
-            self.error = 'Cannot read game'
-            return False
-        if not isinstance(name, str) or len(name) > 32 or any(ord(c) < 32 or ord(c) == 127 for c in name):
+        if not valid_name(name):
             self.error = 'Invalid game name'
             return False
-        game.name = name
+        original = None
         base = GAMES + '/' + ident
         try:
+            if game is None: game = self.load(ident)
+            if game is None or game.game_id not in (None, ident):
+                self.error = 'Cannot read game'
+                return False
+            original = game.name
+            game.name = name
             for extension in ('.pgn', '.txt'):
                 if self.storage.exists(base + extension) or self.storage.exists(base + extension + '.bak'):
-                    self.atomic(base + extension, game.pgn())
-            self.atomic(base + '.json', json.dumps(game.record()))
+                    self.atomic_stream(base + extension, game.pgn_chunks)
+            self.atomic_stream(base + '.json', game.record_chunks)
             active = self.read_json(ROOT + '/active.json')
             if isinstance(active, dict) and active.get('id') == ident:
                 active['name'] = name
-                self.atomic(ROOT + '/active.json', json.dumps(active))
+                self.atomic_json(ROOT + '/active.json', active)
             self.error = ''
             return True
         except (OSError, MemoryError) as e:
+            if original is not None: game.name = original
             self.error = 'Rename failed: ' + str(e)
             return False
+
+
+def record_summary(data):
+    if not isinstance(data, dict) or data.get('version') != 1:
+        raise ValueError('Invalid game record')
+    name, result, moves = data.get('name', ''), data['result'], data['moves']
+    if not valid_name(name) or result not in ('*', '1-0', '0-1', '1/2-1/2') or not isinstance(moves, list):
+        raise ValueError('Invalid game summary')
+    return name, result, len(moves)
 
 
 def json_chunks(value):

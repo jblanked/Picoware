@@ -8,6 +8,10 @@ DEFAULTS = {'zoom3d': 100, 'camera3d': 0, 'angle3d': 0, 'view3d': False, 'splash
             'split': False, 'mode': 0, 'human': 1, 'level': 0, 'time': 0, 'custom_minutes': 15, 'white_name': '', 'black_name': '', 'white_level': 0, 'black_level': 0}
 
 
+def valid_name(value):
+    return isinstance(value, str) and len(value) <= 32 and all(ord(c) >= 32 and ord(c) != 127 for c in value)
+
+
 class Game:
     def __init__(self, options=None):
         options = options or DEFAULTS
@@ -44,15 +48,16 @@ class Game:
             return self.white_level if self.position.turn == 1 else self.black_level
         return self.level
 
-    def play(self, move):
+    def play(self, move, restoring=False):
         if self.result != '*' or move not in self.position.legal(): return False
         label = san(self.position, move)
         side = 0 if self.position.turn == 1 else 1
         self.undos.append(self.position.push(move))
-        self.moves.append(move)
         self.notation.append(label)
         if self.time_control: self.clocks[side] += self.increment * 1000
-        self.clock_history.append(self.clocks[:])
+        if not restoring:
+            self.moves.append(move)
+            self.clock_history.append(self.clocks[:])
         self.keys.append(self.position.key())
         self.result, self.reason = self.position.outcome(self.keys)
         return True
@@ -69,8 +74,23 @@ class Game:
             return True
         return False
 
+    def trim_undos(self):
+        # The verified SD record already holds the moves needed to rebuild these.
+        if len(self.undos) > 16:
+            self.undos = self.undos[-16:]
+
+    def position_at(self, count, recent=None):
+        position = Position()
+        for i in range(count):
+            undo = position.push(self.moves[i])
+            if recent is not None and i >= count - 16:
+                recent.append(undo)
+        return position
+
     def undo(self):
         if not self.moves: return False
+        if not self.undos:
+            self.position_at(len(self.moves), self.undos)
         self.position.pop(self.moves.pop(), self.undos.pop())
         self.notation.pop()
         self.keys.pop()
@@ -114,7 +134,7 @@ class Game:
         yield '}'
 
     @staticmethod
-    def restore(data):
+    def restore(data, compact=False, replay=False):
         if not isinstance(data, dict): raise ValueError('Invalid game record')
         if data.get('version') != 1: raise ValueError('Unsupported game version')
         for key, allowed in (('mode', (0, 1, 2, 3)), ('human', (-1, 1)), ('level', (0, 1, 2)), ('time', tuple(range(len(TIME_CONTROLS))))):
@@ -125,16 +145,31 @@ class Game:
         if not isinstance(custom, int) or not 1 <= custom <= 180: raise ValueError('Invalid custom time')
         for key in ('white_name', 'black_name'):
             value = data.get(key, '')
-            if not isinstance(value, str) or len(value) > 32 or any(ord(c) < 32 or ord(c) == 127 for c in value):
+            if not valid_name(value):
                 raise ValueError('Invalid player name')
         g = Game(data)
-        for token in data['moves']:
-            if not isinstance(token, str) or len(token) not in (4, 5) or not g.play(parse_move(token)):
-                raise ValueError('Invalid move history')
-        history = data['history']
-        if len(history) != len(g.moves) + 1: raise ValueError('Invalid clock history')
-        for pair in history + [data['clocks']]:
+        moves, history = data['moves'], data['history']
+        if len(history) != len(moves) + 1: raise ValueError('Invalid clock history')
+        for i in range(len(history) + 1):
+            pair = history[i] if i < len(history) else data['clocks']
             if len(pair) != 2 or any(not isinstance(v, int) or v < 0 for v in pair): raise ValueError('Invalid clocks')
+        # The SD reader owns its decoded lists. Reuse their backing arrays on
+        # Cardputer. The public default leaves the caller's record independent.
+        g.moves = moves if compact and isinstance(moves, list) else list(moves)
+        g.clock_history = history if compact else [pair[:] for pair in history]
+        for i, token in enumerate(moves):
+            if not isinstance(token, str) or len(token) not in (4, 5):
+                raise ValueError('Invalid move history')
+            move = parse_move(token)
+            if replay and g.position.halfmove == 0:
+                # A pawn move or capture makes earlier positions unreachable.
+                g.keys = g.keys[-1:]
+            if not g.play(move, restoring=True):
+                raise ValueError('Invalid move history')
+            g.moves[i] = move
+            if compact and len(g.undos) == 32:
+                g.trim_undos()
+        if compact: g.trim_undos()
         if data['result'] not in ('*', '1-0', '0-1', '1/2-1/2'): raise ValueError('Invalid result')
         if g.result != '*' and data['result'] != g.result:
             raise ValueError('Result contradicts move history')
@@ -144,13 +179,12 @@ class Game:
         if ident is not None and (not isinstance(ident, str) or len(ident) != 8 or not ident.isdigit()):
             raise ValueError('Invalid game ID')
         name = data.get('name', '')
-        if not isinstance(name, str) or len(name) > 32 or any(ord(c) < 32 or ord(c) == 127 for c in name):
+        if not valid_name(name):
             raise ValueError('Invalid game name')
         g.text_time_control=Game.text_clock(data.get('text_time_control'))
         g.name = name
         g.game_id, g.date = ident, data.get('date', '????.??.??')
         g.clocks = data['clocks'][:]
-        g.clock_history = [p[:] for p in history]
         g.result, g.reason = data['result'], data.get('reason', '')
         return g
 
@@ -165,71 +199,8 @@ class Game:
 
     @staticmethod
     def from_text(text):
-        """Replay PicoChess's SAN text exports without JSON or invented clocks."""
-        import json
-        tags={}; tokens=[]
-        for line in text.splitlines():
-            line=line.strip()
-            if not line: continue
-            if line.startswith('['):
-                if tokens or not line.endswith(']'): raise ValueError('Invalid text header')
-                key,value=line[1:-1].split(' ',1)
-                value=json.loads(value)
-                if not isinstance(value,str): raise ValueError('Invalid text tag')
-                tags[key]=value
-            else: tokens.extend(line.split())
-        if tags.get('SetUp','0')!='0' or 'FEN' in tags:
-            raise ValueError('Custom starting positions are not supported')
-        options=DEFAULTS.copy();options['mode']=1;options['time']=0
-        for tag,key,allowed in (('PicoChessMode','mode',(0,1,2,3)),
-                                ('PicoChessHuman','human',(-1,1)),
-                                ('PicoChessLevel','level',(0,1,2)),
-                                ('PicoChessWhiteLevel','white_level',(0,1,2)),
-                                ('PicoChessBlackLevel','black_level',(0,1,2))):
-            if tag in tags:
-                value=int(tags[tag])
-                if value not in allowed: raise ValueError('Invalid text settings')
-                options[key]=value
-        game=Game(options)
-        game.text_time_control=Game.text_clock(tags.get('TimeControl'))
-        if tags.get('PicoChessFormat','1')!='1': raise ValueError('Unsupported text format')
-        result=None
-        for token in tokens:
-            if result is not None: raise ValueError('Text after game result')
-            if token.endswith('.') and token[:-1].isdigit():
-                if game.position.turn!=1 or int(token[:-1])!=len(game.moves)//2+1:
-                    raise ValueError('Invalid move number')
-                continue
-            if token in ('*','1-0','0-1','1/2-1/2'):
-                result=token; continue
-            # Filter by destination before computing SAN (which checks legality).
-            base=token.rstrip('+#')
-            target=base.split('=')[0][-2:]
-            matches=[]
-            for move in game.position.legal():
-                if base not in ('O-O','O-O-O') and square_name(move[1])!=target: continue
-                if san(game.position,move)==token: matches.append(move)
-            if len(matches)!=1 or not game.play(matches[0]):
-                raise ValueError('Invalid text move: '+token)
-        if result is None or tags.get('Result',result)!=result:
-            raise ValueError('Missing or inconsistent result')
-        if game.result!='*' and game.result!=result:
-            raise ValueError('Result contradicts moves')
-        game.result=result
-        if result!='*' and not game.reason: game.reason='Result from text export'
-        for tag,attr in (('Event','name'),('White','white_name'),('Black','black_name'),('Date','date')):
-            value=tags.get(tag,getattr(game,attr))
-            if len(value)>32 or any(ord(c)<32 or ord(c)==127 for c in value):
-                raise ValueError('Invalid text metadata')
-            setattr(game,attr,value)
-        if 'PicoChessReason' in tags:
-            reason=tags['PicoChessReason']
-            if len(reason)>80 or any(ord(c)<32 for c in reason): raise ValueError('Invalid reason')
-            game.reason=reason
-        ident=tags.get('PicoChessID')
-        if ident and (len(ident)!=8 or not ident.isdigit()): raise ValueError('Invalid text ID')
-        game.game_id=ident or None
-        return game
+        from .text_import import from_text
+        return from_text(text)
 
     def players(self):
         names = [self.white_name or 'White', self.black_name or 'Black']

@@ -133,3 +133,5 @@
 #include "../../input/input.h"
 #define ENGINE_INPUT_INCLUDE INPUT_MP_INCLUDE
 #define ENGINE_INPUT_READ() (input_char_to_button(INPUT_MP_READ()))
+
+#define ENGINE_TEXTURE_CACHE_SLOTS 3

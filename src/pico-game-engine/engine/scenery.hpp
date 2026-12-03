@@ -41,9 +41,13 @@ public:
         const Item item = {x, y};
         ENGINE_PSRAM_WRITE(psramItems + (uint32_t)count * (uint32_t)sizeof(Item), &item, sizeof(Item));
 #else
+        if (!items)
+            return false;
         items[count].x = x;
         items[count].y = y;
 #endif
+        if (!order)
+            return false;
         order[count] = count;
         ++count;
         dirty = true;
@@ -63,10 +67,13 @@ public:
             psramItems = TrianglePSRAM::INVALID;
         }
 #else
-        ENGINE_MEM_FREE(items);
+        if (items)
+            ENGINE_MEM_FREE(items);
         items = nullptr;
 #endif
-        ENGINE_MEM_FREE(order);
+
+        if (order)
+            ENGINE_MEM_FREE(order);
         order = nullptr;
         capacity = 0;
         count = 0;
@@ -90,6 +97,7 @@ public:
         if (address == TrianglePSRAM::INVALID)
         {
             ENGINE_MEM_FREE(newOrder);
+            newOrder = nullptr;
             return false;
         }
         if (count > 0)
@@ -108,6 +116,7 @@ public:
         if (!newItems)
         {
             ENGINE_MEM_FREE(newOrder);
+            newOrder = nullptr;
             return false;
         }
         for (int i = 0; i < count; ++i)

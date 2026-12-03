@@ -1550,6 +1550,7 @@ bool Player::equipWeapon(Level *level, Weapon *weapon)
             this->position.z);
         equippedWeapon->direction = this->direction;
         equippedWeapon->update3DSpritePosition();
+        equippedWeapon->updateAABB();
         equippedWeapon = nullptr; // drop our reference
     }
     const bool wasTouched = weapon->isTouched();
@@ -2523,6 +2524,7 @@ void Player::updateEquippedWeaponPosition()
     {
         equippedWeapon->update3DSpritePosition();
         equippedWeapon->set3DSpriteRotation(sprite_rotation);
+        equippedWeapon->updateAABB();
     }
 }
 

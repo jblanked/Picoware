@@ -285,6 +285,4 @@ def stop(view_manager) -> None:
     _username = None
     _password = None
 
-    view_manager.freq()  # set back to higher frequency
-
     collect()

@@ -347,9 +347,9 @@ volatile bool user_interrupt = false;
 #include "py/gc.h"
 
 #if !defined(AUDIO_ESP32_I2S)
-#define MINIMP3_MALLOC(sz) m_malloc(sz)
+#define MINIMP3_MALLOC(sz) m_malloc_maybe(sz)
 #define MINIMP3_FREE(p) m_free(p)
-#define MINIMP3_REALLOC(p, sz) m_realloc(p, sz)
+#define MINIMP3_REALLOC(p, sz) m_realloc_maybe(p, sz, true)
 #define MINIMP3_IO_SIZE (8 * 1024)
 #define MINIMP3_BUF_SIZE (4 * 1024)
 #define MP3D_SEEK_TO_BYTE 0
@@ -469,7 +469,7 @@ bool audio_mp3_esp32_open(const char *filename)
     audio_mp3_esp32_refill();
     int free_format_bytes = 0, frame_size = 0;
     int frame_offset = mp3d_find_frame(s->ring, (int)s->head,
-                                     &free_format_bytes, &frame_size);
+                                       &free_format_bytes, &frame_size);
     if (!frame_size || frame_offset + frame_size > (int)s->head)
     {
         audio_mp3_esp32_close();
@@ -526,7 +526,8 @@ bool audio_mp3_esp32_seek(uint64_t target_sample)
     unsigned history = 0;
     uint64_t sample = 0;
     uint64_t wanted = target > UINT64_MAX - s->initial_skip
-                          ? UINT64_MAX : target + s->initial_skip;
+                          ? UINT64_MAX
+                          : target + s->initial_skip;
     long offset = s->data_start;
     uint32_t buffered = 0;
     bool eof = false;
@@ -802,9 +803,9 @@ static uint32_t wav_active_sample_rate = 0;
 #define AUDIO_DEFAULT_RATE 22050
 #endif
 #define AUDIO_TONE_AMPLITUDE 6000 // square wave peak, about -15 dBFS
-#define AUDIO_TASK_STACK 32768 // minimp3 frame decoder uses stack scratch space
-#define AUDIO_TASK_PRIORITY 3 // above the MicroPython task
-#define WAV_RING_BYTES 32768  // raw PCM read ahead per stream; must be a power of 2
+#define AUDIO_TASK_STACK 32768    // minimp3 frame decoder uses stack scratch space
+#define AUDIO_TASK_PRIORITY 3     // above the MicroPython task
+#define WAV_RING_BYTES 32768      // raw PCM read ahead per stream; must be a power of 2
 #define WAV_RING_MASK (WAV_RING_BYTES - 1)
 
 // Keeps the WAV rings (on the MicroPython heap) alive across GC.
@@ -1276,9 +1277,7 @@ static void audio_task_entry(void *arg)
     while (!audio_stop_requested)
     {
         xSemaphoreTake(audio_lock, portMAX_DELAY);
-        uint32_t wanted = streaming ? stream_sample_rate :
-                          (audio_mp3_esp32_active() ? audio_mp3_esp32_rate() :
-                           (audio_wav_any_active() ? wav_active_sample_rate : audio_rate));
+        uint32_t wanted = streaming ? stream_sample_rate : (audio_mp3_esp32_active() ? audio_mp3_esp32_rate() : (audio_wav_any_active() ? wav_active_sample_rate : audio_rate));
         audio_i2s_set_rate(wanted);
         bool any = audio_mix(WAV_MIX_CHUNK);
         is_playing = any;
@@ -1726,7 +1725,8 @@ void audio_deinit(void)
         if (MP_STATE_VM(audio_wav_ring)[i])
         {
             AUDIO_MEMORY_FREE(MP_STATE_VM(audio_wav_ring)[i]);
-            MP_STATE_VM(audio_wav_ring)[i] = NULL;
+            MP_STATE_VM(audio_wav_ring)
+            [i] = NULL;
         }
     }
 #endif
@@ -1974,7 +1974,8 @@ bool audio_play_mp3(const char *filename)
         if (MP_STATE_VM(audio_wav_ring)[i])
         {
             AUDIO_MEMORY_FREE(MP_STATE_VM(audio_wav_ring)[i]);
-            MP_STATE_VM(audio_wav_ring)[i] = NULL;
+            MP_STATE_VM(audio_wav_ring)
+            [i] = NULL;
         }
     }
     bool opened = audio_mp3_esp32_open(filename);
@@ -2656,7 +2657,8 @@ bool audio_play_wav(const char *filename)
 #if defined(AUDIO_ESP32_I2S)
     // The ring lives on the MicroPython heap and is kept for the next file.
     if (!MP_STATE_VM(audio_wav_ring)[slot])
-        MP_STATE_VM(audio_wav_ring)[slot] = m_malloc_maybe(WAV_RING_BYTES);
+        MP_STATE_VM(audio_wav_ring)
+        [slot] = m_malloc_maybe(WAV_RING_BYTES);
     if (!MP_STATE_VM(audio_wav_ring)[slot])
     {
         PRINT("Audio: out of memory for WAV playback\n");

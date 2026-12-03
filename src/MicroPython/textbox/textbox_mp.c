@@ -249,7 +249,9 @@ static void textbox_display(textbox_mp_obj_t *self)
     uint16_t text_x = 1;
 
     // Render each visible line
-    char *line_buf = (char *)m_malloc(256); // temporary buffer for one line (max 255 chars + null terminator)
+    char *line_buf = (char *)m_malloc_maybe(256); // temporary buffer for one line (max 255 chars + null terminator)
+    if (!line_buf)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Memory allocation failed"));
     for (uint16_t i = first; i < last; i++)
     {
         uint32_t s = self->lines[i].start;

@@ -15,7 +15,7 @@ char *mjs_copy_string_arg(struct mjs *mjs, uint8_t arg)
         const char *str = mjs_get_string(mjs, &t_arg, &len);
         if (str != NULL)
         {
-            char *copy = (char *)m_malloc(len + 1);
+            char *copy = (char *)m_malloc_maybe(len + 1);
             if (copy)
             {
                 memcpy(copy, str, len);
@@ -240,12 +240,13 @@ bool mjs_read_buffer(struct mjs *mjs, mjs_val_t value, size_t expected_length,
         return false;
     }
 
-    buffer->owned_data = static_cast<uint8_t *>(m_malloc0(expected_length));
+    buffer->owned_data = static_cast<uint8_t *>(m_malloc_maybe(expected_length));
     if (!buffer->owned_data)
     {
         mjs_prepend_errorf(mjs, MJS_OUT_OF_MEMORY, "unable to allocate image %s", name);
         return false;
     }
+    memset(buffer->owned_data, 0, expected_length);
     buffer->data = buffer->owned_data;
     buffer->length = expected_length;
 

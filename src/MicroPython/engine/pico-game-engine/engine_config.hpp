@@ -18,7 +18,7 @@
 #include ENGINE_MEM_INCLUDE
 #define ENGINE_MEM_NEW new
 #define ENGINE_MEM_DELETE delete
-#define ENGINE_MEM_MALLOC m_malloc
+#define ENGINE_MEM_MALLOC m_malloc_maybe
 #define ENGINE_MEM_FREE m_free
 
 // delay

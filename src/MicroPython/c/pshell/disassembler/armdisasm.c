@@ -332,7 +332,7 @@ static void mark_address_type(ARMSTATE *state, uint32_t address, int type)
         if (state->poolcount == state->poolsize)
         {
             int newsize = (state->poolsize == 0) ? 8 : 2 * state->poolsize;
-            ARMPOOL *list = m_malloc(newsize * sizeof(ARMPOOL));
+            ARMPOOL *list = m_malloc_maybe(newsize * sizeof(ARMPOOL));
             if (list != NULL)
             {
                 if (state->codepool != NULL)
@@ -3695,7 +3695,7 @@ void disasm_symbol(ARMSTATE *state, const char *name, uint32_t address, int mode
         if (state->symbolcount == state->symbolsize)
         {
             int newsize = (state->symbolsize == 0) ? 8 : 2 * state->symbolsize;
-            ARMSYMBOL *list = m_malloc(newsize * sizeof(ARMSYMBOL));
+            ARMSYMBOL *list = m_malloc_maybe(newsize * sizeof(ARMSYMBOL));
             if (list != NULL)
             {
                 if (state->symbols != NULL)

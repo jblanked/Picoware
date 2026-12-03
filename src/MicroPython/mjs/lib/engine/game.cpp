@@ -272,7 +272,7 @@ void game_set(struct mjs *mjs)
                                 : NULL;
         if (value)
         {
-            char *buffer = (char *)m_malloc(value_len + 1);
+            char *buffer = (char *)m_malloc_maybe(value_len + 1);
             if (!buffer)
             {
                 mjs_prepend_errorf(mjs, MJS_INTERNAL_ERROR, "Failed to allocate name");
@@ -328,7 +328,7 @@ void game_set(struct mjs *mjs)
 void game_create(struct mjs *mjs, mjs_val_t *game_obj)
 {
     mjs_val_t name_val = mjs_arg(mjs, 1);
-    char *name_buf = (char *)m_malloc(256);
+    char *name_buf = (char *)m_malloc_maybe(256);
     if (!name_buf)
     {
         mjs_prepend_errorf(mjs, MJS_INTERNAL_ERROR, "Failed to allocate name");

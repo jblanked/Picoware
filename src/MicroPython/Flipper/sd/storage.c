@@ -384,11 +384,12 @@ void *storage_file_open(const char *filename)
                                         (mp_map_t *)&mp_const_empty_map);
         nlr_pop();
 
-        handle = (storage_file_handle_t *)m_malloc0(sizeof(storage_file_handle_t));
+        handle = (storage_file_handle_t *)m_malloc_maybe(sizeof(storage_file_handle_t));
         if (handle != NULL)
         {
             handle->file_obj = file_obj;
         }
+        memset(handle, 0, sizeof(storage_file_handle_t));
         return handle;
     }
 
@@ -420,11 +421,12 @@ void *storage_file_write_open(const char *filename)
                                         (mp_map_t *)&mp_const_empty_map);
         nlr_pop();
 
-        handle = (storage_file_handle_t *)m_malloc0(sizeof(storage_file_handle_t));
+        handle = (storage_file_handle_t *)m_malloc_maybe(sizeof(storage_file_handle_t));
         if (handle != NULL)
         {
             handle->file_obj = file_obj;
         }
+        memset(handle, 0, sizeof(storage_file_handle_t));
         return handle;
     }
 

@@ -2,9 +2,10 @@
 
 // memory info
 #define MEMORY_INCLUDE "py/runtime.h"
-#define MEMORY_ALLOC m_malloc
+#define MEMORY_ALLOC m_malloc_maybe
 #define MEMORY_FREE m_free
-#define MEMORY_REALLOC m_realloc
+#include MEMORY_INCLUDE
+static inline void *MEMORY_REALLOC(void *p, size_t sz) { return m_realloc_maybe(p, sz, true); }
 
 // storage info
 #if defined(CARDPUTER)

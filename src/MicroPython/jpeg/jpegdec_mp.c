@@ -380,7 +380,7 @@ static void decode_core1_split()
 
 void *jpegdec_context_alloc(void)
 {
-    return m_malloc(sizeof(JPEGIMAGE));
+    return m_malloc_maybe(sizeof(JPEGIMAGE));
 }
 
 void jpegdec_context_free(void *context)
@@ -449,7 +449,7 @@ mp_obj_t jpegdec_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_
     self->base.type = &jpegdec_mp_type;
     self->freed = false;
     self->initialized = false;
-    self->context = (JPEGIMAGE *)m_malloc(sizeof(JPEGIMAGE));
+    self->context = (JPEGIMAGE *)m_malloc_maybe(sizeof(JPEGIMAGE));
     if (self->context == NULL)
     {
         mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Failed to allocate JPEGIMAGE context"));

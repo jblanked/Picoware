@@ -21,7 +21,7 @@ static mjs_val_t settings_mp_read(struct mjs *mjs, const char *key)
 #else
     const char *filePath = "picoware/settings/picoware.json";
     const size_t file_size = storage_file_size(filePath);
-    char *buffer = (char *)m_malloc(file_size);
+    char *buffer = (char *)m_malloc_maybe(file_size);
     if (buffer == NULL)
     {
         mjs_prepend_errorf(mjs, MJS_OUT_OF_MEMORY, "Failed to allocate buffer for file read");

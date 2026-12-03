@@ -59,7 +59,11 @@ static void _trim(mbs_console *c)
 
 static void _flush_line(mbs_console *c)
 {
-    mbs_str *line = (mbs_str *)m_malloc(sizeof(mbs_str));
+    mbs_str *line = (mbs_str *)m_malloc_maybe(sizeof(mbs_str));
+    if(!line)
+    {
+        return;
+    }
     *line = mbs_str_clone(&c->cur);
     mbs_ptrarr_push(&c->lines, line);
     mbs_str_set(&c->cur, "");
@@ -70,7 +74,11 @@ static void _wrap_cur(mbs_console *c)
 {
     while (c->cur.len > c->columns)
     {
-        mbs_str *line = (mbs_str *)m_malloc(sizeof(mbs_str));
+        mbs_str *line = (mbs_str *)m_malloc_maybe(sizeof(mbs_str));
+        if(!line)
+        {
+            return;
+        }
         *line = mbs_str_sub(&c->cur, 0, c->columns);
         mbs_ptrarr_push(&c->lines, line);
         mbs_str tmp = mbs_str_sub(&c->cur, c->columns, c->cur.len - c->columns);
@@ -95,7 +103,11 @@ static void _output_at(mbs_console *c, const char *text, int len)
     int row = c->pos_row, col = c->pos_col;
     while (c->lines.len <= row)
     {
-        mbs_str *line = (mbs_str *)m_malloc(sizeof(mbs_str));
+        mbs_str *line = (mbs_str *)m_malloc_maybe(sizeof(mbs_str));
+        if(!line)
+        {
+            return;
+        }
         mbs_str_init(line);
         mbs_ptrarr_push(&c->lines, line);
     }
@@ -109,7 +121,11 @@ static void _output_at(mbs_console *c, const char *text, int len)
             col = 0;
             while (c->lines.len <= row)
             {
-                mbs_str *line = (mbs_str *)m_malloc(sizeof(mbs_str));
+                mbs_str *line = (mbs_str *)m_malloc_maybe(sizeof(mbs_str));
+                if(!line)
+                {
+                    return;
+                }
                 mbs_str_init(line);
                 mbs_ptrarr_push(&c->lines, line);
             }

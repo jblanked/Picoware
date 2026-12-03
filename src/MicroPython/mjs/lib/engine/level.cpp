@@ -237,7 +237,7 @@ void level_set(struct mjs *mjs)
         const char *value_str = mjs_is_string(value) ? mjs_get_string(mjs, &value, &value_len) : NULL;
         if (value_str)
         {
-            char *buffer = (char *)m_malloc(value_len + 1);
+            char *buffer = (char *)m_malloc_maybe(value_len + 1);
             if (buffer)
             {
                 memcpy(buffer, value_str, value_len);
@@ -284,7 +284,7 @@ void level_create(struct mjs *mjs, mjs_val_t *level_obj)
     char *name = nullptr;
     if (name_len)
     {
-        name = (char *)m_malloc(name_len + 1);
+        name = (char *)m_malloc_maybe(name_len + 1);
         if (!name)
         {
             *level_obj = mjs_mk_undefined();

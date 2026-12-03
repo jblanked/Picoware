@@ -180,7 +180,9 @@ mp_obj_t response_mp_set_content(mp_obj_t self_in, mp_obj_t content_obj)
     {
         m_free(self->content);
     }
-    self->content = m_malloc(bufinfo.len + 1);
+    self->content = m_malloc_maybe(bufinfo.len + 1);
+    if (!self->content)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Out of memory"));
     memcpy(self->content, bufinfo.buf, bufinfo.len);
     self->content[bufinfo.len] = '\0'; // Null-terminate for safety
     self->content_len = bufinfo.len;   // Store actual length for binary data
@@ -197,7 +199,9 @@ mp_obj_t response_mp_set_encoding(mp_obj_t self_in, mp_obj_t encoding_obj)
     {
         m_free(self->encoding);
     }
-    self->encoding = m_malloc(len + 1);
+    self->encoding = m_malloc_maybe(len + 1);
+    if (!self->encoding)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Out of memory"));
     memcpy(self->encoding, str_data, len);
     self->encoding[len] = '\0';
     return mp_obj_new_int(len);
@@ -225,7 +229,9 @@ mp_obj_t response_mp_set_reason(mp_obj_t self_in, mp_obj_t reason_obj)
     {
         m_free(self->reason);
     }
-    self->reason = m_malloc(len + 1);
+    self->reason = m_malloc_maybe(len + 1);
+    if (!self->reason)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Out of memory"));
     memcpy(self->reason, str_data, len);
     self->reason[len] = '\0';
     return mp_obj_new_int(len);
@@ -249,7 +255,9 @@ mp_obj_t response_mp_set_text(mp_obj_t self_in, mp_obj_t text_obj)
     {
         m_free(self->text);
     }
-    self->text = m_malloc(len + 1);
+    self->text = m_malloc_maybe(len + 1);
+    if (!self->text)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Out of memory"));
     memcpy(self->text, str_data, len);
     self->text[len] = '\0';
     return mp_obj_new_int(len);

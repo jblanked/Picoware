@@ -556,12 +556,12 @@ void *desktop_storage_file_write_open(const char *path)
         return NULL;
 
     desktop_storage_write_handle_t *handle =
-        m_malloc(sizeof(desktop_storage_write_handle_t));
+        m_malloc_maybe(sizeof(desktop_storage_write_handle_t));
     if (!handle)
         return NULL;
 
     size_t path_size = strlen(path) + 1;
-    handle->path = m_malloc(path_size);
+    handle->path = m_malloc_maybe(path_size);
     if (!handle->path)
     {
         m_free(handle);

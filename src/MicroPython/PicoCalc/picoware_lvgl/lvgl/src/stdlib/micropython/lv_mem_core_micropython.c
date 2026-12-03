@@ -65,7 +65,7 @@ void *lv_malloc_core(size_t size)
 #if MICROPY_MALLOC_USES_ALLOCATED_SIZE
     return gc_alloc(size, true);
 #else
-    return m_malloc(size);
+    return m_malloc_maybe(size);
 #endif
 }
 
@@ -75,7 +75,7 @@ void *lv_realloc_core(void *p, size_t new_size)
 #if MICROPY_MALLOC_USES_ALLOCATED_SIZE
     return gc_realloc(p, new_size, true);
 #else
-    return m_realloc(p, new_size);
+    return m_realloc_maybe(p, new_size, true);
 #endif
 }
 

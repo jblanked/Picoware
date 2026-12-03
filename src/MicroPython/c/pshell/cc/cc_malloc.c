@@ -56,7 +56,7 @@ static qentry_t *desktop_alloc(size_t allocation_size)
     }
     return memory;
 #else
-    qentry_t *memory = m_malloc(allocation_size);
+    qentry_t *memory = m_malloc_maybe(allocation_size);
     if (memory && (uintptr_t)memory > INT_MAX)
     {
         m_free(memory);
@@ -74,7 +74,7 @@ void *cc_malloc(int l, int cc, int zero)
 #ifdef DESKTOP
     qentry_t *p = desktop_alloc(allocation_size);
 #else
-    qentry_t *p = m_malloc(allocation_size);
+    qentry_t *p = m_malloc_maybe(allocation_size);
 #endif
     if (!p)
     {

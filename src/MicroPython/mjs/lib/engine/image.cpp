@@ -86,7 +86,7 @@ void image_get(struct mjs *mjs)
     else if (strcmp(name, "data") == 0)
     {
         const size_t size = image->getDataSize();
-        void *data = (void *)m_malloc(size);
+        void *data = (void *)m_malloc_maybe(size);
         if (!data)
         {
             mjs_prepend_errorf(mjs, MJS_OUT_OF_MEMORY, "unable to allocate image data");
@@ -110,7 +110,7 @@ void image_get(struct mjs *mjs)
             return;
         }
         const size_t size = image->getMaskSize();
-        void *data = (void *)m_malloc(size);
+        void *data = (void *)m_malloc_maybe(size);
         if (!data)
         {
             mjs_prepend_errorf(mjs, MJS_OUT_OF_MEMORY, "unable to allocate mask data");

@@ -14,7 +14,7 @@ mp_obj_t view_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw,
     view_mp_obj_t *self = mp_obj_malloc_with_finaliser(view_mp_obj_t, &view_mp_type);
     self->base.type = &view_mp_type;
     const char *name = mp_obj_str_get_str(args[0]);
-    self->name = m_malloc(strlen(name) + 1);
+    self->name = m_malloc_maybe(strlen(name) + 1);
     if (!self->name)
     {
         mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("not enough memory for name"));

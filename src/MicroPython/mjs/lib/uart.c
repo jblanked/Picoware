@@ -88,7 +88,7 @@ static void uart_read_into(struct mjs *mjs)
         size_t length = mjs_is_undefined(length_js) || mjs_is_null(length_js) ? 1024 : (size_t)mjs_get_double(mjs, length_js);
         if (mjs_is_array(buffer_js))
         {
-            uint8_t *tmp_buf = (uint8_t *)m_malloc(length);
+            uint8_t *tmp_buf = (uint8_t *)m_malloc_maybe(length);
             if (tmp_buf == NULL)
             {
                 mjs_prepend_errorf(mjs, MJS_OUT_OF_MEMORY, "uart.read_into: out of memory");

@@ -184,7 +184,9 @@ mp_obj_t sd_mp_copy(size_t n_args, const mp_obj_t *args)
     if (!is_directory)
     {
         // Copy file
-        uint8_t *buffer = (uint8_t *)m_malloc(bytes_per_chunk); // Allocate a buffer for copying
+        uint8_t *buffer = (uint8_t *)m_malloc_maybe(bytes_per_chunk); // Allocate a buffer for copying
+        if (!buffer)
+            mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Out of memory"));
         size_t bytes_read, bytes_written;
         fat32_error_t err = fat32_create(&destination_file, destination_path);
         if (err != FAT32_OK)
@@ -249,8 +251,12 @@ mp_obj_t sd_mp_copy(size_t n_args, const mp_obj_t *args)
         size_t num_entries;
         mp_obj_t *entry_items;
         mp_obj_list_get(entries, &num_entries, &entry_items);
-        char *source_entry_path = (char *)m_malloc(512);
-        char *destination_entry_path = (char *)m_malloc(512);
+        char *source_entry_path = (char *)m_malloc_maybe(512);
+        if (!source_entry_path)
+            mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Out of memory"));
+        char *destination_entry_path = (char *)m_malloc_maybe(512);
+        if (!destination_entry_path)
+            mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Out of memory"));
         for (size_t i = 0; i < num_entries; i++)
         {
             mp_obj_t *tuple_items;
@@ -358,7 +364,9 @@ mp_obj_t sd_mp_file_copy(size_t n_args, const mp_obj_t *args)
         mp_raise_OSError(MP_EEXIST);
     }
     const size_t bytes_per_chunk = n_args == 3 ? mp_obj_get_int(args[2]) : 2048;
-    uint8_t *buffer = (uint8_t *)m_malloc(bytes_per_chunk); // Allocate a buffer for copying
+    uint8_t *buffer = (uint8_t *)m_malloc_maybe(bytes_per_chunk); // Allocate a buffer for copying
+    if (!buffer)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Out of memory"));
     size_t bytes_read, bytes_written;
     fat32_error_t err = fat32_create(&destination_file, destination_path);
     if (err != FAT32_OK)
@@ -403,7 +411,9 @@ mp_obj_t sd_mp_file_move(size_t n_args, const mp_obj_t *args)
         mp_raise_OSError(MP_EEXIST);
     }
     const size_t bytes_per_chunk = n_args == 3 ? mp_obj_get_int(args[2]) : 2048;
-    uint8_t *buffer = (uint8_t *)m_malloc(bytes_per_chunk); // Allocate a buffer for copying
+    uint8_t *buffer = (uint8_t *)m_malloc_maybe(bytes_per_chunk); // Allocate a buffer for copying
+    if (!buffer)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Out of memory"));
     size_t bytes_read, bytes_written;
     fat32_error_t err = fat32_create(&destination_file, destination_path);
     if (err != FAT32_OK)
@@ -461,7 +471,7 @@ static MP_DEFINE_CONST_FUN_OBJ_1(sd_mp_file_close_obj, sd_mp_file_close);
 static bool sd_mp_create_dirs(const char *path)
 {
     const size_t path_length = strlen(path);
-    char *path_copy = m_malloc(path_length + 1);
+    char *path_copy = m_malloc_maybe(path_length + 1);
     if (path_copy == NULL)
     {
         return false;
@@ -546,7 +556,7 @@ bool sd_mp_create_file_with_dirs(const char *path, fat32_file_t *file)
         return false;
     }
     const size_t path_length = strlen(path);
-    char *path_copy = m_malloc(path_length + 1);
+    char *path_copy = m_malloc_maybe(path_length + 1);
     if (path_copy == NULL)
     {
         PRINT("create_file allocation failed\n");
@@ -632,7 +642,9 @@ mp_obj_t sd_mp_file_read(size_t n_args, const mp_obj_t *args)
         }
     }
     const uint32_t size_of_buffer = count != 0 ? count : fat32_size(file);
-    uint8_t *buffer = (uint8_t *)m_malloc(size_of_buffer);
+    uint8_t *buffer = (uint8_t *)m_malloc_maybe(size_of_buffer);
+    if (!buffer)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Out of memory"));
     size_t bytes_read;
     if (fat32_read(file, buffer, size_of_buffer, &bytes_read) != FAT32_OK)
     {
@@ -927,7 +939,9 @@ mp_obj_t sd_mp_read(size_t n_args, const mp_obj_t *args)
         }
     }
     const uint32_t size_of_buffer = count != 0 ? count : fat32_size(&file);
-    uint8_t *buffer = (uint8_t *)m_malloc(size_of_buffer);
+    uint8_t *buffer = (uint8_t *)m_malloc_maybe(size_of_buffer);
+    if (!buffer)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Out of memory"));
     size_t bytes_read;
     const bool status = fat32_read(&file, buffer, size_of_buffer, &bytes_read) == FAT32_OK;
     fat32_close(&file);
@@ -1000,7 +1014,9 @@ mp_obj_t sd_mp_remove(mp_obj_t filepath_obj)
     {
         // Remove directory recursively
         fat32_entry_t entry;
-        char *entry_path = (char *)m_malloc(512);
+        char *entry_path = (char *)m_malloc_maybe(512);
+        if (!entry_path)
+            mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Out of memory"));
         while (fat32_dir_read(&file, &entry) == FAT32_OK && entry.filename[0])
         {
             // Skip '.' and '..' entries to avoid infinite recursion

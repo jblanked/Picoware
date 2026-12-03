@@ -67,9 +67,11 @@ static void psram_init_allocator(void)
 // Register an allocated block
 static void psram_register_alloc(uint32_t addr, uint32_t size, mp_psram_data_obj_t *obj)
 {
-    psram_alloc_block_t *new_alloc = (psram_alloc_block_t *)m_malloc0(sizeof(psram_alloc_block_t));
+    psram_alloc_block_t *new_alloc = (psram_alloc_block_t *)m_malloc_maybe(sizeof(psram_alloc_block_t));
     if (new_alloc == NULL)
         mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Failed to allocate PSRAM metadata"));
+    
+    memset(new_alloc, 0, sizeof(psram_alloc_block_t));
     new_alloc->addr = addr;
     new_alloc->size = size;
     new_alloc->obj_bits = ~(uintptr_t)obj;
@@ -196,7 +198,12 @@ static void psram_free(uint32_t addr, uint32_t size)
     }
 
     // Create new free block
-    psram_block_t *new_block = (psram_block_t *)m_malloc0(sizeof(psram_block_t));
+    psram_block_t *new_block = (psram_block_t *)m_malloc_maybe(sizeof(psram_block_t));
+    if(!new_block)
+    {
+        return;
+    }
+    memset(new_block, 0, sizeof(psram_block_t));
     new_block->addr = addr;
     new_block->size = size;
     new_block->next = NULL;
@@ -1005,7 +1012,12 @@ mp_obj_t picoware_psram_alloc_buffer(uint32_t size)
     psram_ensure_init();
     mp_psram_data_obj_t *obj = mp_obj_malloc_with_finaliser(mp_psram_data_obj_t, &mp_psram_data_type);
     obj->allocated = false;
-    psram_alloc_block_t *block = m_malloc0(sizeof(*block));
+    psram_alloc_block_t *block = m_malloc_maybe(sizeof(*block));
+    if(!block)
+    {
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("PSRAM out of memory"));
+    }
+    memset(block, 0, sizeof(*block));
     uint32_t addr = psram_alloc(size);
     if (addr == PSRAM_ALLOC_FAIL)
     {

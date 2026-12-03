@@ -203,7 +203,7 @@ static void *video_alloc_array(size_t count, size_t element_size)
     {
         return NULL;
     }
-    return m_malloc(count * element_size);
+    return m_malloc_maybe(count * element_size);
 }
 
 static bool video_mp4_next_atom(const uint8_t *data, size_t limit, size_t *cursor, video_mp4_atom_t *atom)
@@ -937,7 +937,7 @@ static int video_mp4_load(const char *path, video_mp4_movie_t *movie)
                 video_mp4_movie_clear(movie);
                 return VIDEO_ERROR_MEMORY;
             }
-            uint8_t *moov_data = m_malloc((size_t)atom_size);
+            uint8_t *moov_data = m_malloc_maybe((size_t)atom_size);
             if (!moov_data)
             {
                 video_mp4_movie_clear(movie);
@@ -998,7 +998,7 @@ static bool video_ensure_sample_buffer(video_mp_obj_t *self, size_t size)
     {
         return true;
     }
-    uint8_t *buffer = m_realloc(self->sample_buffer, size);
+    uint8_t *buffer = m_realloc_maybe(self->sample_buffer, size, true);
     if (!buffer)
     {
         return false;
@@ -1125,7 +1125,7 @@ static int video_start_internal(video_mp_obj_t *self)
         return result;
     }
 
-    self->movie = m_malloc(sizeof(loaded_movie));
+    self->movie = m_malloc_maybe(sizeof(loaded_movie));
     if (!self->movie)
     {
         video_mp4_movie_clear(&loaded_movie);
@@ -1166,7 +1166,7 @@ static int video_start_internal(video_mp_obj_t *self)
     }
 #if VIDEO_HAS_JPEG
 #if defined(FLIPPER_ZERO)
-    self->jpeg_context = m_malloc(sizeof(JPEGIMAGE));
+    self->jpeg_context = m_malloc_maybe(sizeof(JPEGIMAGE));
 #else
     self->jpeg_context = jpegdec_context_alloc();
 #endif
@@ -1199,7 +1199,7 @@ static int video_start_internal(video_mp_obj_t *self)
         {
             audio_stop();
         }
-        video_audio_state_t *audio_state = m_malloc(sizeof(*audio_state));
+        video_audio_state_t *audio_state = m_malloc_maybe(sizeof(*audio_state));
         if (!audio_state)
         {
             video_stop_internal(self);
@@ -1208,7 +1208,7 @@ static int video_start_internal(video_mp_obj_t *self)
         }
         memset(audio_state, 0, sizeof(*audio_state));
         mp3dec_init(&audio_state->decoder);
-        audio_state->pcm = m_malloc(MINIMP3_MAX_SAMPLES_PER_FRAME * sizeof(*audio_state->pcm));
+        audio_state->pcm = m_malloc_maybe(MINIMP3_MAX_SAMPLES_PER_FRAME * sizeof(*audio_state->pcm));
         if (!audio_state->pcm)
         {
             m_free(audio_state);
@@ -1446,7 +1446,7 @@ mp_obj_t video_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw
         mp_raise_msg(&mp_type_RuntimeError, MP_ERROR_TEXT("scale must be 1, 0.5, 0.25, or 0.125"));
     }
 
-    self->path = m_malloc(path_length + 1);
+    self->path = m_malloc_maybe(path_length + 1);
     if (!self->path)
     {
         mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("not enough memory for video path"));

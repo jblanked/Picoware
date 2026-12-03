@@ -298,12 +298,12 @@ mp_obj_t gameboy_mp_start(size_t n_args, const mp_obj_t *args)
     const char *rom_path = mp_obj_str_get_str(args[1]);
     self->rom_path = rom_path;
     self->running = true;
-    self->gb_context = (struct gb_s *)m_malloc(sizeof(struct gb_s)); // Allocate memory for the Emulator Context
+    self->gb_context = (struct gb_s *)m_malloc_maybe(sizeof(struct gb_s)); // Allocate memory for the Emulator Context
     if (self->gb_context == NULL)
     {
         mp_raise_TypeError(MP_ERROR_TEXT("Failed to allocate memory for Emulator Context"));
     }
-    self->prev_joypad_bits = (prev_joypad_bits_t *)m_malloc(sizeof(prev_joypad_bits_t)); // Allocate memory for previous joypad state
+    self->prev_joypad_bits = (prev_joypad_bits_t *)m_malloc_maybe(sizeof(prev_joypad_bits_t)); // Allocate memory for previous joypad state
     if (self->prev_joypad_bits == NULL)
     {
         m_free(self->gb_context); // Free previously allocated Emulator Context memory

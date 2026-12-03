@@ -91,7 +91,7 @@ PA_CTRL (46)
 
 // memory
 #define AUDIO_MEMORY_INCLUDE "../engine/memory.h"
-#define AUDIO_MEMORY_MALLOC m_malloc
+#define AUDIO_MEMORY_MALLOC m_malloc_maybe
 #define AUDIO_MEMORY_FREE m_free
 
 // micropython

@@ -7,7 +7,7 @@
 #include "../log/log_mp.h"
 
 #define JSMN_MALLOC_INCLUDE "py/runtime.h"
-#define JSMN_MALLOC m_malloc
+#define JSMN_MALLOC m_malloc_maybe
 #define JSMN_FREE m_free
 #define JSMN_MEMORY_INCLUDE "py/gc.h"
 #define JSMN_GET_FREE_MEMORY ({ gc_info_t _i; gc_info(&_i); _i.free; })

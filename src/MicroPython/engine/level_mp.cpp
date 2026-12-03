@@ -80,7 +80,9 @@ mp_obj_t level_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw
     // Parse name
     size_t name_len;
     const char *name_str = mp_obj_str_get_data(args[0], &name_len);
-    char *name_buf = static_cast<char *>(m_malloc(name_len + 1));
+    char *name_buf = static_cast<char *>(m_malloc_maybe(name_len + 1));
+    if (!name_buf)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Failed to allocate name buffer"));
     memcpy(name_buf, name_str, name_len);
     name_buf[name_len] = '\0';
 
@@ -281,7 +283,9 @@ mp_obj_t level_mp_set_name(mp_obj_t self_in, mp_obj_t name_obj)
     {
         m_free(const_cast<char *>(ctx->name));
     }
-    char *name_buf = static_cast<char *>(m_malloc(name_len + 1));
+    char *name_buf = static_cast<char *>(m_malloc_maybe(name_len + 1));
+    if (!name_buf)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Failed to allocate name buffer"));
     memcpy(name_buf, name_str, name_len);
     name_buf[name_len] = '\0';
     ctx->name = name_buf;

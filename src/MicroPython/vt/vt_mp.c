@@ -448,7 +448,9 @@ mp_obj_t vt_mp_render(size_t n_args, const mp_obj_t *args)
     mp_obj_get_array(syntax_map_list, &map_count, &map_items);
 
     // Allocate working buffers on the MicroPython heap
-    vt_syntax_entry_t *syntax_map = (vt_syntax_entry_t *)m_malloc(VT_MAX_SYNTAX_ENTRIES * sizeof(vt_syntax_entry_t));
+    vt_syntax_entry_t *syntax_map = (vt_syntax_entry_t *)m_malloc_maybe(VT_MAX_SYNTAX_ENTRIES * sizeof(vt_syntax_entry_t));
+    if (!syntax_map)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Memory allocation failed"));
     size_t actual_map_count = 0;
 
     for (size_t i = 0; i < map_count && actual_map_count < VT_MAX_SYNTAX_ENTRIES; i++)
@@ -474,9 +476,11 @@ mp_obj_t vt_mp_render(size_t n_args, const mp_obj_t *args)
     mp_obj_t *buf_row_items = NULL;
     mp_obj_get_array(terminal_buffer, &buf_rows, &buf_row_items);
 
-    char *line_buf = (char *)m_malloc(VT_LINE_BUF_SIZE);
-    vt_token_t *tokens = (vt_token_t *)m_malloc(VT_MAX_TOKENS * sizeof(vt_token_t));
-    char *tok_buf = (char *)m_malloc(VT_TEXT_BUF_SIZE);
+    char *line_buf = (char *)m_malloc_maybe(VT_LINE_BUF_SIZE);
+    vt_token_t *tokens = (vt_token_t *)m_malloc_maybe(VT_MAX_TOKENS * sizeof(vt_token_t));
+    char *tok_buf = (char *)m_malloc_maybe(VT_TEXT_BUF_SIZE);
+    if (!line_buf || !tokens || !tok_buf)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Memory allocation failed"));
     bool in_block_comment = false;
 
     size_t rows_to_process = (buf_rows < (size_t)screen_height) ? buf_rows : (size_t)screen_height;

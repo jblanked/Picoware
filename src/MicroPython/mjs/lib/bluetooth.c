@@ -123,7 +123,9 @@ static void bluetooth_connect(struct mjs *mjs)
             const char *str = mjs_get_string(mjs, &addr_val, &len);
             if (str)
             {
-                uint8_t *bytes = (uint8_t *)m_malloc(6);
+                uint8_t *bytes = (uint8_t *)m_malloc_maybe(6);
+                if (!bytes)
+                    return;
                 int count = 0;
                 const char *p = str;
                 while (*p && count < 6)

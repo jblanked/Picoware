@@ -15,6 +15,7 @@ public:
     Scenery()
         : items(nullptr),
           order(nullptr),
+          sortDepths(nullptr),
           capacity(0),
           count(0),
           next(0),
@@ -75,6 +76,9 @@ public:
         if (order)
             ENGINE_MEM_FREE(order);
         order = nullptr;
+        if (sortDepths)
+            ENGINE_MEM_FREE(sortDepths);
+        sortDepths = nullptr;
         capacity = 0;
         count = 0;
         drawObject = CallbackSceneryDraw();
@@ -87,16 +91,25 @@ public:
         int *newOrder = (int *)ENGINE_MEM_MALLOC(size * sizeof(int));
         if (!newOrder)
             return false;
+        float *newSortDepths = (float *)ENGINE_MEM_MALLOC(
+            (size_t)size * sizeof(float));
+        if (!newSortDepths)
+        {
+            ENGINE_MEM_FREE(newOrder);
+            return false;
+        }
 #ifdef ENGINE_USE_PSRAM
         if (size <= 0 || size > 0xFFFFFFFFu / (uint32_t)sizeof(Item))
         {
             ENGINE_MEM_FREE(newOrder);
+            ENGINE_MEM_FREE(newSortDepths);
             return false;
         }
         const uint32_t address = TrianglePSRAM::reserveBytes((uint32_t)size * (uint32_t)sizeof(Item));
         if (address == TrianglePSRAM::INVALID)
         {
             ENGINE_MEM_FREE(newOrder);
+            ENGINE_MEM_FREE(newSortDepths);
             newOrder = nullptr;
             return false;
         }
@@ -116,6 +129,7 @@ public:
         if (!newItems)
         {
             ENGINE_MEM_FREE(newOrder);
+            ENGINE_MEM_FREE(newSortDepths);
             newOrder = nullptr;
             return false;
         }
@@ -128,6 +142,8 @@ public:
             newOrder[i] = order[i];
         ENGINE_MEM_FREE(order);
         order = newOrder;
+        ENGINE_MEM_FREE(sortDepths);
+        sortDepths = newSortDepths;
         capacity = size;
         return true;
     }
@@ -191,35 +207,53 @@ private:
 #endif
     }
 
-    // Insertion sort, farthest first
+    // Heap sort, farthest first. Cache PSRAM-backed item depths before sorting.
     void sort()
     {
-        for (int i = 1; i < count; ++i)
+        for (int i = 0; i < count; ++i)
         {
-            const int index = order[i];
             Item item;
-            readItem(index, item);
-            const float key = depth(item.x, item.y);
-            int j = i - 1;
-            while (j >= 0)
+            readItem(i, item);
+            sortDepths[i] = depth(item.x, item.y);
+        }
+
+        const auto less = [this](int left, int right)
+        {
+            return sortDepths[left] < sortDepths[right] ||
+                   (sortDepths[left] == sortDepths[right] && left > right);
+        };
+        const auto siftDown = [this, &less](int root, int end)
+        {
+            while (root * 2 + 1 < end)
             {
-                Item other;
-                readItem(order[j], other);
-                if (depth(other.x, other.y) < key)
-                {
-                    order[j + 1] = order[j];
-                    --j;
-                }
-                else
+                int child = root * 2 + 1;
+                if (child + 1 < end && less(order[child + 1], order[child]))
+                    ++child;
+                if (!less(order[child], order[root]))
                     break;
+
+                const int item = order[root];
+                order[root] = order[child];
+                order[child] = item;
+                root = child;
             }
-            order[j + 1] = index;
+        };
+
+        for (int root = count / 2; root > 0; --root)
+            siftDown(root - 1, count);
+        for (int end = count; end > 1; --end)
+        {
+            const int item = order[0];
+            order[0] = order[end - 1];
+            order[end - 1] = item;
+            siftDown(0, end - 1);
         }
         dirty = false;
     }
 
     Item *items;
     int *order;
+    float *sortDepths;
     int capacity;
     int count;
     int next;

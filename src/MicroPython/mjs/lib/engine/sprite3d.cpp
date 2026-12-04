@@ -538,7 +538,7 @@ void sprite3d_create(struct mjs *mjs, mjs_val_t *sprite3d_obj)
     // Arguments: psramAllowed (bool, optional)
     // shifted because parent func has the first arg as the import name
     mjs_val_t val = mjs_arg(mjs, 1);
-    bool psramAllowed = mjs_is_boolean(val) ? mjs_get_boolean(mjs, 1) : true;
+    bool psramAllowed = mjs_is_boolean(val) ? mjs_get_boolean(mjs, 1) : ENGINE_SPRITE3D_PSRAM_DEFAULT;
     Sprite3D *sprite3d_instance = new Sprite3D(psramAllowed);
     mjs_slot_set(sprite3d_instance);
     *sprite3d_obj = sprite3d_get_object(mjs, sprite3d_instance);

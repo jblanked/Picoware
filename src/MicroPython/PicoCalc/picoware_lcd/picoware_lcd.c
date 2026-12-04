@@ -10,6 +10,10 @@
 
 #include "../../log/log_mp.h"
 
+#if defined(PICOCALC) && !defined(PICOCALC_ESP32_P4) && !defined(DESKTOP)
+#include "pico/platform.h"
+#endif
+
 #if defined(PICOCALC_ESP32_P4)
 #include "driver/ppa.h"
 #include "esp_err.h"
@@ -2207,6 +2211,18 @@ bool lcd_read_row(uint16_t row, uint8_t *dst)
     return true;
 }
 
+#if defined(PICOCALC) && !defined(PICOCALC_ESP32_P4) && !defined(DESKTOP)
+static bool texture_pixel_pairs[NUM_CORES];
+
+bool lcd_set_texture_pixel_pairs(bool enabled)
+{
+    const unsigned core = get_core_num();
+    const bool previous = texture_pixel_pairs[core];
+    texture_pixel_pairs[core] = enabled;
+    return previous;
+}
+#endif
+
 void lcd_textured_triangle(float x1, float y1, float u1, float v1,
                            float x2, float y2, float u2, float v2,
                            float x3, float y3, float u3, float v3,
@@ -2214,6 +2230,12 @@ void lcd_textured_triangle(float x1, float y1, float u1, float v1,
 {
     if (!texture || texture_width == 0 || texture_height == 0)
         return;
+
+#if defined(PICOCALC) && !defined(PICOCALC_ESP32_P4) && !defined(DESKTOP)
+    const bool sample_pairs = texture_pixel_pairs[get_core_num()];
+#else
+    const bool sample_pairs = false;
+#endif
 
     // Tint as 8-bit multipliers (matches SDL vertex color)
     const uint8_t tint_r5 = (tint >> 11) & 0x1F;
@@ -2389,6 +2411,13 @@ void lcd_textured_triangle(float x1, float y1, float u1, float v1,
 
             u_cur += u_step;
             v_cur += v_step;
+            if (sample_pairs && col + 1 < span)
+            {
+                line_buffer[col + 1] = line_buffer[col];
+                ++col;
+                u_cur += u_step;
+                v_cur += v_step;
+            }
         }
 
         if (lcd_mode == LCD_MODE_PSRAM)

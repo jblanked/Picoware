@@ -51,7 +51,7 @@ public:
     bool is_collision(const Entity *a, const Entity *b) const;
     void project3DTo2D(const Vector &vertex, const Vector &player_pos, const Vector &player_dir, float view_height, const Vector &screen_size, Vector &result);
     virtual void render(Game *game, bool clamp = false);
-    void render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &player_pos, const Vector &player_dir, float view_height, bool clamp = false, bool drawShadow = false);
+    void render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &player_pos, const Vector &player_dir, float view_height, bool clamp = false, bool drawShadow = false, unsigned textureSubdivisionDepth = ENGINE_MAX_TEXTURE_SUBDIVISION_DEPTH);
     void render3DSprite(const char *path, Draw *draw, const Vector &player_pos, const Vector &player_dir, float view_height, bool clamp = false, bool wireframe = true, bool drawShadow = false);
     void setClearAllowed(bool status) { clearAllowed = status; }
     void setLightDirection(float x, float y, float z);
@@ -79,7 +79,7 @@ private:
     void drawProjectedTriangle(Draw *draw, const Vector vertices[3], const Vector &screen, uint16_t color, bool wireframe, bool clamp, uint8_t alpha = 255);
     void drawProjectedTexturedTriangle(Draw *draw, const Vector vertices[3], const float uv[6], const Vector &screen,
                                        const uint16_t *texture, uint16_t texture_width, uint16_t texture_height,
-                                       uint16_t tint, bool wireframe);
+                                       uint16_t tint, bool wireframe, unsigned max_depth);
     void drawSubdividedTexturedTriangle(Draw *draw, const Vector vertices[3],
                                         const float uv[6], const Vector &screen,
                                         const uint16_t *texture,

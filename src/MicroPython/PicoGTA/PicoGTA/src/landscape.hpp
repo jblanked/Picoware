@@ -52,8 +52,6 @@ public:
 
     enum
     {
-        MAX_BUILDING_SPECS = 2048,
-        MAX_BUILDINGS = 2048,
         ROAD_SCENERY_KEYS = 4,
         MAX_ROAD_SCENERY_ITEMS =
             2 * (2 * Map::ROAD_GRID_LIMIT + 1) *
@@ -84,6 +82,7 @@ private:
     void addBlock(int col, int row, float blockX, float blockZ,
                   float centerX, float centerZ);
     void addBlocks(float centerX, float centerZ);
+    int maximumBuildingSlotsInView(float halfExtent) const;
     void addBuilding(const BuildingSpecRAM &spec);
     static void buildingCallback(int index, Draw *draw, Game *game,
                                  const Camera &camera, void *context);
@@ -130,6 +129,7 @@ private:
         {0xC618, 0x9CB2},
         {0xA145, 0xFFE0}};
     int buildingCount;
+    int buildingCapacity = 0;
     int roadSceneryCount = 0;
     int roadSceneryCapacity = 0;
     uint16_t *roadSceneryRefs = nullptr;
@@ -138,7 +138,7 @@ private:
 #ifdef ENGINE_USE_PSRAM
     BuildingSpecPSRAM psramBuildingSpecs;
 #else
-    BuildingSpecRAM buildingSpecs[MAX_BUILDING_SPECS];
+    BuildingSpecRAM *buildingSpecs = nullptr;
 #endif
     BuildingModels buildingModels;
     bool geometryError;

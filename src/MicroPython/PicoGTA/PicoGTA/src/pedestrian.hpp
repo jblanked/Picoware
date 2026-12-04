@@ -17,6 +17,7 @@ public:
     int getTurnCount() const { return turnCount; }
     float getWalkSpeed() const { return speed; }
     void collision(Entity *other, Game *game) override;
+    void render(Draw *draw, Game *game) override;
     void cancelSidestep()
     {
         sidestepping = false;

@@ -78,7 +78,9 @@ namespace picogta
             return;
         }
         if (city)
+        {
             city->drawHud(canvas);
+        }
     }
 
     void Player::update(Game *game)

@@ -178,7 +178,7 @@ Entity **Level::collision_list(Entity *entity, int &count) const
 
 void Level::drawProjectedTexturedTriangle(Draw *draw, const Vector vertices[3], const float uv[6], const Vector &screen,
                                           const uint16_t *texture, uint16_t texture_width, uint16_t texture_height,
-                                          uint16_t tint, bool wireframe)
+                                          uint16_t tint, bool wireframe, unsigned max_depth)
 {
     if (!draw || !vertices || !uv || !texture || texture_width == 0 || texture_height == 0 ||
         screen.x < 1 || screen.y < 1)
@@ -247,7 +247,7 @@ void Level::drawProjectedTexturedTriangle(Draw *draw, const Vector vertices[3], 
         }
         drawSubdividedTexturedTriangle(
             draw, triangle_vertices, projected_uv, screen, texture,
-            texture_width, texture_height, tint, 0);
+            texture_width, texture_height, tint, 0, max_depth);
         if (wireframe)
         {
             for (int i = 0; i < 3; ++i)
@@ -928,7 +928,7 @@ bool Level::isOnScreen(const Entity *entity, const Camera &camera, const Vector 
     return !(sx1 < 0 || sy1 < 0 || sx0 >= screen.x || sy0 >= screen.y);
 }
 
-void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &player_pos, const Vector &player_dir, float view_height, bool clamp, bool drawShadow)
+void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &player_pos, const Vector &player_dir, float view_height, bool clamp, bool drawShadow, unsigned textureSubdivisionDepth)
 {
     if (!sprite3d)
         return;
@@ -1126,7 +1126,7 @@ void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &p
         {
             drawProjectedTexturedTriangle(draw, vertices, uv, screenSize, texture,
                                           texture_width, texture_height, triangle.color,
-                                          triangle.wireframe);
+                                          triangle.wireframe, textureSubdivisionDepth);
         }
         else
         {

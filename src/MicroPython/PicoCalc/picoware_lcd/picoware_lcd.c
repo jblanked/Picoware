@@ -2367,17 +2367,25 @@ void lcd_textured_triangle(float x1, float y1, float u1, float v1,
                 tv = texture_height - 1;
             const uint16_t texel = texture[(size_t)tv * texture_width + tu];
 
-            // Modulate texel by tint, keep RGB565
-            const uint8_t tr5 = (texel >> 11) & 0x1F;
-            const uint8_t tg6 = (texel >> 5) & 0x3F;
-            const uint8_t tb5 = texel & 0x1F;
-            const uint16_t tr8 = (uint16_t)((tr5 << 3) | (tr5 >> 2));
-            const uint16_t tg8 = (uint16_t)((tg6 << 2) | (tg6 >> 4));
-            const uint16_t tb8 = (uint16_t)((tb5 << 3) | (tb5 >> 2));
-            const uint16_t mod_r5 = (uint16_t)((tint_r8 * tr8) / 2040);
-            const uint16_t mod_g6 = (uint16_t)((tint_g8 * tg8) / 1020);
-            const uint16_t mod_b5 = (uint16_t)((tint_b8 * tb8) / 2040);
-            line_buffer[col] = rgb565_to_lcd_pixel((mod_r5 << 11) | (mod_g6 << 5) | mod_b5);
+            if (tint == 0xFFFF)
+            {
+                line_buffer[col] = rgb565_to_lcd_pixel(texel);
+            }
+            else
+            {
+                // Modulate texel by tint, keep RGB565
+                const uint8_t tr5 = (texel >> 11) & 0x1F;
+                const uint8_t tg6 = (texel >> 5) & 0x3F;
+                const uint8_t tb5 = texel & 0x1F;
+                const uint16_t tr8 = (uint16_t)((tr5 << 3) | (tr5 >> 2));
+                const uint16_t tg8 = (uint16_t)((tg6 << 2) | (tg6 >> 4));
+                const uint16_t tb8 = (uint16_t)((tb5 << 3) | (tb5 >> 2));
+                const uint16_t mod_r5 = (uint16_t)((tint_r8 * tr8) / 2040);
+                const uint16_t mod_g6 = (uint16_t)((tint_g8 * tg8) / 1020);
+                const uint16_t mod_b5 = (uint16_t)((tint_b8 * tb8) / 2040);
+                line_buffer[col] = rgb565_to_lcd_pixel(
+                    (mod_r5 << 11) | (mod_g6 << 5) | mod_b5);
+            }
 
             u_cur += u_step;
             v_cur += v_step;

@@ -66,6 +66,7 @@ public:
     Scenery scenery;
 
 private:
+    static const float uvSampleWeights[13][3];
     struct TexturedVertex
     {
         Vector position;
@@ -74,8 +75,8 @@ private:
     };
     bool projectBillboard(const Camera &cam, const Vector &epos, float world_height,
                           int16_t &out_x, int16_t &out_y, uint16_t &out_w, uint16_t &out_h);
-    int clipTexturedPolygon(const TexturedVertex *input, int input_count,
-                            TexturedVertex *output, const Vector &normal, float offset);
+    int clipTexturedPolygon(TexturedVertex *&input, int input_count,
+                           TexturedVertex *&output, const Vector &normal, float offset);
     void drawProjectedTriangle(Draw *draw, const Vector vertices[3], const Vector &screen, uint16_t color, bool wireframe, bool clamp, uint8_t alpha = 255);
     void drawProjectedTexturedTriangle(Draw *draw, const Vector vertices[3], const float uv[6], const Vector &screen,
                                        const uint16_t *texture, uint16_t texture_width, uint16_t texture_height,
@@ -93,8 +94,8 @@ private:
     int projectionProject(const Vector triangle[3], float width, float height, bool clamp, Vector output[ENGINE_MAX_PROJECTION_VERTICES]);
     Vector projectTexturedVertex(const Vector &vertex, const Vector &screen);
     bool sortOrderChanged(const Camera &camera);
-    float texturedTriangleUvError(const Vector vertices[3], const float uv[6],
-                                  uint16_t texture_width, uint16_t texture_height);
+    bool needsTextureSubdivision(const Vector vertices[3], const float uv[6],
+                                 uint16_t texture_width, uint16_t texture_height, float max_uv_error);
     bool isOnScreen(const Entity *entity, const Camera &camera, const Vector &screen, const Vector &game_position) const;
     bool clearAllowed;
     Game *gameRef;
@@ -118,6 +119,4 @@ private:
     // Callback Functions
     CallbackLevel _start;
     CallbackLevel _stop;
-    const float uvSampleWeights[13][3] = {
-        {0.75f, 0.25f, 0.0f}, {0.5f, 0.5f, 0.0f}, {0.25f, 0.75f, 0.0f}, {0.0f, 0.75f, 0.25f}, {0.0f, 0.5f, 0.5f}, {0.0f, 0.25f, 0.75f}, {0.25f, 0.0f, 0.75f}, {0.5f, 0.0f, 0.5f}, {0.75f, 0.0f, 0.25f}, {2.0f / 3.0f, 1.0f / 6.0f, 1.0f / 6.0f}, {1.0f / 6.0f, 2.0f / 3.0f, 1.0f / 6.0f}, {1.0f / 6.0f, 1.0f / 6.0f, 2.0f / 3.0f}, {1.0f / 3.0f, 1.0f / 3.0f, 1.0f / 3.0f}};
 };

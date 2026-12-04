@@ -10,6 +10,21 @@
 #include ENGINE_LOG_INCLUDE
 #endif
 
+const float Level::uvSampleWeights[13][3] = {
+    {0.75f, 0.25f, 0.0f},
+    {0.5f, 0.5f, 0.0f},
+    {0.25f, 0.75f, 0.0f},
+    {0.0f, 0.75f, 0.25f},
+    {0.0f, 0.5f, 0.5f},
+    {0.0f, 0.25f, 0.75f},
+    {0.25f, 0.0f, 0.75f},
+    {0.5f, 0.0f, 0.5f},
+    {0.75f, 0.0f, 0.25f},
+    {2.0f / 3.0f, 1.0f / 6.0f, 1.0f / 6.0f},
+    {1.0f / 6.0f, 2.0f / 3.0f, 1.0f / 6.0f},
+    {1.0f / 6.0f, 1.0f / 6.0f, 2.0f / 3.0f},
+    {1.0f / 3.0f, 1.0f / 3.0f, 1.0f / 3.0f}};
+
 // Default Constructor
 Level::Level()
     : name(""),
@@ -112,20 +127,29 @@ void Level::clear()
     textureCacheCounter = 0;
 }
 
-int Level::clipTexturedPolygon(const TexturedVertex *input, int input_count,
-                               TexturedVertex *output, const Vector &normal, float offset)
+int Level::clipTexturedPolygon(TexturedVertex *&input, int input_count,
+                              TexturedVertex *&output, const Vector &normal, float offset)
 {
+    float distances[ENGINE_MAX_PROJECTION_VERTICES];
+    int inside = 0;
+    for (int i = 0; i < input_count; ++i)
+    {
+        const Vector &v = input[i].position;
+        distances[i] = normal.x * v.x + normal.y * v.y + normal.z * v.z + offset;
+        if (distances[i] >= 0.0f)
+            ++inside;
+    }
+    if (inside == input_count || inside == 0)
+        return inside;
+
     int output_count = 0;
-    TexturedVertex previous = input[input_count - 1];
-    float previous_distance = normal.x * previous.position.x +
-                              normal.y * previous.position.y +
-                              normal.z * previous.position.z + offset;
+    int previous_index = input_count - 1;
     for (int i = 0; i < input_count; ++i)
     {
         const TexturedVertex &current = input[i];
-        const float current_distance = normal.x * current.position.x +
-                                       normal.y * current.position.y +
-                                       normal.z * current.position.z + offset;
+        const TexturedVertex &previous = input[previous_index];
+        const float current_distance = distances[i];
+        const float previous_distance = distances[previous_index];
         if ((current_distance > 0.0f && previous_distance < 0.0f) ||
             (current_distance < 0.0f && previous_distance > 0.0f))
         {
@@ -147,9 +171,11 @@ int Level::clipTexturedPolygon(const TexturedVertex *input, int input_count,
                 return 0;
             output[output_count++] = current;
         }
-        previous = current;
-        previous_distance = current_distance;
+        previous_index = i;
     }
+    TexturedVertex *old_input = input;
+    input = output;
+    output = old_input;
     return output_count;
 }
 
@@ -225,23 +251,18 @@ void Level::drawProjectedTexturedTriangle(Draw *draw, const Vector vertices[3], 
         clipped_count = clipTexturedPolygon(input, clipped_count, output, normal, offset);
         if (clipped_count < 3)
             return;
-        TexturedVertex *previous = input;
-        input = output;
-        output = previous;
     }
 
     for (int fan = 1; fan + 1 < clipped_count; ++fan)
     {
         const int indices[3] = {0, fan, fan + 1};
         Vector triangle_vertices[3];
-        Vector projected[3];
         float projected_uv[6];
         for (int i = 0; i < 3; ++i)
         {
             const int index = indices[i];
             const TexturedVertex &vertex = input[index];
             triangle_vertices[i] = vertex.position;
-            projected[i] = projectTexturedVertex(vertex.position, screen);
             projected_uv[i * 2] = vertex.u;
             projected_uv[i * 2 + 1] = vertex.v;
         }
@@ -250,6 +271,9 @@ void Level::drawProjectedTexturedTriangle(Draw *draw, const Vector vertices[3], 
             texture_width, texture_height, tint, 0, max_depth);
         if (wireframe)
         {
+            Vector projected[3];
+            for (int i = 0; i < 3; ++i)
+                projected[i] = projectTexturedVertex(triangle_vertices[i], screen);
             for (int i = 0; i < 3; ++i)
             {
                 const Vector &a = projected[i];
@@ -297,14 +321,8 @@ void Level::drawSubdividedTexturedTriangle(Draw *draw, const Vector vertices[3],
                                            uint16_t texture_height, uint16_t tint,
                                            unsigned depth, unsigned max_depth, float max_uv_error)
 {
-    Vector projected[3] = {
-        projectTexturedVertex(vertices[0], screen),
-        projectTexturedVertex(vertices[1], screen),
-        projectTexturedVertex(vertices[2], screen)};
-
     if (depth < max_depth &&
-        texturedTriangleUvError(vertices, uv, texture_width, texture_height) >
-            max_uv_error)
+        needsTextureSubdivision(vertices, uv, texture_width, texture_height, max_uv_error))
     {
         const Vector midpoint01(
             (vertices[0].x + vertices[1].x) * 0.5f,
@@ -340,6 +358,11 @@ void Level::drawSubdividedTexturedTriangle(Draw *draw, const Vector vertices[3],
                 texture_width, texture_height, tint, depth + 1, max_depth, max_uv_error);
         return;
     }
+
+    Vector projected[3] = {
+        projectTexturedVertex(vertices[0], screen),
+        projectTexturedVertex(vertices[1], screen),
+        projectTexturedVertex(vertices[2], screen)};
 
     draw->fillTexturedTriangle(projected, uv, texture, texture_width,
                                texture_height, tint);
@@ -1058,8 +1081,8 @@ void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &p
 
             const float delta_x = cx - player_pos.x;
             const float delta_z = cz - player_pos.y;
-            spriteTriangleDepths[sorted_count] = delta_x * player_dir.x + delta_z * player_dir.y;
-            spriteWorldTriangles[sorted_count] = triangle;
+            spriteTriangleDepths[triangle_index] = delta_x * player_dir.x + delta_z * player_dir.y;
+            spriteWorldTriangles[triangle_index] = triangle;
             spriteTriangleOrder[sorted_count] = triangle_index;
             ++sorted_count;
         }
@@ -1069,22 +1092,18 @@ void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &p
             for (uint16_t current = gap; current < sorted_count; ++current)
             {
                 const uint16_t triangle_index = spriteTriangleOrder[current];
-                const float depth = spriteTriangleDepths[current];
-                const Triangle3D world = spriteWorldTriangles[current];
+                const float depth = spriteTriangleDepths[triangle_index];
                 uint16_t insert = current;
-                while (insert >= gap &&
-                       (spriteTriangleDepths[insert - gap] < depth ||
-                        (spriteTriangleDepths[insert - gap] == depth &&
-                         spriteTriangleOrder[insert - gap] > triangle_index)))
+                while (insert >= gap)
                 {
-                    spriteTriangleDepths[insert] = spriteTriangleDepths[insert - gap];
-                    spriteTriangleOrder[insert] = spriteTriangleOrder[insert - gap];
-                    spriteWorldTriangles[insert] = spriteWorldTriangles[insert - gap];
+                    const uint16_t prior = spriteTriangleOrder[insert - gap];
+                    const float prior_depth = spriteTriangleDepths[prior];
+                    if (!(prior_depth < depth || (prior_depth == depth && prior > triangle_index)))
+                        break;
+                    spriteTriangleOrder[insert] = prior;
                     insert -= gap;
                 }
-                spriteTriangleDepths[insert] = depth;
                 spriteTriangleOrder[insert] = triangle_index;
-                spriteWorldTriangles[insert] = world;
             }
         }
         render_count = sorted_count;
@@ -1097,7 +1116,7 @@ void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &p
                                             : draw_index;
         Triangle3D triangle;
         if (sort_triangles)
-            triangle = spriteWorldTriangles[draw_index];
+            triangle = spriteWorldTriangles[triangle_index];
         else if (!sprite3d->getTransformedTriangle(triangle_index, player_pos, triangle, view_height))
             continue;
 
@@ -1189,10 +1208,11 @@ void Level::stop()
     }
 }
 
-float Level::texturedTriangleUvError(const Vector vertices[3], const float uv[6],
-                                     uint16_t texture_width, uint16_t texture_height)
+bool Level::needsTextureSubdivision(const Vector vertices[3], const float uv[6],
+                                    uint16_t texture_width, uint16_t texture_height, float max_uv_error)
 {
-    float maximum_error = 0.0f;
+    const float reciprocal_depth[3] = {
+        1.0f / vertices[0].z, 1.0f / vertices[1].z, 1.0f / vertices[2].z};
     for (int sample = 0; sample < 13; ++sample)
     {
         float inverse_depth = 0.0f;
@@ -1203,7 +1223,7 @@ float Level::texturedTriangleUvError(const Vector vertices[3], const float uv[6]
         for (int i = 0; i < 3; ++i)
         {
             const float weight = uvSampleWeights[sample][i];
-            const float reciprocal_z = 1.0f / vertices[i].z;
+            const float reciprocal_z = reciprocal_depth[i];
             inverse_depth += weight * reciprocal_z;
             affine_u += weight * uv[i * 2];
             affine_v += weight * uv[i * 2 + 1];
@@ -1215,12 +1235,10 @@ float Level::texturedTriangleUvError(const Vector vertices[3], const float uv[6]
             fabsf(affine_u - perspective_u / inverse_depth) * texture_width;
         const float error_v =
             fabsf(affine_v - perspective_v / inverse_depth) * texture_height;
-        if (error_u > maximum_error)
-            maximum_error = error_u;
-        if (error_v > maximum_error)
-            maximum_error = error_v;
+        if (error_u > max_uv_error || error_v > max_uv_error)
+            return true;
     }
-    return maximum_error;
+    return false;
 }
 
 // Update all active entities

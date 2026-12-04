@@ -1203,17 +1203,13 @@ def _run_ir_parity_check():
     """Exercise the simulator's real IR timer waveform and board pins."""
     import sim_runtime
 
-    def forget_board_modules():
-        sys.modules.pop("picoware_boards", None)
-        sys.modules.pop("picoware.system.boards", None)
-        package = sys.modules.get("picoware.system")
-        if package is not None:
-            package.__dict__.pop("boards", None)
+    from picoware.system import boards
 
     old_board = sim_runtime.board
+    old_board_id = boards.BOARD_ID
     try:
         sim_runtime.board = "cardputer"
-        forget_board_modules()
+        boards.BOARD_ID = boards.BOARD_CARDPUTER
         from picoware.system.infrared import (
             InfraredTransmitter,
             Signal,
@@ -1247,13 +1243,13 @@ def _run_ir_parity_check():
             raise RuntimeError("simulator IR waveform does not match raw signal")
 
         sim_runtime.board = "flipper-zero"
-        forget_board_modules()
+        boards.BOARD_ID = boards.BOARD_FLIPPER_ZERO
         rx_pin = _default_rx_pin()
         if getattr(rx_pin, "id", None) != "IR_RX":
             raise RuntimeError("simulator Flipper IR RX pin mismatch")
     finally:
         sim_runtime.board = old_board
-        forget_board_modules()
+        boards.BOARD_ID = old_board_id
     print("[sim-check:ok] infrared timer waveform and board pins")
 
 

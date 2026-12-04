@@ -43,7 +43,8 @@ public:
 
     bool load(Level *level);
     void release();
-    void draw(const Building &building, const Camera &camera, Draw *draw, Game *game);
+    void draw(const Building &building, const Camera &camera, Draw *draw, Game *game,
+              float groundHeight = 0.0f);
     static bool boundsMayBeVisible(const Vector &minimum, const Vector &maximum,
                                    const Vector &cameraPosition, const Vector &cameraDirection,
                                    float cameraHeight, const Vector &screen,

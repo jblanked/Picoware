@@ -35,6 +35,7 @@ Vehicle::Vehicle(PicoGTA *city, const char *vehicleName, Vector position, uint16
         return;
     }
 
+    mesh->setDepthSortEnabled(true);
     mesh->setWireframe(false);
     mesh->setPosition(position);
     sprite_3d = mesh;

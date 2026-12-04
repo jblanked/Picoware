@@ -593,7 +593,7 @@ bool PicoGTA::startGame()
 
     Camera *camera = ENGINE_MEM_NEW Camera(
         Vector(0.0f, 0.0f), Vector(0.0f, 1.0f), Vector(-0.72f, 0.0f),
-        2.2f, 8.2f, CAMERA_THIRD_PERSON);
+        cameraBaseHeight, 8.2f, CAMERA_THIRD_PERSON);
     if (!camera)
         return false;
 
@@ -653,6 +653,8 @@ bool PicoGTA::startGame()
     player->setCity(this);
     player->position.x = Landscape::SIDEWALK_OFFSET;
     player->position.y = -10.0f;
+    landscape.applyRoadElevation(player);
+    camera->height = cameraBaseHeight + player->position.z;
     player->direction.x = 0.0f;
     player->direction.y = 1.0f;
     player->plane.x = -0.72f;
@@ -682,6 +684,7 @@ bool PicoGTA::startGame()
         ENGINE_LOG_INFO("[PicoGTA:startGame] Failed to add player car\n");
         return failStart();
     }
+    syncPlayerCar(player);
 
     for (int i = 0; i < TRAFFIC_COUNT; ++i)
     {
@@ -964,72 +967,68 @@ void PicoGTA::spawnTraffic(int index)
     if (index < 0 || index >= TRAFFIC_COUNT || !traffic[index] || !player)
         return;
 
+    const float edge = Landscape::WORLD_HALF - 4.0f;
+    const float spacing = Landscape::ROAD_SPACING;
     int axis = 0;
     int line = 0;
     int direction = 1;
-    float x = 0.0f;
-    float z = 0.0f;
+    float along = 0.0f;
+    RoadLocation location;
+    bool havePosition = false;
     for (int attempt = 0; attempt < 10; ++attempt)
     {
         axis = (int)cityMap.nextRandom(2);
         line = (int)cityMap.nextRandom((CITY_GRID_LIMIT - 1) * 2 + 1) - (CITY_GRID_LIMIT - 1);
         direction = cityMap.nextRandom(2) == 0 ? 1 : -1;
+        along = axis == 0
+                    ? player->position.y + (float)cityMap.nextRandom(41) - 20.0f
+                    : player->position.x + (float)cityMap.nextRandom(41) - 20.0f;
+        along = clampFloat(along, -edge, edge);
         const float lane = direction == 1 ? -trafficOffset : trafficOffset;
-        if (axis == 0)
-        {
-            x = line * Landscape::ROAD_SPACING + lane;
-            z = player->position.y + (float)cityMap.nextRandom(41) - 20.0f;
-        }
-        else
-        {
-            x = player->position.x + (float)cityMap.nextRandom(41) - 20.0f;
-            z = line * Landscape::ROAD_SPACING + lane;
-        }
-        if (!carBlocked(x, z, index))
+        if (!landscape.sampleRoad(axis, line, along, lane, location))
+            continue;
+        havePosition = true;
+        if (!carBlocked(location.x, location.z, index))
             break;
     }
+    if (!havePosition)
+        return;
 
-    const float edge = Landscape::WORLD_HALF - 4.0f;
-    float tx = 0.0f;
-    float tz = 0.0f;
-    if (axis == 0)
+    float targetAlong = direction == 1
+                            ? ceilf(along / spacing) * spacing
+                            : floorf(along / spacing) * spacing;
+    if (targetAlong < -edge || targetAlong > edge)
     {
-        int j = (int)(direction == 1 ? ceilf(z / Landscape::ROAD_SPACING)
-                                     : floorf(z / Landscape::ROAD_SPACING));
-        tz = j * Landscape::ROAD_SPACING;
-        if (tz < -edge || tz > edge)
-        {
-            direction = -direction;
-            const float lane = direction == 1 ? -trafficOffset : trafficOffset;
-            x = line * Landscape::ROAD_SPACING + lane;
-            j = (int)(direction == 1 ? ceilf(z / Landscape::ROAD_SPACING)
-                                     : floorf(z / Landscape::ROAD_SPACING));
-            tz = j * Landscape::ROAD_SPACING;
-        }
-        tx = x;
+        direction = -direction;
+        const float lane = direction == 1 ? -trafficOffset : trafficOffset;
+        if (!landscape.sampleRoad(axis, line, along, lane, location))
+            return;
+        targetAlong = direction == 1
+                          ? ceilf(along / spacing) * spacing
+                          : floorf(along / spacing) * spacing;
     }
-    else
-    {
-        int i = (int)(direction == 1 ? ceilf(x / Landscape::ROAD_SPACING)
-                                     : floorf(x / Landscape::ROAD_SPACING));
-        tx = i * Landscape::ROAD_SPACING;
-        if (tx < -edge || tx > edge)
-        {
-            direction = -direction;
-            const float lane = direction == 1 ? -trafficOffset : trafficOffset;
-            z = line * Landscape::ROAD_SPACING + lane;
-            i = (int)(direction == 1 ? ceilf(x / Landscape::ROAD_SPACING)
-                                     : floorf(x / Landscape::ROAD_SPACING));
-            tx = i * Landscape::ROAD_SPACING;
-        }
-        tz = z;
-    }
-    x = clampFloat(x, -edge, edge);
-    z = clampFloat(z, -edge, edge);
+    const float lane = direction == 1 ? -trafficOffset : trafficOffset;
+    RoadLocation target;
+    if (!landscape.sampleRoad(axis, line, targetAlong, lane, target))
+        return;
+
     traffic[index]->setTrafficState(index, axis, line, direction, trafficSpeed);
-    traffic[index]->position_set(x, z);
-    traffic[index]->setTarget(tx, tz);
+    traffic[index]->position_set(location.x, location.z);
+    landscape.applyRoadElevation(traffic[index]);
+    traffic[index]->setTarget(target.x, target.z);
     traffic[index]->setTurnCount(0);
+    float directionX = location.tangentX * direction;
+    float directionZ = location.tangentZ * direction;
+    const float directionLength = sqrtf(directionX * directionX + directionZ * directionZ);
+    if (directionLength > 0.0001f)
+    {
+        directionX /= directionLength;
+        directionZ /= directionLength;
+    }
+    traffic[index]->direction.x = directionX;
+    traffic[index]->direction.y = directionZ;
+    traffic[index]->set3DSpriteRotation(
+        atan2f(directionZ, directionX) - cityPi * 0.5f);
     traffic[index]->is_visible = true;
 }
 
@@ -1040,59 +1039,66 @@ void PicoGTA::spawnPerson(int index)
 
     Pedestrian *person = people[index];
     const float offset = (float)cityMap.nextRandom(41) - 20.0f;
-    float along = cityMap.nextRandom(2) == 0 ? -1.0f : 1.0f;
+    int direction = cityMap.nextRandom(2) == 0 ? -1 : 1;
     const int roll = (int)cityMap.nextRandom(4);
     const float edge = Landscape::WORLD_HALF - 4.0f;
-    float x = 0.0f;
-    float z = 0.0f;
+    const float spacing = Landscape::ROAD_SPACING;
+    int axis = 0;
+    int line = 0;
+    float along = 0.0f;
+    float sidewalk = 0.0f;
     if (roll < 2)
     {
-        const int line = cityMap.gridIndex(player->position.x, Landscape::ROAD_SPACING,
-                                           CITY_GRID_LIMIT);
-        x = line * Landscape::ROAD_SPACING +
-            (roll == 0 ? -Landscape::SIDEWALK_OFFSET : Landscape::SIDEWALK_OFFSET);
-        z = player->position.y + offset;
-        int j = (int)(along > 0.0f ? ceilf(z / Landscape::ROAD_SPACING)
-                                   : floorf(z / Landscape::ROAD_SPACING));
-        float tz = j * Landscape::ROAD_SPACING;
-        if (tz < -edge || tz > edge)
-        {
-            along = -along;
-            j = (int)(along > 0.0f ? ceilf(z / Landscape::ROAD_SPACING)
-                                   : floorf(z / Landscape::ROAD_SPACING));
-            tz = j * Landscape::ROAD_SPACING;
-        }
-        person->setDirection(0.0f, along);
-        person->setTarget(x, tz);
+        axis = 0;
+        line = cityMap.gridIndex(player->position.x, Landscape::ROAD_SPACING,
+                                 CITY_GRID_LIMIT);
+        sidewalk = roll == 0 ? -Landscape::SIDEWALK_OFFSET
+                             : Landscape::SIDEWALK_OFFSET;
+        along = clampFloat(player->position.y + offset, -edge, edge);
     }
     else
     {
-        const int line = cityMap.gridIndex(player->position.y, Landscape::ROAD_SPACING,
-                                           CITY_GRID_LIMIT);
-        z = line * Landscape::ROAD_SPACING +
-            (roll == 2 ? -Landscape::SIDEWALK_OFFSET : Landscape::SIDEWALK_OFFSET);
-        x = player->position.x + offset;
-        int i = (int)(along > 0.0f ? ceilf(x / Landscape::ROAD_SPACING)
-                                   : floorf(x / Landscape::ROAD_SPACING));
-        float tx = i * Landscape::ROAD_SPACING;
-        if (tx < -edge || tx > edge)
-        {
-            along = -along;
-            i = (int)(along > 0.0f ? ceilf(x / Landscape::ROAD_SPACING)
-                                   : floorf(x / Landscape::ROAD_SPACING));
-            tx = i * Landscape::ROAD_SPACING;
-        }
-        person->setDirection(along, 0.0f);
-        person->setTarget(tx, z);
+        axis = 1;
+        line = cityMap.gridIndex(player->position.y, Landscape::ROAD_SPACING,
+                                 CITY_GRID_LIMIT);
+        sidewalk = roll == 2 ? -Landscape::SIDEWALK_OFFSET
+                             : Landscape::SIDEWALK_OFFSET;
+        along = clampFloat(player->position.x + offset, -edge, edge);
     }
 
-    x = clampFloat(x, -edge, edge);
-    z = clampFloat(z, -edge, edge);
-    person->position_set(x, z);
+    RoadLocation location;
+    if (!landscape.sampleRoad(axis, line, along, sidewalk, location))
+        return;
+    float targetAlong = direction > 0
+                            ? ceilf(along / spacing) * spacing
+                            : floorf(along / spacing) * spacing;
+    if (targetAlong < -edge || targetAlong > edge)
+    {
+        direction = -direction;
+        targetAlong = direction > 0
+                          ? ceilf(along / spacing) * spacing
+                          : floorf(along / spacing) * spacing;
+    }
+    RoadLocation target;
+    if (!landscape.sampleRoad(axis, line, targetAlong, sidewalk, target))
+        return;
+
+    person->position_set(location.x, location.z);
+    landscape.applyRoadElevation(person);
+    float directionX = location.tangentX * direction;
+    float directionZ = location.tangentZ * direction;
+    const float directionLength = sqrtf(directionX * directionX + directionZ * directionZ);
+    if (directionLength > 0.0001f)
+    {
+        directionX /= directionLength;
+        directionZ /= directionLength;
+    }
+    person->setDirection(directionX, directionZ);
+    person->setTarget(target.x, target.z);
     person->setLeg(0);
     person->setTurnCount(0);
     person->set3DSpriteRotation(
-        atan2f(person->getDirectionZ(), person->getDirectionX()) - cityPi * 0.5f);
+        atan2f(directionZ, directionX) - cityPi * 0.5f);
     person->is_visible = true;
 }
 
@@ -1108,6 +1114,12 @@ void PicoGTA::updatePlayer(Player *activePlayer, Game *game)
         driveCar(activePlayer, game);
     else
         walkPlayer(activePlayer, game);
+    landscape.applyRoadElevation(activePlayer);
+    Camera *camera = game->getCamera();
+    if (camera)
+        camera->height = cameraBaseHeight + activePlayer->position.z;
+    if (inCar)
+        syncPlayerCar(activePlayer);
     landscape.update(activePlayer);
 }
 
@@ -1204,8 +1216,10 @@ void PicoGTA::walkPlayer(Player *activePlayer, Game *game)
     const float dz = sinf(movementHeading);
     const float oldX = activePlayer->position.x;
     const float oldZ = activePlayer->position.y;
-    const float nextX = oldX + dx * speed;
-    const float nextZ = oldZ + dz * speed;
+    const float grade = landscape.roadGradeAt(oldX, oldZ, dx, dz);
+    const float movementSpeed = speed * clampFloat(1.0f - grade * 0.25f, 0.85f, 1.15f);
+    const float nextX = oldX + dx * movementSpeed;
+    const float nextZ = oldZ + dz * movementSpeed;
     if (!landscape.blocked(nextX, nextZ, false, oldX, oldZ) &&
         !carBlocked(nextX, nextZ, TRAFFIC_COUNT))
     {
@@ -1294,8 +1308,13 @@ void PicoGTA::driveCar(Player *activePlayer, Game *game)
     const float dz = sinf(heading);
     const float oldX = activePlayer->position.x;
     const float oldZ = activePlayer->position.y;
-    const float nextX = oldX + dx * speed;
-    const float nextZ = oldZ + dz * speed;
+    const float travelDirection = speed < 0.0f ? -1.0f : 1.0f;
+    const float grade = landscape.roadGradeAt(
+        oldX, oldZ, dx * travelDirection, dz * travelDirection);
+    const float movementSpeed =
+        speed * clampFloat(1.0f - grade * 0.25f, 0.85f, 1.15f);
+    const float nextX = oldX + dx * movementSpeed;
+    const float nextZ = oldZ + dz * movementSpeed;
     if (!landscape.blocked(nextX, nextZ, true, oldX, oldZ) &&
         !carBlocked(nextX, nextZ, TRAFFIC_COUNT))
     {
@@ -1318,7 +1337,6 @@ void PicoGTA::driveCar(Player *activePlayer, Game *game)
     activePlayer->plane.x = -0.72f;
     activePlayer->plane.y = 0.0f;
     activePlayer->set3DSpriteRotation(atan2f(dz, dx) - cityPi * 0.5f);
-    syncPlayerCar(activePlayer);
     updateCameraDistance();
 }
 
@@ -1352,8 +1370,7 @@ void PicoGTA::syncPlayerCar(Player *activePlayer)
         return;
     const float dx = cosf(heading);
     const float dz = sinf(heading);
-    playerCar->position.x = activePlayer->position.x;
-    playerCar->position.y = activePlayer->position.y;
+    playerCar->position_set(activePlayer->position);
     playerCar->direction.x = dx;
     playerCar->direction.y = dz;
     playerCar->plane.x = -0.72f;
@@ -1381,164 +1398,187 @@ void PicoGTA::updateTraffic(Vehicle *car)
         return;
 
     int axis = car->getTrafficAxis();
+    int line = car->getTrafficLine();
     int direction = car->getTrafficDirection();
+    if ((axis != 0 && axis != 1) || direction == 0)
+    {
+        spawnTraffic(index);
+        return;
+    }
+    direction = direction > 0 ? 1 : -1;
     const float trafficSpeed = car->getTrafficSpeed();
-    // exact axis vectors; no float epsilon in reached checks
-    float dx, dz;
-    if (axis == 0)
-        dx = 0.0f, dz = direction == 1 ? 1.0f : -1.0f;
-    else
-        dx = direction == 1 ? 1.0f : -1.0f, dz = 0.0f;
+    const float spacing = Landscape::ROAD_SPACING;
+    const float edge = Landscape::WORLD_HALF - 4.0f;
     const float oldX = car->position.x;
     const float oldZ = car->position.y;
-    float nextX = oldX + dx * trafficSpeed;
-    float nextZ = oldZ + dz * trafficSpeed;
-    if (!landscape.blocked(nextX, nextZ, true, oldX, oldZ) &&
-        !carBlocked(nextX, nextZ, index))
+    float along = axis == 0 ? oldZ : oldX;
+    RoadLocation centerLine;
+    if (!landscape.sampleRoad(axis, line, along, 0.0f, centerLine))
     {
-        car->position_set(nextX, nextZ);
+        spawnTraffic(index);
+        return;
+    }
+
+    const float crossOffset =
+        axis == 0 ? oldX - centerLine.x : oldZ - centerLine.z;
+    float lane = crossOffset >= 0.0f ? trafficOffset : -trafficOffset;
+    RoadLocation current;
+    if (!landscape.sampleRoad(axis, line, along, lane, current))
+    {
+        spawnTraffic(index);
+        return;
+    }
+
+    float directionX = current.tangentX * direction;
+    float directionZ = current.tangentZ * direction;
+    const float directionLength = sqrtf(directionX * directionX + directionZ * directionZ);
+    if (directionLength > 0.0001f)
+    {
+        directionX /= directionLength;
+        directionZ /= directionLength;
+    }
+    const float grade = landscape.roadGradeAt(oldX, oldZ, directionX, directionZ);
+    const float step = trafficSpeed * clampFloat(1.0f - grade * 0.25f, 0.85f, 1.15f);
+    float nextAlong = along + direction * step;
+    RoadLocation next;
+    bool canMove =
+        landscape.sampleRoad(axis, line, nextAlong, lane, next) &&
+        !landscape.blocked(next.x, next.z, true, oldX, oldZ) &&
+        !carBlocked(next.x, next.z, index);
+    float targetAlong = axis == 0 ? car->end_position.y : car->end_position.x;
+
+    if (!canMove)
+    {
+        direction = -direction;
+        nextAlong = along + direction * step;
+        canMove =
+            landscape.sampleRoad(axis, line, nextAlong, lane, next) &&
+            !landscape.blocked(next.x, next.z, true, oldX, oldZ) &&
+            !carBlocked(next.x, next.z, index);
+        if (!canMove)
+        {
+            nextAlong = along;
+            if (!landscape.sampleRoad(axis, line, nextAlong, lane, next))
+            {
+                spawnTraffic(index);
+                return;
+            }
+        }
+
+        targetAlong = direction > 0
+                          ? ceilf(along / spacing) * spacing
+                          : floorf(along / spacing) * spacing;
+        if (fabsf(targetAlong - along) < 0.001f)
+            targetAlong += direction * spacing;
+        if (targetAlong < -edge || targetAlong > edge)
+            targetAlong = along;
+        RoadLocation target;
+        if (landscape.sampleRoad(axis, line, targetAlong, lane, target))
+            car->setTarget(target.x, target.z);
     }
     else
     {
-        direction = -direction;
-        if (axis == 0)
-            dx = 0.0f, dz = direction == 1 ? 1.0f : -1.0f;
-        else
-            dx = direction == 1 ? 1.0f : -1.0f, dz = 0.0f;
-        nextX = oldX + dx * trafficSpeed;
-        nextZ = oldZ + dz * trafficSpeed;
-        car->position_set(nextX, nextZ);
-        // target the intersection behind in the new direction
-        const float spacing = Landscape::ROAD_SPACING;
-        if (axis == 0)
+        const bool reached = direction > 0
+                                 ? nextAlong >= targetAlong - 0.001f
+                                 : nextAlong <= targetAlong + 0.001f;
+        if (reached)
         {
-            const int j = (int)(direction == 1
-                                    ? ceilf(nextZ / spacing)
-                                    : floorf(nextZ / spacing));
-            car->setTarget(nextX, j * spacing);
+            nextAlong = targetAlong;
+            const int intersection = (int)roundf(nextAlong / spacing);
+            const uint32_t roll =
+                cityMap.cellHash(index, car->getTurnCount(), axis == 0 ? 5 : 11);
+            const int choice = (int)(roll % 4);
+            int newAxis = axis;
+            int newLine = line;
+            int newDirection = direction;
+            float newAlong = nextAlong;
+            float newTargetAlong = nextAlong;
+            if (choice == 0 || choice == 1)
+            {
+                const int ahead = choice == 0 ? direction : -direction;
+                newDirection = ahead;
+                newTargetAlong = (intersection + newDirection) * spacing;
+                if (newTargetAlong < -edge || newTargetAlong > edge)
+                {
+                    newDirection = -direction;
+                    newTargetAlong = (intersection + newDirection) * spacing;
+                }
+            }
+            else
+            {
+                newDirection = choice == 2 ? direction : -direction;
+                if (axis == 0)
+                {
+                    newAxis = 1;
+                    newLine = intersection;
+                    newAlong = line * spacing;
+                }
+                else
+                {
+                    newAxis = 0;
+                    newLine = intersection;
+                    newAlong = line * spacing;
+                }
+                newTargetAlong = (line + newDirection) * spacing;
+                if (newTargetAlong < -edge || newTargetAlong > edge)
+                {
+                    newDirection = -newDirection;
+                    newTargetAlong = (line + newDirection) * spacing;
+                }
+            }
+
+            axis = newAxis;
+            line = newLine;
+            direction = newDirection;
+            along = newAlong;
+            lane = direction > 0 ? -trafficOffset : trafficOffset;
+            if (!landscape.sampleRoad(axis, line, along, lane, next))
+            {
+                spawnTraffic(index);
+                return;
+            }
+
+            RoadLocation target;
+            if (!landscape.sampleRoad(axis, line, newTargetAlong, lane, target))
+            {
+                spawnTraffic(index);
+                return;
+            }
+            targetAlong = newTargetAlong;
+            car->setTarget(target.x, target.z);
+            car->setTurnCount(car->getTurnCount() + 1);
         }
         else
         {
-            const int i = (int)(direction == 1
-                                    ? ceilf(nextX / spacing)
-                                    : floorf(nextX / spacing));
-            car->setTarget(i * spacing, nextZ);
+            along = nextAlong;
         }
     }
 
-    const float tx = car->end_position.x;
-    const float tz = car->end_position.y;
-    const bool reached =
-        (dx > 0.0f && nextX >= tx) || (dx < 0.0f && nextX <= tx) ||
-        (dz > 0.0f && nextZ >= tz) || (dz < 0.0f && nextZ <= tz);
+    car->setTrafficState(index, axis, line, direction, trafficSpeed);
+    car->position_set(next.x, next.z);
+    landscape.applyRoadElevation(car);
 
-    if (reached)
+    RoadLocation facing;
+    const float facingAlong = axis == 0 ? car->position.y : car->position.x;
+    if (!landscape.sampleRoad(axis, line, facingAlong, lane, facing))
+        facing = next;
+    directionX = facing.tangentX * direction;
+    directionZ = facing.tangentZ * direction;
+    const float facingLength = sqrtf(directionX * directionX + directionZ * directionZ);
+    if (facingLength > 0.0001f)
     {
-        const float edge = Landscape::WORLD_HALF - 4.0f;
-        const float spacing = Landscape::ROAD_SPACING;
-        int newAxis = axis;
-        int newDirection = direction;
-        int newLine = car->getTrafficLine();
-        float nx = nextX;
-        float nz = nextZ;
-        if (axis == 0)
-        {
-            // at intersection; pick next leg for this car
-            const int v = car->getTrafficLine();
-            const int j = (int)(nextZ / spacing + (nextZ > 0.0f ? 0.5f : -0.5f));
-            const uint32_t roll = cityMap.cellHash(index, car->getTurnCount(), 5);
-            const int choice = (int)(roll % 4);
-            if (choice == 0 || choice == 1)
-            {
-                const int ahead = choice == 0 ? direction : -direction;
-                nz = (j + ahead) * spacing;
-                nx = v * spacing + (ahead == 1 ? -trafficOffset : trafficOffset);
-                newDirection = ahead;
-                if (nz < -edge || nz > edge)
-                {
-                    newDirection = -direction;
-                    nz = (j - direction) * spacing;
-                    nx = v * spacing + (newDirection == 1 ? -trafficOffset : trafficOffset);
-                }
-            }
-            else
-            {
-                // turn: switch to perpendicular road
-                int ndir = choice == 2 ? (direction == 1 ? 1 : -1)
-                                       : (direction == 1 ? -1 : 1);
-                nx = (v + ndir) * spacing;
-                nz = j * spacing + (ndir == 1 ? -trafficOffset : trafficOffset);
-                if (nx < -edge || nx > edge)
-                {
-                    ndir = -ndir;
-                    nx = (v + ndir) * spacing;
-                    nz = j * spacing + (ndir == 1 ? -trafficOffset : trafficOffset);
-                }
-                newAxis = 1;
-                newLine = j;
-                newDirection = ndir;
-            }
-        }
-        else
-        {
-            // at intersection; pick next leg for this car
-            const int v = car->getTrafficLine();
-            const int i = (int)(nextX / spacing + (nextX > 0.0f ? 0.5f : -0.5f));
-            const uint32_t roll = cityMap.cellHash(index, car->getTurnCount(), 11);
-            const int choice = (int)(roll % 4);
-            if (choice == 0 || choice == 1)
-            {
-                const int ahead = choice == 0 ? direction : -direction;
-                nx = (i + ahead) * spacing;
-                nz = v * spacing + (ahead == 1 ? -trafficOffset : trafficOffset);
-                newDirection = ahead;
-                if (nx < -edge || nx > edge)
-                {
-                    newDirection = -direction;
-                    nx = (i - direction) * spacing;
-                    nz = v * spacing + (newDirection == 1 ? -trafficOffset : trafficOffset);
-                }
-            }
-            else
-            {
-                // turn: switch to perpendicular road
-                int ndir = choice == 2 ? (direction == 1 ? 1 : -1)
-                                       : (direction == 1 ? -1 : 1);
-                nx = i * spacing + (ndir == 1 ? -trafficOffset : trafficOffset);
-                nz = (v + ndir) * spacing;
-                if (nx < -edge || nx > edge)
-                {
-                    ndir = -ndir;
-                    nx = i * spacing + (ndir == 1 ? -trafficOffset : trafficOffset);
-                    nz = (v + ndir) * spacing;
-                }
-                newAxis = 0;
-                newLine = i;
-                newDirection = ndir;
-            }
-        }
-
-        car->setTrafficState(index, newAxis, newLine, newDirection, trafficSpeed);
-        car->setTarget(nx, nz);
-        car->setTurnCount(car->getTurnCount() + 1);
-        axis = newAxis;
-        direction = newDirection;
-        if (axis == 0)
-            dx = 0.0f, dz = direction == 1 ? 1.0f : -1.0f;
-        else
-            dx = direction == 1 ? 1.0f : -1.0f, dz = 0.0f;
+        directionX /= facingLength;
+        directionZ /= facingLength;
     }
-
-    car->setTrafficState(index, axis, car->getTrafficLine(), direction, trafficSpeed);
-    car->direction.x = dx;
-    car->direction.y = dz;
+    car->direction.x = directionX;
+    car->direction.y = directionZ;
     car->plane.x = -0.72f;
     car->plane.y = 0.0f;
-    car->set3DSpriteRotation(atan2f(dz, dx) - cityPi * 0.5f);
+    car->set3DSpriteRotation(
+        atan2f(directionZ, directionX) - cityPi * 0.5f);
 
     const float offsetX = absoluteFloat(car->position.x - player->position.x);
     const float offsetZ = absoluteFloat(car->position.y - player->position.y);
-    const float edge = Landscape::WORLD_HALF - 4.0f;
     if (offsetX > recycleDistance || offsetZ > recycleDistance ||
         car->position.x < -edge || car->position.x > edge ||
         car->position.y < -edge || car->position.y > edge)
@@ -1566,6 +1606,7 @@ void PicoGTA::updatePerson(Pedestrian *person)
 
     float directionX = person->getDirectionX();
     float directionZ = person->getDirectionZ();
+    const bool vertical = absoluteFloat(directionZ) >= absoluteFloat(directionX);
     const float speed = person->getWalkSpeed();
     const float positionX = person->position.x;
     const float positionZ = person->position.y;
@@ -1575,11 +1616,56 @@ void PicoGTA::updatePerson(Pedestrian *person)
     float forwardStep = speed;
     if (sidestepping)
     {
-        const float remaining = directionX != 0.0f
-                                    ? absoluteFloat(tx - positionX)
-                                    : absoluteFloat(tz - positionZ);
+        const float remaining = vertical
+                                    ? absoluteFloat(tz - positionZ)
+                                    : absoluteFloat(tx - positionX);
         if (remaining < forwardStep)
             forwardStep = remaining;
+    }
+
+    const int roadAxis = vertical ? 0 : 1;
+    const float roadAlong = vertical ? positionZ : positionX;
+    const float roadAcross = vertical ? positionX : positionZ;
+    int roadLine = (int)roundf(roadAcross / Landscape::ROAD_SPACING);
+    if (roadLine < -Map::ROAD_GRID_LIMIT)
+        roadLine = -Map::ROAD_GRID_LIMIT;
+    else if (roadLine > Map::ROAD_GRID_LIMIT)
+        roadLine = Map::ROAD_GRID_LIMIT;
+    const float roadDirection =
+        (vertical ? directionZ : directionX) >= 0.0f ? 1.0f : -1.0f;
+    float sidewalkLane = 0.0f;
+    RoadLocation pathNext;
+    bool pathStepValid = false;
+    const bool followsRoad = person->getLeg() == 0 && !sidestepping;
+    if (followsRoad)
+    {
+        RoadLocation center;
+        if (landscape.sampleRoad(roadAxis, roadLine, roadAlong, 0.0f, center))
+        {
+            const float crossOffset =
+                vertical ? positionX - center.x : positionZ - center.z;
+            sidewalkLane = crossOffset >= 0.0f
+                               ? Landscape::SIDEWALK_OFFSET
+                               : -Landscape::SIDEWALK_OFFSET;
+            RoadLocation currentPath;
+            if (landscape.sampleRoad(roadAxis, roadLine, roadAlong,
+                                     sidewalkLane, currentPath))
+            {
+                directionX = currentPath.tangentX * roadDirection;
+                directionZ = currentPath.tangentZ * roadDirection;
+                const float directionLength =
+                    sqrtf(directionX * directionX + directionZ * directionZ);
+                if (directionLength > 0.0001f)
+                {
+                    directionX /= directionLength;
+                    directionZ /= directionLength;
+                }
+                person->setDirection(directionX, directionZ);
+                const float nextAlong = roadAlong + roadDirection * forwardStep;
+                pathStepValid = landscape.sampleRoad(
+                    roadAxis, roadLine, nextAlong, sidewalkLane, pathNext);
+            }
+        }
     }
 
     float stepX = directionX * forwardStep;
@@ -1587,6 +1673,11 @@ void PicoGTA::updatePerson(Pedestrian *person)
     float sidestepChange = 0.0f;
     const float rightX = directionZ;
     const float rightZ = -directionX;
+    if (followsRoad && pathStepValid)
+    {
+        stepX = pathNext.x - positionX;
+        stepZ = pathNext.z - positionZ;
+    }
     const float sidestepDistance = 0.90f;
     if (sidestepping)
     {
@@ -1615,12 +1706,26 @@ void PicoGTA::updatePerson(Pedestrian *person)
         }
     }
 
-    const float x = positionX + stepX;
-    const float z = positionZ + stepZ;
+    float x = positionX + stepX;
+    float z = positionZ + stepZ;
 
     const bool reached = !sidestepping &&
-                         ((directionX > 0.0f && x >= tx) || (directionX < 0.0f && x <= tx) ||
-                          (directionZ > 0.0f && z >= tz) || (directionZ < 0.0f && z <= tz));
+                         (vertical
+                              ? ((directionZ > 0.0f && z >= tz) ||
+                                 (directionZ < 0.0f && z <= tz))
+                              : ((directionX > 0.0f && x >= tx) ||
+                                 (directionX < 0.0f && x <= tx)));
+    if (reached && followsRoad)
+    {
+        RoadLocation endpoint;
+        const float targetAlong = vertical ? tz : tx;
+        if (landscape.sampleRoad(roadAxis, roadLine, targetAlong,
+                                 sidewalkLane, endpoint))
+        {
+            x = endpoint.x;
+            z = endpoint.z;
+        }
+    }
 
     if (reached)
     {
@@ -1637,7 +1742,7 @@ void PicoGTA::updatePerson(Pedestrian *person)
             const int side = (int)(cityMap.cellHash(index, person->getTurnCount(), 9) % 2) == 0
                                  ? -1
                                  : 1;
-            if (directionZ != 0.0f)
+            if (vertical)
             {
                 const int v = (int)(x / spacing + (x > 0.0f ? 0.5f : -0.5f));
                 ndx = (float)side;
@@ -1655,7 +1760,7 @@ void PicoGTA::updatePerson(Pedestrian *person)
             {
                 ndx = -ndx;
                 ndz = -ndz;
-                if (directionZ != 0.0f)
+                if (vertical)
                 {
                     const int v = (int)(x / spacing + (x > 0.0f ? 0.5f : -0.5f));
                     nx = (v - side) * spacing;
@@ -1667,7 +1772,7 @@ void PicoGTA::updatePerson(Pedestrian *person)
                 }
             }
         }
-        else if (directionZ != 0.0f)
+        else if (vertical)
         {
             // reached intersection; pick next leg for this person
             const uint32_t roll = cityMap.cellHash(index, person->getTurnCount(), 5);
@@ -1744,6 +1849,22 @@ void PicoGTA::updatePerson(Pedestrian *person)
     }
 
     person->position_set(x, z);
+    landscape.applyRoadElevation(person);
+    if (followsRoad && pathStepValid && !reached)
+    {
+        directionX = pathNext.tangentX * roadDirection;
+        directionZ = pathNext.tangentZ * roadDirection;
+        const float directionLength =
+            sqrtf(directionX * directionX + directionZ * directionZ);
+        if (directionLength > 0.0001f)
+        {
+            directionX /= directionLength;
+            directionZ /= directionLength;
+        }
+        person->setDirection(directionX, directionZ);
+        person->set3DSpriteRotation(
+            atan2f(directionZ, directionX) - cityPi * 0.5f);
+    }
     if (sidestepping)
         person->setSidestepOffset(person->getSidestepOffset() + sidestepChange);
 
@@ -1839,36 +1960,100 @@ void PicoGTA::drawMinimap(Draw *canvas)
     const int thickness = maxFloat(1.0f, (float)scaleY(canvas, 2.0f));
     drawFillRect(canvas, left, top, size, size, Landscape::COLOR_BLACK);
 
-    int first = (int)ceilf((centerX - minimapRange) / Landscape::ROAD_SPACING);
-    int last = (int)floorf((centerX + minimapRange) / Landscape::ROAD_SPACING);
-    for (int index = first; index <= last; ++index)
+    auto drawRoadLine = [&](float x0, float z0, float x1, float z1, uint16_t color)
     {
-        const float line = index * Landscape::ROAD_SPACING;
-        if (line < -Landscape::WORLD_HALF || line > Landscape::WORLD_HALF)
-            continue;
-        const int x = (int)(middleX + (line - centerX) * step - thickness / 2);
-        const int clippedLeft = x < left ? left : x;
-        const int right = x + thickness;
-        const int clippedRight = right > left + size ? left + size : right;
-        if (clippedRight > clippedLeft)
-            drawFillRect(canvas, clippedLeft, top, clippedRight - clippedLeft,
-                         size, Landscape::COLOR_HORIZON);
-    }
+        int pixelX = (int)roundf(middleX + (x0 - centerX) * step);
+        int pixelZ = (int)roundf(middleZ + (z0 - centerZ) * step);
+        const int endX = (int)roundf(middleX + (x1 - centerX) * step);
+        const int endZ = (int)roundf(middleZ + (z1 - centerZ) * step);
+        int deltaX = endX - pixelX;
+        int deltaZ = endZ - pixelZ;
+        const int stepX = deltaX >= 0 ? 1 : -1;
+        const int stepZ = deltaZ >= 0 ? 1 : -1;
+        if (deltaX < 0)
+            deltaX = -deltaX;
+        if (deltaZ < 0)
+            deltaZ = -deltaZ;
+        int error = deltaX - deltaZ;
+        for (;;)
+        {
+            const int half = thickness / 2;
+            const int fillLeft = pixelX - half < left ? left : pixelX - half;
+            const int fillTop = pixelZ - half < top ? top : pixelZ - half;
+            const int fillRight =
+                pixelX - half + thickness > left + size
+                    ? left + size
+                    : pixelX - half + thickness;
+            const int fillBottom =
+                pixelZ - half + thickness > top + size
+                    ? top + size
+                    : pixelZ - half + thickness;
+            if (fillRight > fillLeft && fillBottom > fillTop)
+                drawFillRect(canvas, fillLeft, fillTop, fillRight - fillLeft,
+                             fillBottom - fillTop, color);
+            if (pixelX == endX && pixelZ == endZ)
+                break;
+            const int twiceError = error * 2;
+            if (twiceError > -deltaZ)
+            {
+                error -= deltaZ;
+                pixelX += stepX;
+            }
+            if (twiceError < deltaX)
+            {
+                error += deltaX;
+                pixelZ += stepZ;
+            }
+        }
+    };
 
-    first = (int)ceilf((centerZ - minimapRange) / Landscape::ROAD_SPACING);
-    last = (int)floorf((centerZ + minimapRange) / Landscape::ROAD_SPACING);
-    for (int index = first; index <= last; ++index)
+    const float spacing = Landscape::ROAD_SPACING;
+    for (int axis = 0; axis < 2; ++axis)
     {
-        const float line = index * Landscape::ROAD_SPACING;
-        if (line < -Landscape::WORLD_HALF || line > Landscape::WORLD_HALF)
-            continue;
-        const int y = (int)(middleZ + (line - centerZ) * step - thickness / 2);
-        const int clippedTop = y < top ? top : y;
-        const int bottom = y + thickness;
-        const int clippedBottom = bottom > top + size ? top + size : bottom;
-        if (clippedBottom > clippedTop)
-            drawFillRect(canvas, left, clippedTop, size, clippedBottom - clippedTop,
-                         Landscape::COLOR_HORIZON);
+        const float across = axis == 0 ? centerX : centerZ;
+        const float alongCenter = axis == 0 ? centerZ : centerX;
+        int firstLine = (int)ceilf(
+            (across - minimapRange - Map::ROAD_BEND_AMPLITUDE - 4.0f) / spacing);
+        int lastLine = (int)floorf(
+            (across + minimapRange + Map::ROAD_BEND_AMPLITUDE + 4.0f) / spacing);
+        if (firstLine < -Map::ROAD_GRID_LIMIT)
+            firstLine = -Map::ROAD_GRID_LIMIT;
+        if (lastLine > Map::ROAD_GRID_LIMIT)
+            lastLine = Map::ROAD_GRID_LIMIT;
+
+        int firstSegment =
+            (int)floorf((alongCenter - minimapRange) / spacing) - 1;
+        int lastSegment =
+            (int)floorf((alongCenter + minimapRange) / spacing) + 1;
+        if (firstSegment < -Map::ROAD_GRID_LIMIT)
+            firstSegment = -Map::ROAD_GRID_LIMIT;
+        if (lastSegment >= Map::ROAD_GRID_LIMIT)
+            lastSegment = Map::ROAD_GRID_LIMIT - 1;
+
+        for (int line = firstLine; line <= lastLine; ++line)
+        {
+            for (int segment = firstSegment; segment <= lastSegment; ++segment)
+            {
+                const float start = segment * spacing;
+                RoadLocation previous;
+                if (!landscape.sampleRoad(axis, line, start, 0.0f, previous))
+                    continue;
+                for (int stepIndex = 1; stepIndex <= Map::ROAD_PROFILE_STEPS; ++stepIndex)
+                {
+                    const float along =
+                        start + spacing * stepIndex / Map::ROAD_PROFILE_STEPS;
+                    RoadLocation next;
+                    if (!landscape.sampleRoad(axis, line, along, 0.0f, next))
+                        continue;
+                    const uint16_t color =
+                        next.type == Map::RoadSegmentType::HILL
+                            ? Landscape::COLOR_LINE
+                            : Landscape::COLOR_HORIZON;
+                    drawRoadLine(previous.x, previous.z, next.x, next.z, color);
+                    previous = next;
+                }
+            }
+        }
     }
 
     for (int i = 0; i < landscape.getBuildingCount(); ++i)
@@ -2682,12 +2867,14 @@ void PicoGTA::processMultiplayerMessage(const char *messageText)
     const float rotation = atan2f(dz, dx) - cityPi * 0.5f;
     remote->player->position.x = parsed.x;
     remote->player->position.y = parsed.z;
+    landscape.applyRoadElevation(remote->player);
     remote->player->direction.x = dx;
     remote->player->direction.y = dz;
     remote->player->set3DSpriteRotation(rotation);
     remote->player->is_visible = !parsed.inCar;
     remote->car->position.x = parsed.x;
     remote->car->position.y = parsed.z;
+    landscape.applyRoadElevation(remote->car);
     remote->car->direction.x = dx;
     remote->car->direction.y = dz;
     remote->car->set3DSpriteRotation(rotation);

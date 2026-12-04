@@ -265,7 +265,8 @@ void BuildingModels::rotateTriangle(Triangle3D &t, uint8_t facing)
     }
 }
 
-void BuildingModels::draw(const Building &building, const Camera &camera, Draw *draw, Game *game)
+void BuildingModels::draw(const Building &building, const Camera &camera, Draw *draw,
+                          Game *game, float groundHeight)
 {
     if (!level || !draw || !game || building.type < 0 || building.type >= TYPE_COUNT)
         return;
@@ -276,9 +277,9 @@ void BuildingModels::draw(const Building &building, const Camera &camera, Draw *
 
     const Vector &light = level->getLightDirection();
     const bool drawShadow = level->getShadowColor() != 0 && light.y > 0.01f;
-    const Vector minimum(building.x - building.halfWidth, 0.0f,
+    const Vector minimum(building.x - building.halfWidth, groundHeight,
                          building.z - building.halfDepth);
-    const Vector maximum(building.x + building.halfWidth, building.height,
+    const Vector maximum(building.x + building.halfWidth, building.height + groundHeight,
                          building.z + building.halfDepth);
     if (!boundsMayBeVisible(minimum, maximum, camera.position, camera.direction,
                             camera.height, draw->getDisplaySize(), drawShadow, light))
@@ -286,7 +287,7 @@ void BuildingModels::draw(const Building &building, const Camera &camera, Draw *
 
     if (!reshape(model, building))
         return;
-    model.scratch->positionSet(building.x, building.z, 0.0f);
+    model.scratch->positionSet(building.x, building.z, groundHeight);
     level->render3DSprite(model.scratch, draw, camera.position, camera.direction,
                           camera.height, false, drawShadow);
 }

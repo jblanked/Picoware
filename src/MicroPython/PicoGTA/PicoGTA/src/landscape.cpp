@@ -1,10 +1,111 @@
 #include "landscape.hpp"
-#include "map.hpp"
 #include "road.hpp"
 #include "pico-game-engine/engine/game.hpp"
-#include "pico-game-engine/engine/sprite3d.hpp"
 #include <math.h>
 #include <stdio.h>
+
+namespace
+{
+struct RoadSceneryBounds
+{
+    float minX;
+    float maxX;
+    float minZ;
+    float maxZ;
+};
+
+RoadSceneryBounds getRoadSceneryBounds(int axis, int line, int segment,
+                                       const Map::RoadProfile &profile,
+                                       int part)
+{
+    const float sidewalkEdge =
+        Landscape::SIDEWALK_OFFSET + Landscape::SIDEWALK_WIDTH * 0.5f;
+    float lateralExtent = sidewalkEdge;
+    if (profile.type == Map::RoadSegmentType::BEND)
+        lateralExtent += Map::ROAD_BEND_AMPLITUDE;
+    else if (profile.type == Map::RoadSegmentType::HILL)
+        lateralExtent = Map::ROAD_HILL_BANK_HALF_WIDTH;
+
+    const float lineCenter = line * Landscape::ROAD_SPACING;
+    const float segmentStart = segment * Landscape::ROAD_SPACING;
+    const float segmentEnd = segmentStart + Landscape::ROAD_SPACING;
+    const int worldPart = Road::worldPartForAxis(axis, part);
+    const float partStart =
+        profile.type == Map::RoadSegmentType::HILL
+            ? segmentStart +
+                  Landscape::ROAD_SPACING * worldPart / Road::HILL_PARTS
+            : segmentStart;
+    const float partEnd =
+        profile.type == Map::RoadSegmentType::HILL
+            ? segmentStart +
+                  Landscape::ROAD_SPACING * (worldPart + 1) /
+                      Road::HILL_PARTS
+            : segmentEnd;
+    return {
+        axis == 0 ? lineCenter - lateralExtent : partStart,
+        axis == 0 ? lineCenter + lateralExtent : partEnd,
+        axis == 0 ? partStart : lineCenter - lateralExtent,
+        axis == 0 ? partEnd : lineCenter + lateralExtent};
+}
+
+bool buildingIntersectsHill(const Map &map, float x, float z,
+                            float width, float depth)
+{
+    const float minX = x - width * 0.5f;
+    const float maxX = x + width * 0.5f;
+    const float minZ = z - depth * 0.5f;
+    const float maxZ = z + depth * 0.5f;
+    const float bankHalfWidth = Map::ROAD_HILL_BANK_HALF_WIDTH;
+    const float spacing = Landscape::ROAD_SPACING;
+
+    for (int axis = 0; axis < 2; ++axis)
+    {
+        const float acrossMin = axis == 0 ? minX : minZ;
+        const float acrossMax = axis == 0 ? maxX : maxZ;
+        const float alongMin = axis == 0 ? minZ : minX;
+        const float alongMax = axis == 0 ? maxZ : maxX;
+        int firstLine =
+            (int)floorf((acrossMin - bankHalfWidth) / spacing);
+        int lastLine =
+            (int)floorf((acrossMax + bankHalfWidth) / spacing);
+        int firstSegment = (int)floorf(alongMin / spacing);
+        int lastSegment = (int)floorf(alongMax / spacing);
+
+        if (firstLine < -Map::ROAD_GRID_LIMIT)
+            firstLine = -Map::ROAD_GRID_LIMIT;
+        if (lastLine > Map::ROAD_GRID_LIMIT)
+            lastLine = Map::ROAD_GRID_LIMIT;
+        if (firstSegment < -Map::ROAD_GRID_LIMIT)
+            firstSegment = -Map::ROAD_GRID_LIMIT;
+        if (lastSegment >= Map::ROAD_GRID_LIMIT)
+            lastSegment = Map::ROAD_GRID_LIMIT - 1;
+
+        for (int line = firstLine; line <= lastLine; ++line)
+        {
+            const float lineCenter = line * spacing;
+            if (acrossMin > lineCenter + bankHalfWidth ||
+                acrossMax < lineCenter - bankHalfWidth)
+                continue;
+
+            for (int segment = firstSegment;
+                 segment <= lastSegment; ++segment)
+            {
+                const float segmentStart = segment * spacing;
+                const float segmentEnd = segmentStart + spacing;
+                if (alongMin > segmentEnd || alongMax < segmentStart)
+                    continue;
+
+                Map::RoadProfile profile;
+                if (map.roadProfile(axis, line, segment, 0.5f, profile) &&
+                    profile.type == Map::RoadSegmentType::HILL)
+                    return true;
+            }
+        }
+    }
+
+    return false;
+}
+}
 
 Landscape::Landscape()
     : anchorX(0.0f),
@@ -15,31 +116,16 @@ Landscape::Landscape()
       boxWest(0.0f),
       buildingCount(0),
       buildingSpecCount(0),
-      activeMesh(nullptr),
-      activeTriangleCapacity(0),
-      roadTriangleCapacity(ENGINE_MAX_TRIANGLES_PER_SPRITE < MAX_ROAD_TRIANGLES
-                               ? ENGINE_MAX_TRIANGLES_PER_SPRITE
-                               : MAX_ROAD_TRIANGLES),
-      activeBoundsActive(false),
-      activeBoundsValid(false),
-      activeBoundsMin(),
-      activeBoundsMax(),
-      city(nullptr),
       geometryError(false),
       level(nullptr)
 {
-}
-
-float Landscape::minFloat(float left, float right) const
-{
-    return left < right ? left : right;
 }
 
 bool Landscape::create(Level *level)
 {
     if (!level)
         return false;
-    if (city != nullptr)
+    if (this->level != nullptr)
         return this->level == level;
 
     this->level = level;
@@ -54,48 +140,48 @@ bool Landscape::create(Level *level)
     BuildingSpecPSRAM::retain();
     psramBuildingSpecs = BuildingSpecPSRAM(specBase);
 #endif
-    CallbackEntityDrawGame cityRender;
-    cityRender.fn = &Landscape::renderCallback;
-    cityRender.ctx = this;
-    Entity *entity = ENGINE_MEM_NEW Entity(
-        "Downtown", ENTITY_3D_SPRITE, Vector(0.0f, SCENE_ANCHOR_Z),
-        Vector(WORLD_SIZE, WORLD_SIZE), nullptr, nullptr, nullptr,
-        CallbackEntityGame(), CallbackEntityGame(), CallbackEntityGame(),
-        cityRender, CallbackEntityEntityGame(), false,
-        SPRITE_3D_NONE, COLOR_BLACK);
-    if (!entity)
+    if (!road.load(level))
     {
-        ENGINE_LOG_INFO("[Landscape:create] Failed to create city entity\n");
+        ENGINE_LOG_INFO("[Landscape:create] Failed to load reusable road templates\n");
         release();
         return false;
     }
-
-    roadChunk.mesh = ENGINE_MEM_NEW Sprite3D();
-    if (!roadChunk.mesh)
-    {
-        ENGINE_LOG_INFO("[Landscape:create] Failed to create road mesh\n");
-        ENGINE_MEM_DELETE entity;
-        release();
-        return false;
-    }
-    if (!roadChunk.mesh->reserveTriangles(roadTriangleCapacity))
-    {
-        ENGINE_LOG_INFO("[Landscape:create] Failed to reserve road mesh\n");
-        ENGINE_MEM_DELETE roadChunk.mesh;
-        roadChunk = RenderChunk();
-        ENGINE_MEM_DELETE entity;
-        release();
-        return false;
-    }
-    roadChunk.mesh->setWireframe(false);
-    roadChunk.mesh->setPosition(entity->position);
-    activeMesh = roadChunk.mesh;
-    activeTriangleCapacity = roadTriangleCapacity;
 
     if (!buildingModels.load(level))
     {
-        ENGINE_MEM_DELETE entity;
         ENGINE_LOG_INFO("[Landscape:create] Failed to load shared building models\n");
+        release();
+        return false;
+    }
+
+    roadSceneryCapacity = 0;
+    for (int axis = 0; axis < 2; ++axis)
+    {
+        for (int line = -Map::ROAD_GRID_LIMIT;
+             line <= Map::ROAD_GRID_LIMIT; ++line)
+        {
+            for (int segment = -Map::ROAD_GRID_LIMIT;
+                 segment < Map::ROAD_GRID_LIMIT; ++segment)
+            {
+                Map::RoadProfile profile;
+                if (!map.roadProfile(axis, line, segment, 0.5f, profile))
+                {
+                    ENGINE_LOG_INFO("[Landscape:create] Failed to profile road scenery\n");
+                    release();
+                    return false;
+                }
+                const int parts = profile.type == Map::RoadSegmentType::HILL
+                                      ? Road::HILL_PARTS
+                                      : 1;
+                roadSceneryCapacity += parts * ROAD_SCENERY_KEYS;
+            }
+        }
+    }
+
+    roadSceneryRefs = ENGINE_MEM_NEW uint16_t[roadSceneryCapacity];
+    if (!roadSceneryRefs)
+    {
+        ENGINE_LOG_INFO("[Landscape:create] Failed to allocate road scenery map\n");
         release();
         return false;
     }
@@ -104,123 +190,115 @@ bool Landscape::create(Level *level)
     if (!buildings)
     {
         ENGINE_LOG_INFO("[Landscape:create] Failed to allocate building list\n");
-        ENGINE_MEM_DELETE entity;
         release();
         return false;
     }
 
-    if (!level->scenery.reserve(MAX_BUILDINGS))
+    if (!level->scenery.reserve(MAX_BUILDINGS + roadSceneryCapacity))
     {
         ENGINE_LOG_INFO("[Landscape:create] Failed to reserve scenery\n");
-        ENGINE_MEM_DELETE entity;
         release();
         return false;
     }
-    CallbackSceneryDraw buildingDraw;
-    buildingDraw.fn = &Landscape::buildingCallback;
-    buildingDraw.ctx = this;
-    level->scenery.setDraw(buildingDraw);
+    CallbackSceneryDraw sceneryDraw;
+    sceneryDraw.fn = &Landscape::sceneryCallback;
+    sceneryDraw.ctx = this;
+    level->scenery.setDraw(sceneryDraw);
 
-    entity->is_visible = false;
-
-    const int oldCount = level->getEntityCount();
-    level->entity_add(entity);
-    if (level->getEntityCount() != oldCount + 1)
-    {
-        ENGINE_MEM_DELETE entity;
-        ENGINE_LOG_INFO("[Landscape:create] Failed to add city mesh to level\n");
-        release();
-        return false;
-    }
-
-    city = entity;
     return true;
 }
 
-void Landscape::buildingCallback(int index, Draw *draw, Game *game,
-                                 const Camera &camera, void *context)
+void Landscape::sceneryCallback(int index, Draw *draw, Game *game,
+                                const Camera &camera, void *context)
 {
     Landscape *landscape = static_cast<Landscape *>(context);
-    landscape->buildingModels.draw(landscape->buildings[index], camera, draw, game);
-}
-
-void Landscape::renderCallback(Entity *entity, Draw *draw, Game *game, void *context)
-{
-    (void)entity;
-    Landscape *landscape = static_cast<Landscape *>(context);
-    if (landscape)
-        landscape->renderCity(draw, game);
-}
-
-void Landscape::renderCity(Draw *draw, Game *game)
-{
-    if (!level || !draw || !game)
+    if (!landscape || index < 0)
         return;
 
-    Camera *camera = game->getCamera();
-    if (!camera)
-        return;
-
-    Vector cameraPosition = camera->position;
-    Vector cameraDirection = camera->direction;
-    if (camera->perspective == CAMERA_FIRST_PERSON)
+    if (index < landscape->buildingCount)
     {
-        Entity *player = nullptr;
-        for (int i = 0; i < level->getEntityCount(); ++i)
+        const Building &building = landscape->buildings[index];
+        landscape->buildingModels.draw(
+            building, camera, draw, game,
+            landscape->groundHeightAt(building.x, building.z));
+        return;
+    }
+
+    const int roadIndex = index - landscape->buildingCount;
+    if (!draw || !game || !landscape->level ||
+        !landscape->roadSceneryRefs ||
+        roadIndex >= landscape->roadSceneryCount)
+        return;
+
+    const uint16_t roadReference = landscape->roadSceneryRefs[roadIndex];
+    const int keyIndex = roadReference % ROAD_SCENERY_KEYS;
+    const int part =
+        (roadReference / ROAD_SCENERY_KEYS) % Road::HILL_PARTS;
+    const int roadIndexWithinGrid =
+        roadReference / (ROAD_SCENERY_KEYS * Road::HILL_PARTS);
+    const int segmentsPerLine = 2 * Map::ROAD_GRID_LIMIT;
+    const int linesPerAxis = segmentsPerLine + 1;
+    const int segmentsPerAxis = linesPerAxis * segmentsPerLine;
+    const int axis = roadIndexWithinGrid / segmentsPerAxis;
+    const int withinAxis = roadIndexWithinGrid % segmentsPerAxis;
+    const int line = withinAxis / segmentsPerLine - Map::ROAD_GRID_LIMIT;
+    const int segment = withinAxis % segmentsPerLine - Map::ROAD_GRID_LIMIT;
+
+    Map::RoadProfile profile;
+    if (!landscape->map.roadProfile(axis, line, segment, 0.5f, profile))
+        return;
+    if (profile.type != Map::RoadSegmentType::HILL && part != 0)
+        return;
+
+    const RoadSceneryBounds bounds =
+        getRoadSceneryBounds(axis, line, segment, profile, part);
+    const float keyX[] = {bounds.minX, bounds.minX,
+                          bounds.maxX, bounds.maxX};
+    const float keyZ[] = {bounds.minZ, bounds.maxZ,
+                          bounds.minZ, bounds.maxZ};
+    int farthestKey = 0;
+    float farthestDistance = -1.0f;
+    for (int i = 0; i < ROAD_SCENERY_KEYS; ++i)
+    {
+        const float dx = keyX[i] - camera.position.x;
+        const float dz = keyZ[i] - camera.position.y;
+        const float distance = dx * dx + dz * dz;
+        if (distance > farthestDistance)
         {
-            Entity *candidate = level->getEntity(i);
-            if (candidate && candidate->is_player)
-            {
-                player = candidate;
-                break;
-            }
+            farthestDistance = distance;
+            farthestKey = i;
         }
-        if (!player)
-            return;
-        cameraPosition = player->position;
-        cameraDirection = player->direction;
     }
 
-    const Vector screen = draw->getDisplaySize();
-    const bool drawShadow = level->getShadowColor() != 0 && level->getLightDirection().y > 0.01f;
-    if (roadChunk.mesh && roadChunk.bounds_valid && roadChunk.mesh->getTriangleCount() > 0 &&
-        boundsMayBeVisible(roadChunk.bounds_min, roadChunk.bounds_max, cameraPosition,
-                           cameraDirection, camera->height, screen, drawShadow))
-    {
-        level->render3DSprite(roadChunk.mesh, draw, cameraPosition, cameraDirection,
-                              camera->height, false, drawShadow);
-    }
-}
+    if (keyIndex != farthestKey)
+        return;
 
-bool Landscape::boundsMayBeVisible(const Vector &minimum, const Vector &maximum,
-                                   const Vector &cameraPosition, const Vector &cameraDirection,
-                                   float cameraHeight, const Vector &screen, bool drawShadow) const
-{
-    return BuildingModels::boundsMayBeVisible(minimum, maximum, cameraPosition, cameraDirection,
-                                              cameraHeight, screen, drawShadow,
-                                              level->getLightDirection());
+    const bool drawShadow = landscape->level->getShadowColor() != 0 &&
+                            landscape->level->getLightDirection().y > 0.01f;
+    landscape->road.renderSegmentPart(landscape->map, axis, line, segment,
+                                      part, draw, game, camera, drawShadow);
 }
 
 void Landscape::release()
 {
+    if (roadSceneryRefs)
+    {
+        ENGINE_MEM_DELETE[] roadSceneryRefs;
+        roadSceneryRefs = nullptr;
+    }
     if (buildings)
     {
         ENGINE_MEM_DELETE[] buildings;
         buildings = nullptr;
     }
     buildingModels.release();
-    if (roadChunk.mesh)
-        ENGINE_MEM_DELETE roadChunk.mesh;
-    roadChunk = RenderChunk();
-    activeMesh = nullptr;
-    activeTriangleCapacity = 0;
-    activeBoundsActive = false;
-    activeBoundsValid = false;
+    road.release();
     if (level)
         level->scenery.release();
     level = nullptr;
-    city = nullptr;
     buildingCount = 0;
+    roadSceneryCount = 0;
+    roadSceneryCapacity = 0;
     buildingSpecCount = 0;
 #ifdef ENGINE_USE_PSRAM
     if (psramBuildingSpecs.isValid())
@@ -253,6 +331,43 @@ void Landscape::update(const Entity *player)
         anchorZ = player->position.y;
         fillCity(anchorX, anchorZ);
     }
+}
+
+bool Landscape::sampleRoad(int axis, int line, float along, float lateralOffset,
+                           RoadLocation &out) const
+{
+    return road.samplePath(map, axis, line, along, lateralOffset, out);
+}
+
+float Landscape::groundHeightAt(float x, float z) const
+{
+    RoadLocation location;
+    return road.surfaceAt(map, x, z, location) ? location.height : 0.0f;
+}
+
+float Landscape::roadGradeAt(float x, float z,
+                             float directionX, float directionZ) const
+{
+    return road.gradeAt(map, x, z, directionX, directionZ);
+}
+
+void Landscape::applyRoadElevation(Entity *entity) const
+{
+    if (!entity)
+        return;
+
+    const bool horizontalPositionChanged = entity->hasChangedPosition();
+    const float height = groundHeightAt(entity->position.x, entity->position.y);
+    const bool heightChanged = entity->position.z != height;
+    if (heightChanged)
+        entity->position.z = height;
+    if (heightChanged || horizontalPositionChanged)
+    {
+        entity->moved = true;
+        entity->aabb_dirty = true;
+    }
+    if (entity->has3DSprite())
+        entity->update3DSpritePosition();
 }
 
 bool Landscape::blocked(float x, float z, bool isCar,
@@ -306,240 +421,6 @@ const Building *Landscape::getBuilding(int index) const
     if (index < 0 || index >= buildingCount)
         return nullptr;
     return &buildings[index];
-}
-
-bool Landscape::addSpace(uint16_t triangles)
-{
-    if (!activeMesh ||
-        (uint32_t)activeMesh->getTriangleCount() + triangles > activeTriangleCapacity)
-    {
-        geometryError = true;
-        return false;
-    }
-    return true;
-}
-
-bool Landscape::addTriangle(float x1, float y1, float z1,
-                            float x2, float y2, float z2,
-                            float x3, float y3, float z3, uint16_t color)
-{
-    if (!addSpace(1))
-        return false;
-
-    if (!activeMesh->addTriangle(x1, y1, z1, x2, y2, z2,
-                                 x3, y3, z3, color, false))
-    {
-        geometryError = true;
-        return false;
-    }
-    includeActivePoint(x1, y1, z1);
-    includeActivePoint(x2, y2, z2);
-    includeActivePoint(x3, y3, z3);
-    city->is_visible = true;
-    return true;
-}
-
-void Landscape::includeActivePoint(float x, float y, float z)
-{
-    if (!activeBoundsActive)
-        return;
-
-    const Vector &position = city->position;
-    const Vector point(x + position.x, y + position.z, z + position.y);
-    if (!activeBoundsValid)
-    {
-        activeBoundsMin = point;
-        activeBoundsMax = point;
-        activeBoundsValid = true;
-        return;
-    }
-
-    if (point.x < activeBoundsMin.x)
-        activeBoundsMin.x = point.x;
-    if (point.y < activeBoundsMin.y)
-        activeBoundsMin.y = point.y;
-    if (point.z < activeBoundsMin.z)
-        activeBoundsMin.z = point.z;
-    if (point.x > activeBoundsMax.x)
-        activeBoundsMax.x = point.x;
-    if (point.y > activeBoundsMax.y)
-        activeBoundsMax.y = point.y;
-    if (point.z > activeBoundsMax.z)
-        activeBoundsMax.z = point.z;
-}
-
-bool Landscape::addQuad(float x1, float y1, float z1, float x2, float y2, float z2,
-                        float x3, float y3, float z3, float x4, float y4, float z4,
-                        uint16_t color)
-{
-    const bool firstAdded = addTriangle(x1, y1, z1, x2, y2, z2, x3, y3, z3, color);
-    const bool secondAdded = addTriangle(x1, y1, z1, x4, y4, z4, x2, y2, z2, color);
-    return firstAdded && secondAdded;
-}
-
-bool Landscape::addSquad(float x1, float y1, float z1, float x2, float y2, float z2,
-                         float x3, float y3, float z3, float x4, float y4, float z4,
-                         uint16_t color, bool bothSides)
-{
-    bool success = addQuad(x1, y1, z1, x2, y2, z2, x3, y3, z3, x4, y4, z4, color);
-    if (bothSides)
-    {
-        if (!addTriangle(x1, y1, z1, x3, y3, z3, x2, y2, z2, color))
-            success = false;
-        if (!addTriangle(x1, y1, z1, x2, y2, z2, x4, y4, z4, color))
-            success = false;
-    }
-    return success;
-}
-
-bool Landscape::addCube(float x, float y, float z, float width, float height,
-                        float depth, uint16_t color)
-{
-    if (!addSpace(8))
-        return false;
-    const float halfWidth = width * 0.5f;
-    const float halfHeight = height * 0.5f;
-    const float halfDepth = depth * 0.5f;
-    includeActivePoint(x - halfWidth, y - halfHeight, z - halfDepth);
-    includeActivePoint(x + halfWidth, y + halfHeight, z + halfDepth);
-    if (!activeMesh->createCube(x, y, z, width, height, depth, color, false))
-    {
-        geometryError = true;
-        return false;
-    }
-    city->is_visible = true;
-    return true;
-}
-
-bool Landscape::addGroundRect(float x, float z, float width, float depth,
-                              float height, uint16_t color, float segmentSize)
-{
-    if (width <= 0.0f || depth <= 0.0f || segmentSize <= 0.0f)
-        return false;
-
-    const float sceneZ = z - SCENE_ANCHOR_Z;
-    int widthSteps = 1;
-    int depthSteps = 1;
-    if (width >= depth)
-    {
-        widthSteps = (int)((width + segmentSize - 0.001f) / segmentSize);
-        if (widthSteps < 1)
-            widthSteps = 1;
-    }
-    else
-    {
-        depthSteps = (int)((depth + segmentSize - 0.001f) / segmentSize);
-        if (depthSteps < 1)
-            depthSteps = 1;
-    }
-
-    const float cellWidth = width / widthSteps;
-    const float cellDepth = depth / depthSteps;
-    const float startX = x - width * 0.5f;
-    const float startZ = sceneZ - depth * 0.5f;
-    bool success = true;
-    for (int widthIndex = 0; widthIndex < widthSteps; ++widthIndex)
-    {
-        const float cellX = startX + cellWidth * (widthIndex + 0.5f);
-        for (int depthIndex = 0; depthIndex < depthSteps; ++depthIndex)
-        {
-            const float cellZ = startZ + cellDepth * (depthIndex + 0.5f);
-            const float halfWidth = cellWidth * 0.5f;
-            const float halfDepth = cellDepth * 0.5f;
-            const bool added = addQuad(
-                cellX - halfWidth, height, cellZ - halfDepth,
-                cellX + halfWidth, height, cellZ + halfDepth,
-                cellX + halfWidth, height, cellZ - halfDepth,
-                cellX - halfWidth, height, cellZ + halfDepth, color);
-            if (!added)
-                success = false;
-        }
-    }
-    return success;
-}
-
-void Landscape::addWindow(float x, float y, float z, float halfWidth, float halfHeight)
-{
-    const float left = x - halfWidth;
-    const float right = x + halfWidth;
-    const float bottom = y - halfHeight;
-    const float top = y + halfHeight;
-    addTriangle(left, bottom, z, right, bottom, z, right, top, z, COLOR_WINDOW);
-    addTriangle(left, bottom, z, right, top, z, left, top, z, COLOR_WINDOW);
-    addTriangle(right, bottom, z, left, bottom, z, left, top, z, COLOR_WINDOW);
-    addTriangle(right, bottom, z, left, top, z, right, top, z, COLOR_WINDOW);
-}
-
-void Landscape::addCarToMesh(float x, float sceneZ, uint16_t color)
-{
-    addCube(x, 0.36f, sceneZ, 1.05f, 0.34f, 1.85f, color);
-    addCube(x, 0.62f, sceneZ + 0.10f, 0.68f, 0.24f, 0.72f, COLOR_GLASS);
-    addCube(x, 0.20f, sceneZ - 0.78f, 0.85f, 0.10f, 0.12f, COLOR_LINE);
-}
-
-void Landscape::addTree(float x, float z)
-{
-    const float sceneZ = z - SCENE_ANCHOR_Z;
-    addCube(x, 0.50f, sceneZ, 0.24f, 1.00f, 0.24f, COLOR_TRUNK);
-    addCube(x, 1.15f, sceneZ, 0.85f, 0.60f, 0.85f, COLOR_LEAF);
-    addCube(x, 1.55f, sceneZ, 0.55f, 0.35f, 0.55f, COLOR_LEAF);
-}
-
-void Landscape::buildGarage(float x, float z, float width, float depth,
-                            float height, uint16_t wallColor)
-{
-    const float sceneZ = z - SCENE_ANCHOR_Z;
-    const float halfWidth = width * 0.5f;
-    const float halfDepth = depth * 0.5f;
-    const float floorY = 0.05f;
-    const float ceilingY = height - 0.15f;
-    const float z0 = sceneZ - halfDepth + 0.1f;
-    const float z1 = sceneZ + halfDepth - 0.1f;
-    const float doorHalf = 1.2f;
-
-    addSquad(x - halfWidth, floorY, z0,
-             x + halfWidth, floorY, z1,
-             x + halfWidth, floorY, z0,
-             x - halfWidth, floorY, z1, COLOR_FLOOR, true);
-    addSquad(x - halfWidth, ceilingY, z0,
-             x + halfWidth, ceilingY, z1,
-             x + halfWidth, ceilingY, z0,
-             x - halfWidth, ceilingY, z1, COLOR_CEILING, true);
-    addSquad(x - halfWidth, floorY, z0,
-             x + halfWidth, ceilingY, z0,
-             x + halfWidth, floorY, z0,
-             x - halfWidth, ceilingY, z0, wallColor, true);
-
-    if (doorHalf < halfWidth)
-    {
-        addSquad(x - halfWidth, floorY, z1,
-                 x - doorHalf, ceilingY, z1,
-                 x - doorHalf, floorY, z1,
-                 x - halfWidth, ceilingY, z1, wallColor, true);
-        addSquad(x + doorHalf, floorY, z1,
-                 x + halfWidth, ceilingY, z1,
-                 x + halfWidth, floorY, z1,
-                 x + doorHalf, ceilingY, z1, wallColor, true);
-    }
-
-    addSquad(x - halfWidth, floorY, z0,
-             x - halfWidth, ceilingY, z1,
-             x - halfWidth, floorY, z1,
-             x - halfWidth, ceilingY, z0, wallColor, true);
-    addSquad(x + halfWidth, floorY, z0,
-             x + halfWidth, ceilingY, z1,
-             x + halfWidth, floorY, z1,
-             x + halfWidth, ceilingY, z0, wallColor, true);
-    addCarToMesh(x + halfWidth * 0.45f, sceneZ, COLOR_PLAYER);
-}
-
-void Landscape::buildHouse(float x, float z, float width, float depth,
-                           float height, uint16_t wallColor, uint16_t roofColor)
-{
-    const float sceneZ = z - SCENE_ANCHOR_Z;
-    addCube(x, height - 0.05f, sceneZ, width + 0.10f, 0.10f,
-            depth + 0.10f, roofColor);
-    buildGarage(x, z, width, depth, height, wallColor);
 }
 
 bool Landscape::loadBuildingSpec(uint16_t index, BuildingSpecRAM &out) const
@@ -615,7 +496,6 @@ void Landscape::addBuilding(const BuildingSpecRAM &spec)
         return;
     }
     ++buildingCount;
-    city->is_visible = true;
 }
 
 void Landscape::fillCity(float centerX, float centerZ)
@@ -626,16 +506,8 @@ void Landscape::fillCity(float centerX, float centerZ)
     geometryError = false;
     level->scenery.clear();
     buildingCount = 0;
+    roadSceneryCount = 0;
     buildingSpecCount = 0;
-    if (!roadChunk.mesh)
-        return;
-    roadChunk.mesh->clear();
-    roadChunk.bounds_valid = false;
-    activeMesh = roadChunk.mesh;
-    activeTriangleCapacity = roadTriangleCapacity;
-    activeBoundsActive = true;
-    activeBoundsValid = false;
-    city->is_visible = false;
 
     const float half = CITY_FIELD_OF_VIEW + CHUNK_LAG;
     boxWest = centerX - half;
@@ -643,15 +515,7 @@ void Landscape::fillCity(float centerX, float centerZ)
     boxNorth = centerZ - half;
     boxSouth = centerZ + half;
 
-    addStreets();
     addBlocks(centerX, centerZ);
-    activeBoundsActive = false;
-    if (activeBoundsValid)
-    {
-        roadChunk.bounds_min = activeBoundsMin;
-        roadChunk.bounds_max = activeBoundsMax;
-        roadChunk.bounds_valid = true;
-    }
     for (int i = 1; i < buildingSpecCount; ++i)
     {
         BuildingSpecRAM key;
@@ -674,52 +538,67 @@ void Landscape::fillCity(float centerX, float centerZ)
         addBuilding(spec);
     }
 
-    city->is_visible =
-        roadChunk.mesh->getTriangleCount() > 0 || buildingCount > 0;
-    if (geometryError)
-        ENGINE_LOG_INFO("[Landscape] City geometry exceeded its fixed mesh capacity\n");
-}
+    int roadPieceIndex = 0;
+    for (int axis = 0; axis < 2; ++axis)
+    {
+        for (int line = -Map::ROAD_GRID_LIMIT;
+             line <= Map::ROAD_GRID_LIMIT; ++line)
+        {
+            for (int segment = -Map::ROAD_GRID_LIMIT;
+                 segment < Map::ROAD_GRID_LIMIT; ++segment)
+            {
+                Map::RoadProfile profile;
+                if (!map.roadProfile(axis, line, segment, 0.5f, profile))
+                {
+                    geometryError = true;
+                    ++roadPieceIndex;
+                    continue;
+                }
 
-void Landscape::addStreets()
-{
-    float west = boxWest;
-    float east = boxEast;
-    float north = boxNorth;
-    float south = boxSouth;
-    if (west < -WORLD_HALF)
-        west = -WORLD_HALF;
-    if (east > WORLD_HALF)
-        east = WORLD_HALF;
-    if (north < -WORLD_HALF)
-        north = -WORLD_HALF;
-    if (south > WORLD_HALF)
-        south = WORLD_HALF;
-    if (west >= east || north >= south)
-        return;
+                const int partCount =
+                    profile.type == Map::RoadSegmentType::HILL
+                        ? Road::HILL_PARTS
+                        : 1;
+                for (int part = 0; part < partCount; ++part)
+                {
+                    const RoadSceneryBounds bounds =
+                        getRoadSceneryBounds(axis, line, segment, profile, part);
+                    const float keyX[] = {bounds.minX, bounds.minX,
+                                          bounds.maxX, bounds.maxX};
+                    const float keyZ[] = {bounds.minZ, bounds.maxZ,
+                                          bounds.minZ, bounds.maxZ};
+                    for (int i = 0; i < ROAD_SCENERY_KEYS; ++i)
+                    {
+                        const int reference =
+                            roadPieceIndex * Road::HILL_PARTS *
+                                ROAD_SCENERY_KEYS +
+                            part * ROAD_SCENERY_KEYS + i;
+                        if (roadSceneryCount >= roadSceneryCapacity ||
+                            reference >= MAX_ROAD_SCENERY_ITEMS)
+                        {
+                            geometryError = true;
+                            continue;
+                        }
+                        if (!level->scenery.add(keyX[i], keyZ[i]))
+                        {
+                            geometryError = true;
+                            continue;
+                        }
 
-    int first = (int)ceilf((west - 4.0f) / ROAD_SPACING);
-    int last = (int)floorf((east + 4.0f) / ROAD_SPACING);
-    if (first < -5)
-        first = -5;
-    if (last > 5)
-        last = 5;
-    for (int index = first; index <= last; ++index)
-        addRoadLine(index * ROAD_SPACING, north, south, true);
+                        roadSceneryRefs[roadSceneryCount++] =
+                            (uint16_t)reference;
+                    }
+                }
+                ++roadPieceIndex;
+            }
+        }
+    }
 
-    first = (int)ceilf((north - 4.0f) / ROAD_SPACING);
-    last = (int)floorf((south + 4.0f) / ROAD_SPACING);
-    if (first < -5)
-        first = -5;
-    if (last > 5)
-        last = 5;
-    for (int index = first; index <= last; ++index)
-        addRoadLine(index * ROAD_SPACING, west, east, false);
-}
-
-void Landscape::addRoadLine(float line, float begin, float end, bool vertical)
-{
-    if (!road.addLine(*this, line, begin, end, vertical))
+    if (roadSceneryCount != roadSceneryCapacity)
         geometryError = true;
+
+    if (geometryError)
+        ENGINE_LOG_INFO("[Landscape] City geometry data exceeded its fixed capacity\n");
 }
 
 void Landscape::addBlocks(float centerX, float centerZ)
@@ -772,6 +651,8 @@ void Landscape::addBlock(int col, int row, float blockX, float blockZ,
         {
             height = 10.0f + (detail >> 10) % 6;
         }
+        if (buildingIntersectsHill(map, x, z, width, depth))
+            continue;
         height *= buildingHeightScale;
 
         if (buildingSpecCount >= MAX_BUILDING_SPECS)
@@ -799,7 +680,7 @@ void Landscape::addBlock(int col, int row, float blockX, float blockZ,
         // Doors face the nearest street; corner lots pick one of their two streets
         const float slotX = blockSlots[index][0];
         const float slotZ = blockSlots[index][1];
-        const float edgeX = 31.0f - fabsf(slotX);
+        const float edgeX = 28.5f - fabsf(slotX);
         const float edgeZ = 28.5f - fabsf(slotZ);
         const uint8_t faceX = slotX < 0.0f ? 3 : 1;
         const uint8_t faceZ = slotZ < 0.0f ? 2 : 0;

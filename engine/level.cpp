@@ -112,6 +112,47 @@ void Level::clear()
     textureCacheCounter = 0;
 }
 
+int Level::clipTexturedPolygon(const TexturedVertex *input, int input_count,
+                               TexturedVertex *output, const Vector &normal, float offset)
+{
+    int output_count = 0;
+    TexturedVertex previous = input[input_count - 1];
+    float previous_distance = normal.x * previous.position.x +
+                              normal.y * previous.position.y +
+                              normal.z * previous.position.z + offset;
+    for (int i = 0; i < input_count; ++i)
+    {
+        const TexturedVertex &current = input[i];
+        const float current_distance = normal.x * current.position.x +
+                                       normal.y * current.position.y +
+                                       normal.z * current.position.z + offset;
+        if ((current_distance > 0.0f && previous_distance < 0.0f) ||
+            (current_distance < 0.0f && previous_distance > 0.0f))
+        {
+            if (output_count == ENGINE_MAX_PROJECTION_VERTICES)
+                return 0;
+            const float t = previous_distance / (previous_distance - current_distance);
+            TexturedVertex intersection;
+            intersection.position = Vector(
+                previous.position.x + t * (current.position.x - previous.position.x),
+                previous.position.y + t * (current.position.y - previous.position.y),
+                previous.position.z + t * (current.position.z - previous.position.z));
+            intersection.u = previous.u + t * (current.u - previous.u);
+            intersection.v = previous.v + t * (current.v - previous.v);
+            output[output_count++] = intersection;
+        }
+        if (current_distance >= 0.0f)
+        {
+            if (output_count == ENGINE_MAX_PROJECTION_VERTICES)
+                return 0;
+            output[output_count++] = current;
+        }
+        previous = current;
+        previous_distance = current_distance;
+    }
+    return output_count;
+}
+
 // Get list of collisions for a given entity
 Entity **Level::collision_list(Entity *entity, int &count) const
 {
@@ -133,6 +174,91 @@ Entity **Level::collision_list(Entity *entity, int &count) const
         }
     }
     return result;
+}
+
+void Level::drawProjectedTexturedTriangle(Draw *draw, const Vector vertices[3], const float uv[6], const Vector &screen,
+                                          const uint16_t *texture, uint16_t texture_width, uint16_t texture_height,
+                                          uint16_t tint, bool wireframe)
+{
+    if (!draw || !vertices || !uv || !texture || texture_width == 0 || texture_height == 0 ||
+        screen.x < 1 || screen.y < 1)
+        return;
+
+    TexturedVertex clipped_a[ENGINE_MAX_PROJECTION_VERTICES];
+    TexturedVertex clipped_b[ENGINE_MAX_PROJECTION_VERTICES];
+    for (int i = 0; i < 3; ++i)
+    {
+        clipped_a[i].position = vertices[i];
+        clipped_a[i].u = uv[i * 2];
+        clipped_a[i].v = uv[i * 2 + 1];
+    }
+
+    TexturedVertex *input = clipped_a;
+    TexturedVertex *output = clipped_b;
+    int clipped_count = 3;
+    const float half_width = screen.x * 0.5f;
+    const float half_height = screen.y * 0.5f;
+    for (int plane = 0; plane < 5; ++plane)
+    {
+        Vector normal;
+        float offset = 0.0f;
+        switch (plane)
+        {
+        case 0:
+            normal = Vector(0, 0, 1);
+            offset = -0.1f;
+            break;
+        case 1:
+            normal = Vector(screen.y, 0, half_width);
+            break;
+        case 2:
+            normal = Vector(-screen.y, 0, screen.x - 1.0f - half_width);
+            break;
+        case 3:
+            normal = Vector(0, -screen.y, half_height);
+            break;
+        default:
+            normal = Vector(0, screen.y, screen.y - 1.0f - half_height);
+            break;
+        }
+
+        clipped_count = clipTexturedPolygon(input, clipped_count, output, normal, offset);
+        if (clipped_count < 3)
+            return;
+        TexturedVertex *previous = input;
+        input = output;
+        output = previous;
+    }
+
+    for (int fan = 1; fan + 1 < clipped_count; ++fan)
+    {
+        const int indices[3] = {0, fan, fan + 1};
+        Vector triangle_vertices[3];
+        Vector projected[3];
+        float projected_uv[6];
+        for (int i = 0; i < 3; ++i)
+        {
+            const int index = indices[i];
+            const TexturedVertex &vertex = input[index];
+            triangle_vertices[i] = vertex.position;
+            projected[i] = projectTexturedVertex(vertex.position, screen);
+            projected_uv[i * 2] = vertex.u;
+            projected_uv[i * 2 + 1] = vertex.v;
+        }
+        drawSubdividedTexturedTriangle(
+            draw, triangle_vertices, projected_uv, screen, texture,
+            texture_width, texture_height, tint, 0);
+        if (wireframe)
+        {
+            for (int i = 0; i < 3; ++i)
+            {
+                const Vector &a = projected[i];
+                const Vector &b = projected[(i + 1) % 3];
+                draw->line(static_cast<uint16_t>(a.x), static_cast<uint16_t>(a.y),
+                           static_cast<uint16_t>(b.x), static_cast<uint16_t>(b.y));
+            }
+        }
+    }
 }
 
 void Level::drawProjectedTriangle(Draw *draw, const Vector vertices[3], const Vector &screen, uint16_t color, bool wireframe, bool clamp, uint8_t alpha)
@@ -164,82 +290,59 @@ void Level::drawProjectedTriangle(Draw *draw, const Vector vertices[3], const Ve
     }
 }
 
-void Level::drawProjectedTexturedTriangle(Draw *draw, const Vector vertices[3], const float uv[6], const Vector &screen,
-                                          const uint16_t *texture, uint16_t texture_width, uint16_t texture_height,
-                                          uint16_t tint, bool wireframe)
+void Level::drawSubdividedTexturedTriangle(Draw *draw, const Vector vertices[3],
+                                           const float uv[6], const Vector &screen,
+                                           const uint16_t *texture,
+                                           uint16_t texture_width,
+                                           uint16_t texture_height, uint16_t tint,
+                                           unsigned depth, unsigned max_depth, float max_uv_error)
 {
-    if (!draw || !vertices || !uv || !texture || texture_width == 0 || texture_height == 0 ||
-        screen.x < 1 || screen.y < 1)
-        return;
+    Vector projected[3] = {
+        projectTexturedVertex(vertices[0], screen),
+        projectTexturedVertex(vertices[1], screen),
+        projectTexturedVertex(vertices[2], screen)};
 
-    Vector clipped_vertices[4];
-    float clipped_uv[8];
-    int clipped_count = 0;
-    Vector previous = vertices[2];
-    float previous_u = uv[4];
-    float previous_v = uv[5];
-    bool previous_inside = previous.z >= 0.1f;
-    for (int i = 0; i < 3; ++i)
+    if (depth < max_depth &&
+        texturedTriangleUvError(vertices, uv, texture_width, texture_height) >
+            max_uv_error)
     {
-        const Vector current = vertices[i];
-        const float current_u = uv[i * 2];
-        const float current_v = uv[i * 2 + 1];
-        const bool current_inside = current.z >= 0.1f;
-        if (current_inside != previous_inside)
-        {
-            const float t = (0.1f - previous.z) / (current.z - previous.z);
-            clipped_vertices[clipped_count] = Vector(
-                previous.x + t * (current.x - previous.x),
-                previous.y + t * (current.y - previous.y),
-                0.1f);
-            clipped_uv[clipped_count * 2] = previous_u + t * (current_u - previous_u);
-            clipped_uv[clipped_count * 2 + 1] = previous_v + t * (current_v - previous_v);
-            ++clipped_count;
-        }
-        if (current_inside)
-        {
-            clipped_vertices[clipped_count] = current;
-            clipped_uv[clipped_count * 2] = current_u;
-            clipped_uv[clipped_count * 2 + 1] = current_v;
-            ++clipped_count;
-        }
-        previous = current;
-        previous_u = current_u;
-        previous_v = current_v;
-        previous_inside = current_inside;
-    }
-    if (clipped_count < 3)
+        const Vector midpoint01(
+            (vertices[0].x + vertices[1].x) * 0.5f,
+            (vertices[0].y + vertices[1].y) * 0.5f,
+            (vertices[0].z + vertices[1].z) * 0.5f);
+        const Vector midpoint12(
+            (vertices[1].x + vertices[2].x) * 0.5f,
+            (vertices[1].y + vertices[2].y) * 0.5f,
+            (vertices[1].z + vertices[2].z) * 0.5f);
+        const Vector midpoint20(
+            (vertices[2].x + vertices[0].x) * 0.5f,
+            (vertices[2].y + vertices[0].y) * 0.5f,
+            (vertices[2].z + vertices[0].z) * 0.5f);
+        const float uv01[2] = {(uv[0] + uv[2]) * 0.5f,
+                               (uv[1] + uv[3]) * 0.5f};
+        const float uv12[2] = {(uv[2] + uv[4]) * 0.5f,
+                               (uv[3] + uv[5]) * 0.5f};
+        const float uv20[2] = {(uv[4] + uv[0]) * 0.5f,
+                               (uv[5] + uv[1]) * 0.5f};
+        const Vector split_vertices[4][3] = {
+            {vertices[0], midpoint01, midpoint20},
+            {midpoint01, vertices[1], midpoint12},
+            {midpoint20, midpoint12, vertices[2]},
+            {midpoint01, midpoint12, midpoint20}};
+        const float split_uvs[4][6] = {
+            {uv[0], uv[1], uv01[0], uv01[1], uv20[0], uv20[1]},
+            {uv01[0], uv01[1], uv[2], uv[3], uv12[0], uv12[1]},
+            {uv20[0], uv20[1], uv12[0], uv12[1], uv[4], uv[5]},
+            {uv01[0], uv01[1], uv12[0], uv12[1], uv20[0], uv20[1]}};
+        for (int i = 0; i < 4; ++i)
+            drawSubdividedTexturedTriangle(
+                draw, split_vertices[i], split_uvs[i], screen, texture,
+                texture_width, texture_height, tint, depth + 1, max_depth, max_uv_error);
         return;
-
-    for (int fan = 1; fan + 1 < clipped_count; ++fan)
-    {
-        const int indices[3] = {0, fan, fan + 1};
-        Vector projected[3];
-        float projected_uv[6];
-        for (int i = 0; i < 3; ++i)
-        {
-            const int index = indices[i];
-            const Vector &vertex = clipped_vertices[index];
-            const float inverse_depth = 1.0f / vertex.z;
-            const float scale = screen.y * inverse_depth;
-            projected[i] = Vector(vertex.x * scale + screen.x * 0.5f,
-                                  -vertex.y * scale + screen.y * 0.5f,
-                                  inverse_depth);
-            projected_uv[i * 2] = clipped_uv[index * 2];
-            projected_uv[i * 2 + 1] = clipped_uv[index * 2 + 1];
-        }
-        draw->fillTexturedTriangle(projected, projected_uv, texture, texture_width, texture_height, tint);
-        if (wireframe)
-        {
-            for (int i = 0; i < 3; ++i)
-            {
-                const Vector &a = projected[i];
-                const Vector &b = projected[(i + 1) % 3];
-                draw->line(static_cast<uint16_t>(a.x), static_cast<uint16_t>(a.y),
-                           static_cast<uint16_t>(b.x), static_cast<uint16_t>(b.y));
-            }
-        }
     }
+
+    draw->fillTexturedTriangle(projected, uv, texture, texture_width,
+                               texture_height, tint);
 }
 
 // Add an entity to the level
@@ -540,6 +643,15 @@ int Level::projectionProject(const Vector triangle[3], float width, float height
                            projectionBound(-vertex.y * scale + half_height, height - 1));
     }
     return count;
+}
+
+Vector Level::projectTexturedVertex(const Vector &vertex, const Vector &screen)
+{
+    const float inverse_depth = 1.0f / vertex.z;
+    const float scale = screen.y * inverse_depth;
+    return Vector(vertex.x * scale + screen.x * 0.5f,
+                  -vertex.y * scale + screen.y * 0.5f,
+                  inverse_depth);
 }
 
 // Render all active entities
@@ -1075,6 +1187,40 @@ void Level::stop()
     {
         _stop(*this);
     }
+}
+
+float Level::texturedTriangleUvError(const Vector vertices[3], const float uv[6],
+                                     uint16_t texture_width, uint16_t texture_height)
+{
+    float maximum_error = 0.0f;
+    for (int sample = 0; sample < 13; ++sample)
+    {
+        float inverse_depth = 0.0f;
+        float affine_u = 0.0f;
+        float affine_v = 0.0f;
+        float perspective_u = 0.0f;
+        float perspective_v = 0.0f;
+        for (int i = 0; i < 3; ++i)
+        {
+            const float weight = uvSampleWeights[sample][i];
+            const float reciprocal_z = 1.0f / vertices[i].z;
+            inverse_depth += weight * reciprocal_z;
+            affine_u += weight * uv[i * 2];
+            affine_v += weight * uv[i * 2 + 1];
+            perspective_u += weight * uv[i * 2] * reciprocal_z;
+            perspective_v += weight * uv[i * 2 + 1] * reciprocal_z;
+        }
+
+        const float error_u =
+            fabsf(affine_u - perspective_u / inverse_depth) * texture_width;
+        const float error_v =
+            fabsf(affine_v - perspective_v / inverse_depth) * texture_height;
+        if (error_u > maximum_error)
+            maximum_error = error_u;
+        if (error_v > maximum_error)
+            maximum_error = error_v;
+    }
+    return maximum_error;
 }
 
 // Update all active entities

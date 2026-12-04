@@ -2100,12 +2100,32 @@ void PicoGTA::drawMinimap(Draw *canvas)
     const int thickness = maxFloat(1.0f, (float)scaleY(canvas, 2.0f));
     drawFillRect(canvas, left, top, size, size, Landscape::COLOR_BLACK);
 
+    auto drawRoadSpan = [&](int x0, int z0, int x1, int z1, uint16_t color)
+    {
+        const int half = thickness / 2;
+        const int xMin = (x0 < x1 ? x0 : x1) - half;
+        const int zMin = (z0 < z1 ? z0 : z1) - half;
+        const int xMax = (x0 > x1 ? x0 : x1) - half + thickness;
+        const int zMax = (z0 > z1 ? z0 : z1) - half + thickness;
+        const int x = xMin < left ? left : xMin;
+        const int z = zMin < top ? top : zMin;
+        const int right = xMax > left + size ? left + size : xMax;
+        const int bottom = zMax > top + size ? top + size : zMax;
+        if (right > x && bottom > z)
+            drawFillRect(canvas, x, z, right - x, bottom - z, color);
+    };
+
     auto drawRoadLine = [&](float x0, float z0, float x1, float z1, uint16_t color)
     {
         int pixelX = (int)roundf(middleX + (x0 - centerX) * step);
         int pixelZ = (int)roundf(middleZ + (z0 - centerZ) * step);
         const int endX = (int)roundf(middleX + (x1 - centerX) * step);
         const int endZ = (int)roundf(middleZ + (z1 - centerZ) * step);
+        if (pixelX == endX || pixelZ == endZ)
+        {
+            drawRoadSpan(pixelX, pixelZ, endX, endZ, color);
+            return;
+        }
         int deltaX = endX - pixelX;
         int deltaZ = endZ - pixelZ;
         const int stepX = deltaX >= 0 ? 1 : -1;
@@ -2117,20 +2137,7 @@ void PicoGTA::drawMinimap(Draw *canvas)
         int error = deltaX - deltaZ;
         for (;;)
         {
-            const int half = thickness / 2;
-            const int fillLeft = pixelX - half < left ? left : pixelX - half;
-            const int fillTop = pixelZ - half < top ? top : pixelZ - half;
-            const int fillRight =
-                pixelX - half + thickness > left + size
-                    ? left + size
-                    : pixelX - half + thickness;
-            const int fillBottom =
-                pixelZ - half + thickness > top + size
-                    ? top + size
-                    : pixelZ - half + thickness;
-            if (fillRight > fillLeft && fillBottom > fillTop)
-                drawFillRect(canvas, fillLeft, fillTop, fillRight - fillLeft,
-                             fillBottom - fillTop, color);
+            drawRoadSpan(pixelX, pixelZ, pixelX, pixelZ, color);
             if (pixelX == endX && pixelZ == endZ)
                 break;
             const int twiceError = error * 2;
@@ -2178,7 +2185,10 @@ void PicoGTA::drawMinimap(Draw *canvas)
                 RoadLocation previous;
                 if (!landscape.sampleRoad(axis, line, start, 0.0f, previous))
                     continue;
-                for (int stepIndex = 1; stepIndex <= Map::ROAD_PROFILE_STEPS; ++stepIndex)
+                const int firstStep = previous.type == Map::RoadSegmentType::BEND
+                                          ? 1
+                                          : Map::ROAD_PROFILE_STEPS - 1;
+                for (int stepIndex = firstStep; stepIndex <= Map::ROAD_PROFILE_STEPS; ++stepIndex)
                 {
                     const float along =
                         start + spacing * stepIndex / Map::ROAD_PROFILE_STEPS;

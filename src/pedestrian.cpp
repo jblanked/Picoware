@@ -158,6 +158,11 @@ Pedestrian::~Pedestrian()
     }
 }
 
+void Pedestrian::render(Draw *draw, Game *game)
+{
+    Entity::render(draw, game);
+}
+
 void Pedestrian::update(Game *game)
 {
     (void)game;

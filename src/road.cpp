@@ -10,41 +10,42 @@
 
 namespace
 {
-constexpr uint16_t ROAD_TEXTURE_SIZE = 128;
-constexpr float ROAD_PI = 3.14159265358979323846f;
+    constexpr uint16_t ROAD_TEXTURE_SIZE = 128;
+    constexpr unsigned ROAD_TEXTURE_SUBDIVISION_DEPTH = 1;
+    constexpr float ROAD_PI = 3.14159265358979323846f;
 
-const char *const meshPaths[2] = {
-    ASSETS_FOLDER "/road-straight.sprite3d",
-    ASSETS_FOLDER "/road-bend.sprite3d"};
+    const char *const meshPaths[2] = {
+        ASSETS_FOLDER "/road-straight.sprite3d",
+        ASSETS_FOLDER "/road-bend.sprite3d"};
 
-const char *const uvPaths[2] = {
-    ASSETS_FOLDER "/road-straight.uv",
-    ASSETS_FOLDER "/road-bend.uv"};
+    const char *const uvPaths[2] = {
+        ASSETS_FOLDER "/road-straight.uv",
+        ASSETS_FOLDER "/road-bend.uv"};
 
-int templateIndex(Map::RoadSegmentType type)
-{
-    return type == Map::RoadSegmentType::BEND ? 1 : 0;
-}
+    int templateIndex(Map::RoadSegmentType type)
+    {
+        return type == Map::RoadSegmentType::BEND ? 1 : 0;
+    }
 
-const char *hillMeshPath(int part)
-{
-    static const char *const paths[Road::HILL_PARTS] = {
-        ASSETS_FOLDER "/road-hill-0.sprite3d",
-        ASSETS_FOLDER "/road-hill-1.sprite3d",
-        ASSETS_FOLDER "/road-hill-2.sprite3d",
-        ASSETS_FOLDER "/road-hill-3.sprite3d"};
-    return part >= 0 && part < Road::HILL_PARTS ? paths[part] : nullptr;
-}
+    const char *hillMeshPath(int part)
+    {
+        static const char *const paths[Road::HILL_PARTS] = {
+            ASSETS_FOLDER "/road-hill-0.sprite3d",
+            ASSETS_FOLDER "/road-hill-1.sprite3d",
+            ASSETS_FOLDER "/road-hill-2.sprite3d",
+            ASSETS_FOLDER "/road-hill-3.sprite3d"};
+        return part >= 0 && part < Road::HILL_PARTS ? paths[part] : nullptr;
+    }
 
-const char *hillUvPath(int part)
-{
-    static const char *const paths[Road::HILL_PARTS] = {
-        ASSETS_FOLDER "/road-hill-0.uv",
-        ASSETS_FOLDER "/road-hill-1.uv",
-        ASSETS_FOLDER "/road-hill-2.uv",
-        ASSETS_FOLDER "/road-hill-3.uv"};
-    return part >= 0 && part < Road::HILL_PARTS ? paths[part] : nullptr;
-}
+    const char *hillUvPath(int part)
+    {
+        static const char *const paths[Road::HILL_PARTS] = {
+            ASSETS_FOLDER "/road-hill-0.uv",
+            ASSETS_FOLDER "/road-hill-1.uv",
+            ASSETS_FOLDER "/road-hill-2.uv",
+            ASSETS_FOLDER "/road-hill-3.uv"};
+        return part >= 0 && part < Road::HILL_PARTS ? paths[part] : nullptr;
+    }
 }
 
 bool Road::load(Level *newLevel)
@@ -420,5 +421,6 @@ void Road::renderSegmentPart(const Map &map, int axis, int line, int segment,
             camera.height, screen, drawShadow, light))
         return;
     level->render3DSprite(sprite, draw, camera.position, camera.direction,
-                          camera.height, false, drawShadow);
+                          camera.height, false, drawShadow,
+                          ROAD_TEXTURE_SUBDIVISION_DEPTH);
 }

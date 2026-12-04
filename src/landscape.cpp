@@ -1,4 +1,5 @@
 #include "landscape.hpp"
+#include "config.hpp"
 #include "road.hpp"
 #include "pico-game-engine/engine/game.hpp"
 #include <math.h>
@@ -121,6 +122,68 @@ Landscape::Landscape()
 {
 }
 
+int Landscape::maximumBuildingSlotsInView(float halfExtent) const
+{
+    int maxPositions[2] = {0, 0};
+    for (int axis = 0; axis < 2; ++axis)
+    {
+        float offsets[20];
+        int offsetCount = 0;
+        for (int slot = 0; slot < 20; ++slot)
+        {
+            const float offset = BLOCK_CENTER + blockSlots[slot][axis];
+            bool alreadyPresent = false;
+            for (int i = 0; i < offsetCount; ++i)
+            {
+                if (offsets[i] == offset)
+                {
+                    alreadyPresent = true;
+                    break;
+                }
+            }
+            if (!alreadyPresent)
+                offsets[offsetCount++] = offset;
+        }
+
+        for (int block = -Map::ROAD_GRID_LIMIT;
+             block < Map::ROAD_GRID_LIMIT; ++block)
+        {
+            for (int i = 0; i < offsetCount; ++i)
+            {
+                const float point = block * ROAD_SPACING + offsets[i];
+                // The maximum count occurs when a window edge meets a slot.
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    const float center = point + side * halfExtent;
+                    const float windowMin = center - halfExtent;
+                    const float windowMax = center + halfExtent;
+                    int count = 0;
+                    for (int candidateBlock = -Map::ROAD_GRID_LIMIT;
+                         candidateBlock < Map::ROAD_GRID_LIMIT;
+                         ++candidateBlock)
+                    {
+                        for (int candidateOffset = 0;
+                             candidateOffset < offsetCount;
+                             ++candidateOffset)
+                        {
+                            const float candidate =
+                                candidateBlock * ROAD_SPACING +
+                                offsets[candidateOffset];
+                            if (candidate >= windowMin &&
+                                candidate <= windowMax)
+                                ++count;
+                        }
+                    }
+                    if (count > maxPositions[axis])
+                        maxPositions[axis] = count;
+                }
+            }
+        }
+    }
+
+    return maxPositions[0] * maxPositions[1];
+}
+
 bool Landscape::create(Level *level)
 {
     if (!level)
@@ -129,8 +192,18 @@ bool Landscape::create(Level *level)
         return this->level == level;
 
     this->level = level;
+    const float buildingViewHalf =
+        CITY_FIELD_OF_VIEW + CHUNK_LAG + BUILDING_REACH;
+    buildingCapacity = maximumBuildingSlotsInView(buildingViewHalf);
+    if (buildingCapacity <= 0)
+    {
+        ENGINE_LOG_INFO("[Landscape:create] Invalid building capacity\n");
+        release();
+        return false;
+    }
 #ifdef ENGINE_USE_PSRAM
-    const uint32_t specBase = BuildingSpecPSRAM::reserve(MAX_BUILDING_SPECS);
+    const uint32_t specBase =
+        BuildingSpecPSRAM::reserve((uint32_t)buildingCapacity);
     if (specBase == BuildingSpecPSRAM::INVALID)
     {
         ENGINE_LOG_INFO("[Landscape:create] Failed to reserve building specs\n");
@@ -139,6 +212,14 @@ bool Landscape::create(Level *level)
     }
     BuildingSpecPSRAM::retain();
     psramBuildingSpecs = BuildingSpecPSRAM(specBase);
+#else
+    buildingSpecs = ENGINE_MEM_NEW BuildingSpecRAM[buildingCapacity];
+    if (!buildingSpecs)
+    {
+        ENGINE_LOG_INFO("[Landscape:create] Failed to allocate building specs\n");
+        release();
+        return false;
+    }
 #endif
     if (!road.load(level))
     {
@@ -154,7 +235,35 @@ bool Landscape::create(Level *level)
         return false;
     }
 
-    roadSceneryCapacity = 0;
+    const float roadViewHalf =
+        CITY_FIELD_OF_VIEW + CHUNK_LAG + ROAD_SPACING;
+    float maxRoadLateralExtent =
+        SIDEWALK_OFFSET + SIDEWALK_WIDTH * 0.5f;
+    const float bendLateralExtent =
+        maxRoadLateralExtent + Map::ROAD_BEND_AMPLITUDE;
+    if (bendLateralExtent > maxRoadLateralExtent)
+        maxRoadLateralExtent = bendLateralExtent;
+    if (Map::ROAD_HILL_BANK_HALF_WIDTH > maxRoadLateralExtent)
+        maxRoadLateralExtent = Map::ROAD_HILL_BANK_HALF_WIDTH;
+
+    const int maxRoadLines = 2 * Map::ROAD_GRID_LIMIT + 1;
+    const int maxRoadParts =
+        2 * Map::ROAD_GRID_LIMIT * Road::HILL_PARTS;
+    int roadLinesInView =
+        (int)floorf((2.0f * (roadViewHalf + maxRoadLateralExtent)) /
+                    ROAD_SPACING) +
+        1;
+    int roadPartsInView =
+        (int)floorf((2.0f * roadViewHalf) /
+                    (ROAD_SPACING / Road::HILL_PARTS)) +
+        2;
+    if (roadLinesInView > maxRoadLines)
+        roadLinesInView = maxRoadLines;
+    if (roadPartsInView > maxRoadParts)
+        roadPartsInView = maxRoadParts;
+    roadSceneryCapacity =
+        2 * roadLinesInView * roadPartsInView * ROAD_SCENERY_KEYS;
+
     for (int axis = 0; axis < 2; ++axis)
     {
         for (int line = -Map::ROAD_GRID_LIMIT;
@@ -170,10 +279,6 @@ bool Landscape::create(Level *level)
                     release();
                     return false;
                 }
-                const int parts = profile.type == Map::RoadSegmentType::HILL
-                                      ? Road::HILL_PARTS
-                                      : 1;
-                roadSceneryCapacity += parts * ROAD_SCENERY_KEYS;
             }
         }
     }
@@ -186,7 +291,7 @@ bool Landscape::create(Level *level)
         return false;
     }
 
-    buildings = ENGINE_MEM_NEW Building[MAX_BUILDINGS];
+    buildings = ENGINE_MEM_NEW Building[buildingCapacity];
     if (!buildings)
     {
         ENGINE_LOG_INFO("[Landscape:create] Failed to allocate building list\n");
@@ -194,7 +299,7 @@ bool Landscape::create(Level *level)
         return false;
     }
 
-    if (!level->scenery.reserve(MAX_BUILDINGS + roadSceneryCapacity))
+    if (!level->scenery.reserve(buildingCapacity + roadSceneryCapacity))
     {
         ENGINE_LOG_INFO("[Landscape:create] Failed to reserve scenery\n");
         release();
@@ -291,12 +396,20 @@ void Landscape::release()
         ENGINE_MEM_DELETE[] buildings;
         buildings = nullptr;
     }
+#ifndef ENGINE_USE_PSRAM
+    if (buildingSpecs)
+    {
+        ENGINE_MEM_DELETE[] buildingSpecs;
+        buildingSpecs = nullptr;
+    }
+#endif
     buildingModels.release();
     road.release();
     if (level)
         level->scenery.release();
     level = nullptr;
     buildingCount = 0;
+    buildingCapacity = 0;
     roadSceneryCount = 0;
     roadSceneryCapacity = 0;
     buildingSpecCount = 0;
@@ -445,7 +558,7 @@ bool Landscape::storeBuildingSpec(uint16_t index, const BuildingSpecRAM &spec)
 
 void Landscape::addBuilding(const BuildingSpecRAM &spec)
 {
-    if (buildingCount >= MAX_BUILDINGS)
+    if (buildingCount >= buildingCapacity)
     {
         geometryError = true;
         return;
@@ -538,6 +651,12 @@ void Landscape::fillCity(float centerX, float centerZ)
         addBuilding(spec);
     }
 
+    // Keep one extra segment beyond the building window for the road horizon.
+    const float roadCullPadding = ROAD_SPACING;
+    const float roadWest = boxWest - roadCullPadding;
+    const float roadEast = boxEast + roadCullPadding;
+    const float roadNorth = boxNorth - roadCullPadding;
+    const float roadSouth = boxSouth + roadCullPadding;
     int roadPieceIndex = 0;
     for (int axis = 0; axis < 2; ++axis)
     {
@@ -547,11 +666,11 @@ void Landscape::fillCity(float centerX, float centerZ)
             for (int segment = -Map::ROAD_GRID_LIMIT;
                  segment < Map::ROAD_GRID_LIMIT; ++segment)
             {
+                const int currentRoadPieceIndex = roadPieceIndex++;
                 Map::RoadProfile profile;
                 if (!map.roadProfile(axis, line, segment, 0.5f, profile))
                 {
                     geometryError = true;
-                    ++roadPieceIndex;
                     continue;
                 }
 
@@ -563,6 +682,10 @@ void Landscape::fillCity(float centerX, float centerZ)
                 {
                     const RoadSceneryBounds bounds =
                         getRoadSceneryBounds(axis, line, segment, profile, part);
+                    if (bounds.maxX < roadWest || bounds.minX > roadEast ||
+                        bounds.maxZ < roadNorth || bounds.minZ > roadSouth)
+                        continue;
+
                     const float keyX[] = {bounds.minX, bounds.minX,
                                           bounds.maxX, bounds.maxX};
                     const float keyZ[] = {bounds.minZ, bounds.maxZ,
@@ -570,7 +693,7 @@ void Landscape::fillCity(float centerX, float centerZ)
                     for (int i = 0; i < ROAD_SCENERY_KEYS; ++i)
                     {
                         const int reference =
-                            roadPieceIndex * Road::HILL_PARTS *
+                            currentRoadPieceIndex * Road::HILL_PARTS *
                                 ROAD_SCENERY_KEYS +
                             part * ROAD_SCENERY_KEYS + i;
                         if (roadSceneryCount >= roadSceneryCapacity ||
@@ -589,13 +712,9 @@ void Landscape::fillCity(float centerX, float centerZ)
                             (uint16_t)reference;
                     }
                 }
-                ++roadPieceIndex;
             }
         }
     }
-
-    if (roadSceneryCount != roadSceneryCapacity)
-        geometryError = true;
 
     if (geometryError)
         ENGINE_LOG_INFO("[Landscape] City geometry data exceeded its fixed capacity\n");
@@ -610,12 +729,14 @@ void Landscape::addBlocks(float centerX, float centerZ)
 
     for (int col = firstCol; col <= lastCol; ++col)
     {
-        if (col < -5 || col >= 5)
+        if (col < -Map::ROAD_GRID_LIMIT ||
+            col >= Map::ROAD_GRID_LIMIT)
             continue;
         const float blockX = col * ROAD_SPACING + BLOCK_CENTER;
         for (int row = firstRow; row <= lastRow; ++row)
         {
-            if (row < -5 || row >= 5)
+            if (row < -Map::ROAD_GRID_LIMIT ||
+                row >= Map::ROAD_GRID_LIMIT)
                 continue;
             const float blockZ = row * ROAD_SPACING + BLOCK_CENTER;
             addBlock(col, row, blockX, blockZ, centerX, centerZ);
@@ -655,7 +776,7 @@ void Landscape::addBlock(int col, int row, float blockX, float blockZ,
             continue;
         height *= buildingHeightScale;
 
-        if (buildingSpecCount >= MAX_BUILDING_SPECS)
+        if (buildingSpecCount >= buildingCapacity)
         {
             geometryError = true;
             continue;

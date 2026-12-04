@@ -578,10 +578,150 @@ void PicoGTA::run()
     engine->runAsync(false, false);
     if (shouldExit)
         return;
+
     if (multiplayerView != VIEW_GAME)
+    {
         drawFullScreenMenu();
+    }
     else
+    {
+        bool trafficVisibilityBeforeRender[TRAFFIC_COUNT] = {};
+        bool personVisibilityBeforeRender[PERSON_COUNT] = {};
+        bool renderVisibilityAdjusted = false;
+        Game *activeGame = getGame();
+        Camera *camera = activeGame ? activeGame->getCamera() : nullptr;
+        if (camera && player)
+        {
+            Camera cullingCamera = *camera;
+            if (cullingCamera.perspective == CAMERA_THIRD_PERSON)
+            {
+                const float directionLength = sqrtf(
+                    player->direction.x * player->direction.x +
+                    player->direction.y * player->direction.y);
+                const float directionX =
+                    directionLength < 0.001f
+                        ? 1.0f
+                        : player->direction.x / directionLength;
+                const float directionY =
+                    directionLength < 0.001f
+                        ? 0.0f
+                        : player->direction.y / directionLength;
+                cullingCamera.position.x =
+                    player->position.x - directionX * cullingCamera.distance;
+                cullingCamera.position.y =
+                    player->position.y - directionY * cullingCamera.distance;
+                cullingCamera.direction.x = directionX;
+                cullingCamera.direction.y = directionY;
+                cullingCamera.plane = player->plane;
+            }
+
+            const Vector screen = draw->getDisplaySize();
+            const Vector light(0.0f, 1.0f, 0.0f);
+            auto boundsMayBeVisible =
+                [&](const Entity *entity, float radius, float height)
+            {
+                const Vector minimum(
+                    entity->position.x - radius, entity->position.z,
+                    entity->position.y - radius);
+                const Vector maximum(
+                    entity->position.x + radius, entity->position.z + height,
+                    entity->position.y + radius);
+                return BuildingModels::boundsMayBeVisible(
+                    minimum, maximum, cullingCamera.position,
+                    cullingCamera.direction, cullingCamera.height, screen,
+                    false, light);
+            };
+
+            for (int i = 0; i < TRAFFIC_COUNT; ++i)
+            {
+                Vehicle *car = traffic[i];
+                if (!car)
+                    continue;
+                trafficVisibilityBeforeRender[i] = car->is_visible;
+                if (car->is_visible &&
+                    !boundsMayBeVisible(car, 1.25f, 1.0f))
+                {
+                    car->is_visible = false;
+                }
+            }
+            for (int i = 0; i < PERSON_COUNT; ++i)
+            {
+                Pedestrian *person = people[i];
+                if (!person)
+                    continue;
+                personVisibilityBeforeRender[i] = person->is_visible;
+                if (person->is_visible &&
+                    !boundsMayBeVisible(person, 1.0f, 2.0f))
+                {
+                    person->is_visible = false;
+                }
+            }
+            renderVisibilityAdjusted = true;
+        }
+
+        auto updateGameEntityBounds = [&](Entity *entity)
+        {
+            if (!entity || !entity->is_visible || !entity->aabb_dirty ||
+                !entity->has3DSprite())
+                return;
+
+            const float depth =
+                entity->size.z > 0.0f ? entity->size.z : entity->size.y;
+            if (entity->size.x <= 0.0f || depth <= 0.0f)
+                return;
+
+            entity->sprite_3d->setPosition(entity->position);
+            entity->sprite_3d->setRotation(entity->sprite_rotation);
+            entity->sprite_3d->setScale(entity->sprite_scale);
+
+            const float height =
+                entity->size.z > 0.0f ? entity->size.y : 0.85f;
+            const float margin = entity->size.z > 0.0f ? 0.1f : 0.05f;
+            const float scale = fabsf(entity->sprite_3d->getScale());
+            const float halfWidth =
+                entity->size.x * scale * 0.5f + margin;
+            const float halfDepth =
+                depth * scale * 0.5f + margin;
+            const float rotation = entity->sprite_3d->getRotation();
+            const float cosine = fabsf(cosf(rotation));
+            const float sine = fabsf(sinf(rotation));
+            const float extentX = cosine * halfWidth + sine * halfDepth;
+            const float extentZ = sine * halfWidth + cosine * halfDepth;
+
+            entity->aabb_min = Vector(
+                entity->position.x - extentX, entity->position.z - margin,
+                entity->position.y - extentZ);
+            entity->aabb_max = Vector(
+                entity->position.x + extentX,
+                entity->position.z + height + margin,
+                entity->position.y + extentZ);
+            entity->aabb_dirty = false;
+        };
+        updateGameEntityBounds(player);
+        updateGameEntityBounds(playerCar);
+        for (int i = 0; i < TRAFFIC_COUNT; ++i)
+            updateGameEntityBounds(traffic[i]);
+        for (int i = 0; i < PERSON_COUNT; ++i)
+            updateGameEntityBounds(people[i]);
+        for (int i = 0; i < MAX_REMOTE_PLAYERS; ++i)
+        {
+            if (!remotePlayers[i].active)
+                continue;
+            updateGameEntityBounds(remotePlayers[i].player);
+            updateGameEntityBounds(remotePlayers[i].car);
+        }
         engine->render();
+        if (renderVisibilityAdjusted)
+        {
+            for (int i = 0; i < TRAFFIC_COUNT; ++i)
+                if (traffic[i])
+                    traffic[i]->is_visible = trafficVisibilityBeforeRender[i];
+            for (int i = 0; i < PERSON_COUNT; ++i)
+                if (people[i])
+                    people[i]->is_visible = personVisibilityBeforeRender[i];
+        }
+    }
+
 }
 
 bool PicoGTA::startGame()

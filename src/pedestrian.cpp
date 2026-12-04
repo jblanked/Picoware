@@ -365,7 +365,7 @@ void Pedestrian::keepOnSidewalk()
         sidewalkZ = nearestLane;
     }
 
-    position_set(sidewalkX, sidewalkZ);
+    position_set(sidewalkX, sidewalkZ, position.z);
 
     float targetX = end_position.x;
     float targetZ = end_position.y;

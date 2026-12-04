@@ -42,7 +42,7 @@ public:
 private:
     enum
     {
-        CITY_GRID_LIMIT = 5,
+        CITY_GRID_LIMIT = Map::ROAD_GRID_LIMIT,
         HTTP_RESPONSE_SIZE = 2048,
         MAX_LOBBIES = 4,
         MAX_LOBBY_ID_LENGTH = 100,
@@ -179,6 +179,7 @@ private:
     void updateMultiplayer();
     void walkPlayer(Player *player, Game *game);
 
+    const float cameraBaseHeight = 2.2f;
     const float cameraDistance = 7.0f;
     const float cameraIndoorDistance = 3.1f;
     const float carAccel = 0.15f;

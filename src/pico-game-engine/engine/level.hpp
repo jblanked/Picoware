@@ -12,6 +12,14 @@
 #define ENGINE_TEXTURE_CACHE_SLOTS 3
 #endif
 
+#ifndef ENGINE_MAX_TEXTURE_SUBDIVISION_DEPTH
+#define ENGINE_MAX_TEXTURE_SUBDIVISION_DEPTH 6
+#endif
+
+#ifndef ENGINE_MAX_TEXTURE_UV_ERROR_TEXELS
+#define ENGINE_MAX_TEXTURE_UV_ERROR_TEXELS 0.5f
+#endif
+
 // Forward declarations
 class Game;
 class Sprite3D;
@@ -58,17 +66,35 @@ public:
     Scenery scenery;
 
 private:
+    struct TexturedVertex
+    {
+        Vector position;
+        float u;
+        float v;
+    };
     bool projectBillboard(const Camera &cam, const Vector &epos, float world_height,
                           int16_t &out_x, int16_t &out_y, uint16_t &out_w, uint16_t &out_h);
+    int clipTexturedPolygon(const TexturedVertex *input, int input_count,
+                            TexturedVertex *output, const Vector &normal, float offset);
     void drawProjectedTriangle(Draw *draw, const Vector vertices[3], const Vector &screen, uint16_t color, bool wireframe, bool clamp, uint8_t alpha = 255);
     void drawProjectedTexturedTriangle(Draw *draw, const Vector vertices[3], const float uv[6], const Vector &screen,
                                        const uint16_t *texture, uint16_t texture_width, uint16_t texture_height,
                                        uint16_t tint, bool wireframe);
+    void drawSubdividedTexturedTriangle(Draw *draw, const Vector vertices[3],
+                                        const float uv[6], const Vector &screen,
+                                        const uint16_t *texture,
+                                        uint16_t texture_width,
+                                        uint16_t texture_height, uint16_t tint,
+                                        unsigned depth, unsigned max_depth = ENGINE_MAX_TEXTURE_SUBDIVISION_DEPTH,
+                                        float max_uv_error = ENGINE_MAX_TEXTURE_UV_ERROR_TEXELS);
     float projectionBound(float value, float maximum);
     int projectionClip(const Vector *input, int count, Vector *output, const Vector &normal, float offset);
     float projectionDistance(const Vector &vertex, const Vector &normal, float offset);
     int projectionProject(const Vector triangle[3], float width, float height, bool clamp, Vector output[ENGINE_MAX_PROJECTION_VERTICES]);
+    Vector projectTexturedVertex(const Vector &vertex, const Vector &screen);
     bool sortOrderChanged(const Camera &camera);
+    float texturedTriangleUvError(const Vector vertices[3], const float uv[6],
+                                  uint16_t texture_width, uint16_t texture_height);
     bool isOnScreen(const Entity *entity, const Camera &camera, const Vector &screen, const Vector &game_position) const;
     bool clearAllowed;
     Game *gameRef;
@@ -92,4 +118,6 @@ private:
     // Callback Functions
     CallbackLevel _start;
     CallbackLevel _stop;
+    const float uvSampleWeights[13][3] = {
+        {0.75f, 0.25f, 0.0f}, {0.5f, 0.5f, 0.0f}, {0.25f, 0.75f, 0.0f}, {0.0f, 0.75f, 0.25f}, {0.0f, 0.5f, 0.5f}, {0.0f, 0.25f, 0.75f}, {0.25f, 0.0f, 0.75f}, {0.5f, 0.0f, 0.5f}, {0.75f, 0.0f, 0.25f}, {2.0f / 3.0f, 1.0f / 6.0f, 1.0f / 6.0f}, {1.0f / 6.0f, 2.0f / 3.0f, 1.0f / 6.0f}, {1.0f / 6.0f, 1.0f / 6.0f, 2.0f / 3.0f}, {1.0f / 3.0f, 1.0f / 3.0f, 1.0f / 3.0f}};
 };

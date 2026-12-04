@@ -73,6 +73,9 @@ extern "C"
 
     void picoware_lcd_swap_region(uint16_t x, uint16_t y, uint16_t width, uint16_t height);
 
+#if defined(PICOCALC) && !defined(PICOCALC_ESP32_P4) && !defined(DESKTOP)
+    bool lcd_set_texture_pixel_pairs(bool enabled);
+#endif
     void lcd_textured_triangle(float x1, float y1, float u1, float v1,
                                float x2, float y2, float u2, float v2,
                                float x3, float y3, float u3, float v3,

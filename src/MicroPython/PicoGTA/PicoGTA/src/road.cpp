@@ -8,6 +8,10 @@
 #include "pico-game-engine/engine/sprite3d.hpp"
 #include <math.h>
 
+#if defined(PICOCALC) && !defined(PICOCALC_ESP32_P4) && !defined(DESKTOP)
+#include "../../../PicoCalc/picoware_lcd/picoware_lcd.h"
+#endif
+
 namespace
 {
     constexpr uint16_t ROAD_TEXTURE_SIZE = 128;
@@ -420,7 +424,13 @@ void Road::renderSegmentPart(const Map &map, int axis, int line, int segment,
             minimum, maximum, camera.position, camera.direction,
             camera.height, screen, drawShadow, light))
         return;
+#if defined(PICOCALC) && !defined(PICOCALC_ESP32_P4) && !defined(DESKTOP)
+    const bool previous = lcd_set_texture_pixel_pairs(true);
+#endif
     level->render3DSprite(sprite, draw, camera.position, camera.direction,
                           camera.height, false, drawShadow,
                           ROAD_TEXTURE_SUBDIVISION_DEPTH);
+#if defined(PICOCALC) && !defined(PICOCALC_ESP32_P4) && !defined(DESKTOP)
+    lcd_set_texture_pixel_pairs(previous);
+#endif
 }

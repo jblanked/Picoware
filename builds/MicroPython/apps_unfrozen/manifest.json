@@ -48,6 +48,14 @@
         "version": "1.0"
     },
     {
+        "title": "DHT11-Sensor_read",
+        "description": "Read temperature and relative humidity from a DHT11 on the PicoCalc Pico 2 W. Connect DATA to GP28 (Pico header pin 34).",
+        "file_structure": [
+            "picoware/apps_unfrozen/DHT11-Sensor_read.py"
+        ],
+        "version": "1.1"
+    },
+    {
         "title": "Download Test",
         "description": "Choose between 3 files to test stream requests that save the returned data to your SD card",
         "file_structure": [

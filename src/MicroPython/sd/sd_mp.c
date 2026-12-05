@@ -106,6 +106,11 @@ void mp_fat32_file_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
         else if (attribute == MP_QSTR___del__)
         {
             destination[0] = MP_OBJ_FROM_PTR(&mp_fat32_file_del_obj);
+            destination[1] = self_in;
+        }
+        else
+        {
+            destination[1] = MP_OBJ_SENTINEL; // indicate attribute not found
         }
     }
     else if (destination[1] != MP_OBJ_NULL)

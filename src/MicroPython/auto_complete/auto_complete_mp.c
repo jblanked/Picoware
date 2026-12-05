@@ -75,6 +75,7 @@ void auto_complete_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destinati
         else if (attribute == MP_QSTR___del__)
         {
             destination[0] = MP_OBJ_FROM_PTR(&auto_complete_mp_del_obj);
+            destination[1] = self_in;
         }
         else
         {

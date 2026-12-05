@@ -136,7 +136,6 @@ void view_manager_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destinatio
             view_manager_mp_set_view_stack(self_in, destination[1]);
             break;
         default:
-            destination[1] = MP_OBJ_SENTINEL;
             break;
         };
     }

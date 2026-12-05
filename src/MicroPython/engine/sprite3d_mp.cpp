@@ -83,10 +83,8 @@ void sprite3d_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
         switch (attribute)
         {
         case MP_QSTR_position:
-        {
             destination[0] = self->position_obj;
             break;
-        }
         case MP_QSTR_rotation_y:
             destination[0] = mp_obj_new_float(ctx->getRotation());
             break;
@@ -110,6 +108,7 @@ void sprite3d_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
             break;
         case MP_QSTR___del__:
             destination[0] = MP_OBJ_FROM_PTR(&sprite3d_mp_del_obj);
+            destination[1] = self_in;
             break;
         default:
             destination[1] = MP_OBJ_SENTINEL;

@@ -94,6 +94,7 @@ void audio_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
         {
         case MP_QSTR_volume:
             audio_mp_set_volume(self_in, destination[1]);
+            destination[0] = MP_OBJ_NULL;
             return;
         default:
             return; // Fail

@@ -149,9 +149,11 @@ void gameboy_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
             break;
         case MP_QSTR___del__:
             destination[0] = MP_OBJ_FROM_PTR(&gameboy_mp_del_obj);
+            destination[1] = self_in;
             break;
         default:
-            return; // Fail
+            destination[1] = MP_OBJ_SENTINEL;
+            break;
         };
     }
 }

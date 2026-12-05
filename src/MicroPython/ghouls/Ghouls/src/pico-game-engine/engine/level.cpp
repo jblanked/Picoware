@@ -1054,12 +1054,13 @@ void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &p
     uint16_t render_count = triangle_count;
     if (sort_triangles)
     {
+        if (!sprite3d->getWorldTriangles(0, spriteWorldTriangles, triangle_count))
+            return;
+
         uint16_t sorted_count = 0;
         for (uint16_t triangle_index = 0; triangle_index < triangle_count; ++triangle_index)
         {
-            Triangle3D triangle;
-            if (!sprite3d->getWorldTriangle(triangle_index, triangle))
-                continue;
+            const Triangle3D &triangle = spriteWorldTriangles[triangle_index];
 
             // Back-face cull: skip triangles facing away
             const float cx = (triangle.x1 + triangle.x2 + triangle.x3) * (1.0f / 3.0f);
@@ -1082,7 +1083,6 @@ void Level::render3DSprite(const Sprite3D *sprite3d, Draw *draw, const Vector &p
             const float delta_x = cx - player_pos.x;
             const float delta_z = cz - player_pos.y;
             spriteTriangleDepths[triangle_index] = delta_x * player_dir.x + delta_z * player_dir.y;
-            spriteWorldTriangles[triangle_index] = triangle;
             spriteTriangleOrder[sorted_count] = triangle_index;
             ++sorted_count;
         }

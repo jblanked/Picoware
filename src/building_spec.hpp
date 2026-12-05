@@ -1,7 +1,7 @@
 #pragma once
 #include "general.hpp"
 
-#ifdef ENGINE_USE_PSRAM
+#ifdef PICO_GTA_HAS_PSRAM
 #include "pico-game-engine/engine/triangle_psram.hpp"
 #endif
 
@@ -42,7 +42,7 @@ private:
     float z;
 };
 
-#ifdef ENGINE_USE_PSRAM
+#ifdef PICO_GTA_HAS_PSRAM
 struct BuildingSpecPSRAM
 {
 public:

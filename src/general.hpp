@@ -2,6 +2,10 @@
 #include "config.hpp"
 #include ENGINE_LCD_INCLUDE
 
+#if defined(ENGINE_USE_PSRAM) && defined(ENGINE_SPRITE3D_PSRAM_DEFAULT) && ENGINE_SPRITE3D_PSRAM_DEFAULT != 0
+#define PICO_GTA_HAS_PSRAM 1
+#endif
+
 #ifndef ASSETS_FOLDER
 #define ASSETS_FOLDER "assets/"
 #endif

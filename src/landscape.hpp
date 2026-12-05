@@ -54,7 +54,8 @@ public:
     {
         ROAD_SCENERY_KEYS = 4,
         MAX_ROAD_SCENERY_ITEMS =
-            2 * (2 * Map::ROAD_GRID_LIMIT + 1) *
+                2 *
+            (2 * Map::ROAD_GRID_LIMIT + 1) *
             (2 * Map::ROAD_GRID_LIMIT) * Road::HILL_PARTS *
             ROAD_SCENERY_KEYS
     };
@@ -135,7 +136,7 @@ private:
     uint16_t *roadSceneryRefs = nullptr;
     Building *buildings = nullptr; // heap array, allocated in create
     int buildingSpecCount;
-#ifdef ENGINE_USE_PSRAM
+#ifdef PICO_GTA_HAS_PSRAM
     BuildingSpecPSRAM psramBuildingSpecs;
 #else
     BuildingSpecRAM *buildingSpecs = nullptr;

@@ -62,6 +62,8 @@ public:
 
     Landscape();
 
+    void beginRender();
+    void drawSupportingHill(const Entity &actor, Draw *draw, Game *game);
     void applyRoadElevation(Entity *entity) const;
     bool blocked(float x, float z, bool isCar,
                  float fromX = 0.0f, float fromZ = 0.0f) const;
@@ -89,6 +91,13 @@ private:
                                  const Camera &camera, void *context);
     static void sceneryCallback(int index, Draw *draw, Game *game,
                                 const Camera &camera, void *context);
+    bool groundBlocksSightline(const Camera &camera, const Vector &position) const;
+    void drawRoadPart(int axis, int line, int segment, int part, Draw *draw,
+                      Game *game, const Camera &camera);
+    static constexpr int HILL_MASK_BYTES =
+        (MAX_ROAD_SCENERY_ITEMS / ROAD_SCENERY_KEYS + 7) / 8;
+    uint8_t activeHillParts[HILL_MASK_BYTES] = {};
+    uint8_t pendingHillParts[HILL_MASK_BYTES] = {};
     void fillCity(float centerX, float centerZ);
     bool loadBuildingSpec(uint16_t index, BuildingSpecRAM &out) const;
     bool storeBuildingSpec(uint16_t index, const BuildingSpecRAM &spec);

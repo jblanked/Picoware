@@ -160,6 +160,8 @@ Pedestrian::~Pedestrian()
 
 void Pedestrian::render(Draw *draw, Game *game)
 {
+    if (city)
+        city->drawSupportingHill(*this, draw, game);
     Entity::render(draw, game);
 }
 

@@ -710,6 +710,7 @@ void PicoGTA::run()
             updateGameEntityBounds(remotePlayers[i].player);
             updateGameEntityBounds(remotePlayers[i].car);
         }
+        landscape.beginRender();
         engine->render();
         if (renderVisibilityAdjusted)
         {

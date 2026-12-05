@@ -855,19 +855,26 @@ void desktop_lcd_textured_triangle(float x1, float y1, float u1, float v1,
                 tv = texture_height - 1;
             const uint16_t texel = texture[(size_t)tv * texture_width + tu];
 
-            // Modulate texel by tint, keep RGB565
-            const uint8_t tr5 = (texel >> 11) & 0x1F;
-            const uint8_t tg6 = (texel >> 5) & 0x3F;
-            const uint8_t tb5 = texel & 0x1F;
-            const uint16_t tr8 = (uint16_t)((tr5 << 3) | (tr5 >> 2));
-            const uint16_t tg8 = (uint16_t)((tg6 << 2) | (tg6 >> 4));
-            const uint16_t tb8 = (uint16_t)((tb5 << 3) | (tb5 >> 2));
-            const uint16_t mod_r5 = (uint16_t)((tint_r8 * tr8) / 2040);
-            const uint16_t mod_g6 = (uint16_t)((tint_g8 * tg8) / 1020);
-            const uint16_t mod_b5 = (uint16_t)((tint_b8 * tb8) / 2040);
-            uint16_t color = (mod_r5 << 11) | (mod_g6 << 5) | mod_b5;
+            uint16_t color = texel;
+            if (tint != 0xffff)
+            {
+                const uint8_t tr5 = (texel >> 11) & 0x1F;
+                const uint8_t tg6 = (texel >> 5) & 0x3F;
+                const uint8_t tb5 = texel & 0x1F;
+                const uint16_t tr8 = (uint16_t)((tr5 << 3) | (tr5 >> 2));
+                const uint16_t tg8 = (uint16_t)((tg6 << 2) | (tg6 >> 4));
+                const uint16_t tb8 = (uint16_t)((tb5 << 3) | (tb5 >> 2));
+                const uint16_t mod_r5 = (uint16_t)((tint_r8 * tr8) / 2040);
+                const uint16_t mod_g6 = (uint16_t)((tint_g8 * tg8) / 1020);
+                const uint16_t mod_b5 = (uint16_t)((tint_b8 * tb8) / 2040);
+                color = (mod_r5 << 11) | (mod_g6 << 5) | mod_b5;
+            }
             if (monochrome)
-                color = mod_r5 * 299 + mod_g6 * 587 + mod_b5 * 114 > 44800 ? 0xffff : 0;
+            {
+                const int luminance = ((color >> 11) & 31) * 299 +
+                                      ((color >> 5) & 63) * 587 + (color & 31) * 114;
+                color = luminance > 44800 ? 0xffff : 0;
+            }
             size_t offset = ((size_t)scanY * width + start_x + col) * 2;
             pixels[offset] = color & 0xff;
             pixels[offset + 1] = color >> 8;

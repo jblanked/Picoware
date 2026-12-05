@@ -786,30 +786,57 @@ bool Sprite3D::getTriangle(uint16_t index, float &x1, float &y1, float &z1,
 
 bool Sprite3D::getWorldTriangle(uint16_t index, Triangle3D &out) const
 {
-    if (index >= triangle_count)
+    return getWorldTriangles(index, &out, 1);
+}
+
+bool Sprite3D::getWorldTriangles(uint16_t first, Triangle3D *out, uint16_t count) const
+{
+    if (!out || first >= triangle_count || count == 0 || count > triangle_count - first)
         return false;
 
-    if (!loadTriangle(index, out))
-        return false;
+    const size_t bytes = static_cast<size_t>(count) * sizeof(Triangle3D);
+#ifdef ENGINE_USE_PSRAM
+    if (psramAllowed)
+    {
+        if (!psramTriangles.isValid())
+            return false;
+        ENGINE_PSRAM_READ(psramTriangles.at(first).getAddress(), out, bytes);
+    }
+    else
+#endif
+    {
+        if (!triangles)
+            return false;
+        memcpy(out, triangles + first, bytes);
+    }
+
     if (rotation_y == 0.0f && scale_factor == 1.0f)
     {
-        out.x1 += position.x;
-        out.y1 += position.z;
-        out.z1 += position.y;
-        out.x2 += position.x;
-        out.y2 += position.z;
-        out.z2 += position.y;
-        out.x3 += position.x;
-        out.y3 += position.z;
-        out.z3 += position.y;
+        for (uint16_t i = 0; i < count; ++i)
+        {
+            Triangle3D &t = out[i];
+            t.x1 += position.x;
+            t.y1 += position.z;
+            t.z1 += position.y;
+            t.x2 += position.x;
+            t.y2 += position.z;
+            t.z2 += position.y;
+            t.x3 += position.x;
+            t.y3 += position.z;
+            t.z3 += position.y;
+        }
         return true;
     }
 
     const float cos_a = cosf(rotation_y);
     const float sin_a = sinf(rotation_y);
-    transformVertex(out.x1, out.y1, out.z1, cos_a, sin_a, out.x1, out.y1, out.z1);
-    transformVertex(out.x2, out.y2, out.z2, cos_a, sin_a, out.x2, out.y2, out.z2);
-    transformVertex(out.x3, out.y3, out.z3, cos_a, sin_a, out.x3, out.y3, out.z3);
+    for (uint16_t i = 0; i < count; ++i)
+    {
+        Triangle3D &t = out[i];
+        transformVertex(t.x1, t.y1, t.z1, cos_a, sin_a, t.x1, t.y1, t.z1);
+        transformVertex(t.x2, t.y2, t.z2, cos_a, sin_a, t.x2, t.y2, t.z2);
+        transformVertex(t.x3, t.y3, t.z3, cos_a, sin_a, t.x3, t.y3, t.z3);
+    }
     return true;
 }
 

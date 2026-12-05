@@ -11,7 +11,7 @@ from pico_gta import PicoGTA
 STATE_DOWNLOADING = const(0)
 STATE_PLAYING = const(1)
 
-_TOTAL_ASSETS = const(52)
+_TOTAL_ASSETS = const(43)
 
 _pico_gta = None
 _http = None
@@ -55,7 +55,6 @@ def __get_asset_list() -> list:
         list: Asset filenames to download.
     """
     return [
-        "woman.uv",
         "garage.rgb565",
         "garage.sprite3d",
         "garage.uv",
@@ -76,21 +75,12 @@ def __get_asset_list() -> list:
         "office.rgb565",
         "office.sprite3d",
         "office.uv",
-        "road-bend.sprite3d",
-        "road-bend.uv",
-        "road-hill-0.sprite3d",
-        "road-hill-0.uv",
-        "road-hill-1.sprite3d",
-        "road-hill-1.uv",
-        "road-hill-2.sprite3d",
-        "road-hill-2.uv",
-        "road-hill-3.sprite3d",
-        "road-hill-3.uv",
-        "road-hill.sprite3d",
-        "road-hill.uv",
-        "road-straight.sprite3d",
-        "road-straight.uv",
-        "road.rgb565",
+        "road-flat-bend.sprite3d",
+        "road-flat-hill-0.sprite3d",
+        "road-flat-hill-1.sprite3d",
+        "road-flat-hill-2.sprite3d",
+        "road-flat-hill-3.sprite3d",
+        "road-flat-straight.sprite3d",
         "shop.rgb565",
         "shop.sprite3d",
         "shop.uv",
@@ -107,6 +97,7 @@ def __get_asset_list() -> list:
         "woman-summer.uv",
         "woman.rgb565",
         "woman.sprite3d",
+        "woman.uv",
     ]
 
 

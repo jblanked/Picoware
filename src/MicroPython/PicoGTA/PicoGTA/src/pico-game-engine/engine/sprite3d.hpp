@@ -94,6 +94,7 @@ public:
                      float &x2, float &y2, float &z2,
                      float &x3, float &y3, float &z3, uint16_t &color, bool &wireframe) const;
     bool getWorldTriangle(uint16_t index, Triangle3D &out) const;
+    bool getWorldTriangles(uint16_t first, Triangle3D *out, uint16_t count) const;
     float getRotation() const { return rotation_y; }
     float getScale() const { return scale_factor; }
     bool getTransformedTriangle(uint16_t index, const Vector &camera_pos, Triangle3D &out, float camera_height = 0.5f) const;

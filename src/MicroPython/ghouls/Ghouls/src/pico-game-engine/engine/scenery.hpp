@@ -4,8 +4,13 @@
 #include "vector.hpp"
 #include "../engine_config.hpp"
 
+#if defined(ENGINE_USE_PSRAM) && defined(ENGINE_SPRITE3D_PSRAM_DEFAULT) && ENGINE_SPRITE3D_PSRAM_DEFAULT != 0
+#define SCENERY_PSRAM_ALLOWED 1
+#endif
+
 #include ENGINE_MEM_INCLUDE
-#ifdef ENGINE_USE_PSRAM
+
+#ifdef SCENERY_PSRAM_ALLOWED
 #include "triangle_psram.hpp"
 #endif
 
@@ -24,7 +29,7 @@ public:
           projected(false),
           drawObject(),
           view()
-#ifdef ENGINE_USE_PSRAM
+#ifdef SCENERY_PSRAM_ALLOWED
           ,
           psramItems(TrianglePSRAM::INVALID)
 #endif
@@ -38,7 +43,7 @@ public:
     {
         if (count >= capacity)
             return false;
-#ifdef ENGINE_USE_PSRAM
+#ifdef SCENERY_PSRAM_ALLOWED
         const Item item = {x, y};
         ENGINE_PSRAM_WRITE(psramItems + (uint32_t)count * (uint32_t)sizeof(Item), &item, sizeof(Item));
 #else
@@ -61,7 +66,7 @@ public:
 
     void release()
     {
-#ifdef ENGINE_USE_PSRAM
+#ifdef SCENERY_PSRAM_ALLOWED
         if (psramItems != TrianglePSRAM::INVALID)
         {
             TrianglePSRAM::release();
@@ -98,7 +103,7 @@ public:
             ENGINE_MEM_FREE(newOrder);
             return false;
         }
-#ifdef ENGINE_USE_PSRAM
+#ifdef SCENERY_PSRAM_ALLOWED
         if (size <= 0 || size > 0xFFFFFFFFu / (uint32_t)sizeof(Item))
         {
             ENGINE_MEM_FREE(newOrder);
@@ -200,7 +205,7 @@ private:
 
     void readItem(int index, Item &out) const
     {
-#ifdef ENGINE_USE_PSRAM
+#ifdef SCENERY_PSRAM_ALLOWED
         ENGINE_PSRAM_READ(psramItems + (uint32_t)index * (uint32_t)sizeof(Item), &out, sizeof(Item));
 #else
         out = items[index];
@@ -262,7 +267,7 @@ private:
     bool projected;
     CallbackSceneryDraw drawObject;
     Camera view;
-#ifdef ENGINE_USE_PSRAM
+#ifdef SCENERY_PSRAM_ALLOWED
     uint32_t psramItems;
 #endif
 };

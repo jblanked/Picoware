@@ -122,7 +122,7 @@
 #define ENGINE_PSRAM_READ picoware_psram_read_data
 #endif
 
-#ifdef PICOCALC
+#if defined(PICOCALC) || (defined(DESKTOP) && defined(PICOWARE_SIM_PSRAM))
 #define ENGINE_SPRITE3D_PSRAM_DEFAULT true
 #else
 #define ENGINE_SPRITE3D_PSRAM_DEFAULT false

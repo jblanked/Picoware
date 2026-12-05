@@ -1140,6 +1140,12 @@ def _run_desktop_native_check(opts):
                 sim_runtime.push_key(181)
                 city.run()
                 assert bytes(sim_runtime.get_lcd()._buffer) != title
+                # Open the in-game menu, wrap up to Exit and confirm.
+                for raw in (8, 181, 13):
+                    assert city.is_active
+                    sim_runtime.push_key(raw)
+                    city.run()
+                assert not city.is_active
             finally:
                 city.__del__()
                 city.__del__()

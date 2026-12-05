@@ -20,6 +20,10 @@ public:
     ~PicoGTA();
 
     void drawBackground(Draw *canvas);
+    void drawSupportingHill(const Entity &actor, Draw *canvas, Game *game)
+    {
+        landscape.drawSupportingHill(actor, canvas, game);
+    }
     void drawHud(Draw *canvas);
     void endGame();
     int getCurrentInput() const { return lastInput; }

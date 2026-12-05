@@ -4,6 +4,7 @@
 #include "pico-game-engine/engine/game.hpp"
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 namespace
 {
@@ -355,33 +356,120 @@ void Landscape::sceneryCallback(int index, Draw *draw, Game *game,
     if (profile.type != Map::RoadSegmentType::HILL && part != 0)
         return;
 
-    const RoadSceneryBounds bounds =
-        getRoadSceneryBounds(axis, line, segment, profile, part);
-    const float keyX[] = {bounds.minX, bounds.minX,
-                          bounds.maxX, bounds.maxX};
-    const float keyZ[] = {bounds.minZ, bounds.maxZ,
-                          bounds.minZ, bounds.maxZ};
-    int farthestKey = 0;
-    float farthestDistance = -1.0f;
-    for (int i = 0; i < ROAD_SCENERY_KEYS; ++i)
+    if (profile.type != Map::RoadSegmentType::HILL)
     {
-        const float dx = keyX[i] - camera.position.x;
-        const float dz = keyZ[i] - camera.position.y;
-        const float distance = dx * dx + dz * dz;
-        if (distance > farthestDistance)
+        const RoadSceneryBounds bounds =
+            getRoadSceneryBounds(axis, line, segment, profile, part);
+        const float keyX[] = {bounds.minX, bounds.minX,
+                              bounds.maxX, bounds.maxX};
+        const float keyZ[] = {bounds.minZ, bounds.maxZ,
+                              bounds.minZ, bounds.maxZ};
+        int farthestKey = 0;
+        float farthestDistance = -1.0f;
+        for (int i = 0; i < ROAD_SCENERY_KEYS; ++i)
         {
-            farthestDistance = distance;
-            farthestKey = i;
+            const float dx = keyX[i] - camera.position.x;
+            const float dz = keyZ[i] - camera.position.y;
+            const float distance = dx * dx + dz * dz;
+            if (distance > farthestDistance)
+            {
+                farthestDistance = distance;
+                farthestKey = i;
+            }
         }
+
+        if (keyIndex != farthestKey)
+            return;
+    }
+    else
+    {
+        const int id = roadReference / ROAD_SCENERY_KEYS;
+        const uint8_t bit = 1u << (id % 8);
+        if (!(landscape->pendingHillParts[id / 8] & bit))
+            return;
+        landscape->pendingHillParts[id / 8] &= ~bit;
     }
 
-    if (keyIndex != farthestKey)
-        return;
+    landscape->drawRoadPart(axis, line, segment, part, draw, game, camera);
+}
 
-    const bool drawShadow = landscape->level->getShadowColor() != 0 &&
-                            landscape->level->getLightDirection().y > 0.01f;
-    landscape->road.renderSegmentPart(landscape->map, axis, line, segment,
-                                      part, draw, game, camera, drawShadow);
+void Landscape::drawRoadPart(int axis, int line, int segment, int part,
+                             Draw *draw, Game *game, const Camera &camera)
+{
+    const bool shadow = level->getShadowColor() != 0 &&
+                        level->getLightDirection().y > 0.01f;
+    road.renderSegmentPart(map, axis, line, segment, part, draw, game, camera, shadow);
+}
+
+void Landscape::beginRender()
+{
+    memcpy(pendingHillParts, activeHillParts, sizeof(pendingHillParts));
+}
+
+bool Landscape::groundBlocksSightline(const Camera &camera, const Vector &position) const
+{
+    const float dx = position.x - camera.position.x;
+    const float dz = position.y - camera.position.y;
+    const float distance = sqrtf(dx * dx + dz * dz);
+    // Sample twice per mesh row, allowing for the road surface thickness.
+    const float step = ROAD_SPACING / (2 * Map::ROAD_PROFILE_STEPS);
+    for (float d = step; d < distance; d += step)
+    {
+        const float t = d / distance;
+        const float height = camera.height + t * (position.z - camera.height);
+        if (height <= Map::ROAD_HILL_HEIGHT + ROAD_HEIGHT &&
+            groundHeightAt(camera.position.x + t * dx, camera.position.y + t * dz) >
+                height + ROAD_HEIGHT)
+            return true;
+    }
+    return false;
+}
+
+void Landscape::drawSupportingHill(const Entity &actor, Draw *draw, Game *game)
+{
+    const Camera &camera = *game->getCamera();
+    bool sightlineChecked = false;
+    const int limit = Map::ROAD_GRID_LIMIT;
+    const float partLength = ROAD_SPACING / Road::HILL_PARTS;
+    for (int axis = 0; axis < 2; ++axis)
+    {
+        const float across = axis == 0 ? actor.position.x : actor.position.y;
+        const float acrossMin = axis == 0 ? actor.aabb_min.x : actor.aabb_min.z;
+        const float acrossMax = axis == 0 ? actor.aabb_max.x : actor.aabb_max.z;
+        const float alongMin = axis == 0 ? actor.aabb_min.z : actor.aabb_min.x;
+        const float alongMax = axis == 0 ? actor.aabb_max.z : actor.aabb_max.x;
+        const int line = (int)floorf(across / ROAD_SPACING + 0.5f);
+        if (line < -limit || line > limit ||
+            acrossMax < line * ROAD_SPACING - Map::ROAD_HILL_BANK_HALF_WIDTH ||
+            acrossMin > line * ROAD_SPACING + Map::ROAD_HILL_BANK_HALF_WIDTH)
+            continue;
+        // Include both pieces when the actor straddles a mesh seam.
+        const int first = (int)floorf(alongMin / partLength);
+        const int last = (int)floorf(alongMax / partLength);
+        for (int slot = first; slot <= last; ++slot)
+        {
+            const int index = slot + limit * Road::HILL_PARTS;
+            if (index < 0 || index >= 2 * limit * Road::HILL_PARTS)
+                continue;
+            const int segment = index / Road::HILL_PARTS - limit;
+            const int part = Road::worldPartForAxis(axis, index % Road::HILL_PARTS);
+            const int roadIndex =
+                (axis * (2 * limit + 1) + line + limit) * (2 * limit) + segment + limit;
+            const int id = roadIndex * Road::HILL_PARTS + part;
+            const uint8_t bit = 1u << (id % 8);
+            if (!(pendingHillParts[id / 8] & bit))
+                continue;
+
+            // The section midpoint can be nearer than an actor standing on
+            // this surface. Draw it immediately before the first such actor
+            // whose feet are visible, keeping more distant traffic behind it.
+            if (!sightlineChecked && groundBlocksSightline(camera, actor.position))
+                return;
+            sightlineChecked = true;
+            pendingHillParts[id / 8] &= ~bit;
+            drawRoadPart(axis, line, segment, part, draw, game, camera);
+        }
+    }
 }
 
 void Landscape::release()
@@ -613,6 +701,7 @@ void Landscape::addBuilding(const BuildingSpecRAM &spec)
 
 void Landscape::fillCity(float centerX, float centerZ)
 {
+    memset(activeHillParts, 0, sizeof(activeHillParts));
     if (!level)
         return;
 
@@ -686,11 +775,15 @@ void Landscape::fillCity(float centerX, float centerZ)
                         bounds.maxZ < roadNorth || bounds.minZ > roadSouth)
                         continue;
 
-                    const float keyX[] = {bounds.minX, bounds.minX,
-                                          bounds.maxX, bounds.maxX};
-                    const float keyZ[] = {bounds.minZ, bounds.maxZ,
-                                          bounds.minZ, bounds.maxZ};
-                    for (int i = 0; i < ROAD_SCENERY_KEYS; ++i)
+                    const bool hill = profile.type == Map::RoadSegmentType::HILL;
+                    // Sort each hill section at the road center so its bank
+                    // can cover actors beyond the ridge.
+                    const float keyX[] = {hill ? (bounds.minX + bounds.maxX) * 0.5f : bounds.minX,
+                                          bounds.minX, bounds.maxX, bounds.maxX};
+                    const float keyZ[] = {hill ? (bounds.minZ + bounds.maxZ) * 0.5f : bounds.minZ,
+                                          bounds.maxZ, bounds.minZ, bounds.maxZ};
+                    const int keyCount = hill ? 1 : ROAD_SCENERY_KEYS;
+                    for (int i = 0; i < keyCount; ++i)
                     {
                         const int reference =
                             currentRoadPieceIndex * Road::HILL_PARTS *
@@ -708,6 +801,11 @@ void Landscape::fillCity(float centerX, float centerZ)
                             continue;
                         }
 
+                        if (hill)
+                        {
+                            const int id = reference / ROAD_SCENERY_KEYS;
+                            activeHillParts[id / 8] |= 1u << (id % 8);
+                        }
                         roadSceneryRefs[roadSceneryCount++] =
                             (uint16_t)reference;
                     }

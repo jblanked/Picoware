@@ -10,41 +10,19 @@
 
 namespace
 {
-    constexpr uint16_t ROAD_TEXTURE_SIZE = 128;
-    constexpr unsigned ROAD_TEXTURE_SUBDIVISION_DEPTH = 1;
     constexpr float ROAD_PI = 3.14159265358979323846f;
 
-    const char *const meshPaths[2] = {
-        ASSETS_FOLDER "/road-straight.sprite3d",
-        ASSETS_FOLDER "/road-bend.sprite3d"};
-
-    const char *const uvPaths[2] = {
-        ASSETS_FOLDER "/road-straight.uv",
-        ASSETS_FOLDER "/road-bend.uv"};
+    const char *const meshPaths[] = {
+        ASSETS_FOLDER "/road-flat-straight.sprite3d",
+        ASSETS_FOLDER "/road-flat-bend.sprite3d",
+        ASSETS_FOLDER "/road-flat-hill-0.sprite3d",
+        ASSETS_FOLDER "/road-flat-hill-1.sprite3d",
+        ASSETS_FOLDER "/road-flat-hill-2.sprite3d",
+        ASSETS_FOLDER "/road-flat-hill-3.sprite3d"};
 
     int templateIndex(Map::RoadSegmentType type)
     {
         return type == Map::RoadSegmentType::BEND ? 1 : 0;
-    }
-
-    const char *hillMeshPath(int part)
-    {
-        static const char *const paths[Road::HILL_PARTS] = {
-            ASSETS_FOLDER "/road-hill-0.sprite3d",
-            ASSETS_FOLDER "/road-hill-1.sprite3d",
-            ASSETS_FOLDER "/road-hill-2.sprite3d",
-            ASSETS_FOLDER "/road-hill-3.sprite3d"};
-        return part >= 0 && part < Road::HILL_PARTS ? paths[part] : nullptr;
-    }
-
-    const char *hillUvPath(int part)
-    {
-        static const char *const paths[Road::HILL_PARTS] = {
-            ASSETS_FOLDER "/road-hill-0.uv",
-            ASSETS_FOLDER "/road-hill-1.uv",
-            ASSETS_FOLDER "/road-hill-2.uv",
-            ASSETS_FOLDER "/road-hill-3.uv"};
-        return part >= 0 && part < Road::HILL_PARTS ? paths[part] : nullptr;
     }
 }
 
@@ -55,63 +33,22 @@ bool Road::load(Level *newLevel)
     if (isLoaded())
         return level == newLevel;
 
+    for (int i = 0; i < 2 + HILL_PARTS; ++i)
+    {
+        Sprite3D *sprite = ENGINE_MEM_NEW Sprite3D();
+        if (i < 2)
+            templates[i] = sprite;
+        else
+            hillParts[i - 2] = sprite;
+        if (!sprite || !sprite->fromPath(meshPaths[i], false))
+        {
+            ENGINE_LOG_INFO("[Road:load] Failed to load road mesh: %s\n", meshPaths[i]);
+            release();
+            return false;
+        }
+        sprite->setDepthSortEnabled(i != 0);
+    }
     level = newLevel;
-    for (int i = 0; i < 2; ++i)
-    {
-        Sprite3D *sprite = ENGINE_MEM_NEW Sprite3D();
-        if (!sprite)
-        {
-            ENGINE_LOG_INFO("[Road:load] Failed to allocate road template\n");
-            release();
-            return false;
-        }
-        templates[i] = sprite;
-        sprite->setDepthSortEnabled(i == 1);
-        if (!sprite->fromPath(meshPaths[i], false) ||
-            !sprite->fromUVPath(uvPaths[i]))
-        {
-            ENGINE_LOG_INFO("[Road:load] Failed to load road template: %s\n", meshPaths[i]);
-            release();
-            return false;
-        }
-        if (i == 0)
-        {
-            if (!sprite->fromTexturePath(ASSETS_FOLDER "/road.rgb565",
-                                         ROAD_TEXTURE_SIZE, ROAD_TEXTURE_SIZE))
-            {
-                ENGINE_LOG_INFO("[Road:load] Failed to load shared road texture\n");
-                release();
-                return false;
-            }
-        }
-        else if (!sprite->shareTexture(templates[0]))
-        {
-            ENGINE_LOG_INFO("[Road:load] Failed to share road texture\n");
-            release();
-            return false;
-        }
-    }
-
-    for (int part = 0; part < HILL_PARTS; ++part)
-    {
-        Sprite3D *sprite = ENGINE_MEM_NEW Sprite3D();
-        if (!sprite)
-        {
-            ENGINE_LOG_INFO("[Road:load] Failed to allocate hill road part\n");
-            release();
-            return false;
-        }
-        hillParts[part] = sprite;
-        sprite->setDepthSortEnabled(true);
-        if (!sprite->fromPath(hillMeshPath(part), false) ||
-            !sprite->fromUVPath(hillUvPath(part)) ||
-            !sprite->shareTexture(templates[0]))
-        {
-            ENGINE_LOG_INFO("[Road:load] Failed to load hill road part: %d\n", part);
-            release();
-            return false;
-        }
-    }
     return true;
 }
 
@@ -421,6 +358,5 @@ void Road::renderSegmentPart(const Map &map, int axis, int line, int segment,
             camera.height, screen, drawShadow, light))
         return;
     level->render3DSprite(sprite, draw, camera.position, camera.direction,
-                          camera.height, false, drawShadow,
-                          ROAD_TEXTURE_SUBDIVISION_DEPTH);
+                          camera.height, false, drawShadow);
 }

@@ -79,6 +79,7 @@ namespace picogta
         }
         if (city)
         {
+            city->drawSupportingHill(*this, canvas, game);
             city->drawHud(canvas);
         }
     }

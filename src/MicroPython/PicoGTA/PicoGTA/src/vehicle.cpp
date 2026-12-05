@@ -48,7 +48,8 @@ Vehicle::Vehicle(PicoGTA *city, const char *vehicleName, Vector position, uint16
 
 void Vehicle::render(Draw *draw, Game *game)
 {
-    (void)game;
+    if (city)
+        city->drawSupportingHill(*this, draw, game);
     if (role == VEHICLE_PLAYER_CAR && city)
         city->drawHud(draw);
 }

@@ -7,105 +7,105 @@
 
 namespace
 {
-struct RoadSceneryBounds
-{
-    float minX;
-    float maxX;
-    float minZ;
-    float maxZ;
-};
-
-RoadSceneryBounds getRoadSceneryBounds(int axis, int line, int segment,
-                                       const Map::RoadProfile &profile,
-                                       int part)
-{
-    const float sidewalkEdge =
-        Landscape::SIDEWALK_OFFSET + Landscape::SIDEWALK_WIDTH * 0.5f;
-    float lateralExtent = sidewalkEdge;
-    if (profile.type == Map::RoadSegmentType::BEND)
-        lateralExtent += Map::ROAD_BEND_AMPLITUDE;
-    else if (profile.type == Map::RoadSegmentType::HILL)
-        lateralExtent = Map::ROAD_HILL_BANK_HALF_WIDTH;
-
-    const float lineCenter = line * Landscape::ROAD_SPACING;
-    const float segmentStart = segment * Landscape::ROAD_SPACING;
-    const float segmentEnd = segmentStart + Landscape::ROAD_SPACING;
-    const int worldPart = Road::worldPartForAxis(axis, part);
-    const float partStart =
-        profile.type == Map::RoadSegmentType::HILL
-            ? segmentStart +
-                  Landscape::ROAD_SPACING * worldPart / Road::HILL_PARTS
-            : segmentStart;
-    const float partEnd =
-        profile.type == Map::RoadSegmentType::HILL
-            ? segmentStart +
-                  Landscape::ROAD_SPACING * (worldPart + 1) /
-                      Road::HILL_PARTS
-            : segmentEnd;
-    return {
-        axis == 0 ? lineCenter - lateralExtent : partStart,
-        axis == 0 ? lineCenter + lateralExtent : partEnd,
-        axis == 0 ? partStart : lineCenter - lateralExtent,
-        axis == 0 ? partEnd : lineCenter + lateralExtent};
-}
-
-bool buildingIntersectsHill(const Map &map, float x, float z,
-                            float width, float depth)
-{
-    const float minX = x - width * 0.5f;
-    const float maxX = x + width * 0.5f;
-    const float minZ = z - depth * 0.5f;
-    const float maxZ = z + depth * 0.5f;
-    const float bankHalfWidth = Map::ROAD_HILL_BANK_HALF_WIDTH;
-    const float spacing = Landscape::ROAD_SPACING;
-
-    for (int axis = 0; axis < 2; ++axis)
+    struct RoadSceneryBounds
     {
-        const float acrossMin = axis == 0 ? minX : minZ;
-        const float acrossMax = axis == 0 ? maxX : maxZ;
-        const float alongMin = axis == 0 ? minZ : minX;
-        const float alongMax = axis == 0 ? maxZ : maxX;
-        int firstLine =
-            (int)floorf((acrossMin - bankHalfWidth) / spacing);
-        int lastLine =
-            (int)floorf((acrossMax + bankHalfWidth) / spacing);
-        int firstSegment = (int)floorf(alongMin / spacing);
-        int lastSegment = (int)floorf(alongMax / spacing);
+        float minX;
+        float maxX;
+        float minZ;
+        float maxZ;
+    };
 
-        if (firstLine < -Map::ROAD_GRID_LIMIT)
-            firstLine = -Map::ROAD_GRID_LIMIT;
-        if (lastLine > Map::ROAD_GRID_LIMIT)
-            lastLine = Map::ROAD_GRID_LIMIT;
-        if (firstSegment < -Map::ROAD_GRID_LIMIT)
-            firstSegment = -Map::ROAD_GRID_LIMIT;
-        if (lastSegment >= Map::ROAD_GRID_LIMIT)
-            lastSegment = Map::ROAD_GRID_LIMIT - 1;
+    RoadSceneryBounds getRoadSceneryBounds(int axis, int line, int segment,
+                                           const Map::RoadProfile &profile,
+                                           int part)
+    {
+        const float sidewalkEdge =
+            Landscape::SIDEWALK_OFFSET + Landscape::SIDEWALK_WIDTH * 0.5f;
+        float lateralExtent = sidewalkEdge;
+        if (profile.type == Map::RoadSegmentType::BEND)
+            lateralExtent += Map::ROAD_BEND_AMPLITUDE;
+        else if (profile.type == Map::RoadSegmentType::HILL)
+            lateralExtent = Map::ROAD_HILL_BANK_HALF_WIDTH;
 
-        for (int line = firstLine; line <= lastLine; ++line)
-        {
-            const float lineCenter = line * spacing;
-            if (acrossMin > lineCenter + bankHalfWidth ||
-                acrossMax < lineCenter - bankHalfWidth)
-                continue;
-
-            for (int segment = firstSegment;
-                 segment <= lastSegment; ++segment)
-            {
-                const float segmentStart = segment * spacing;
-                const float segmentEnd = segmentStart + spacing;
-                if (alongMin > segmentEnd || alongMax < segmentStart)
-                    continue;
-
-                Map::RoadProfile profile;
-                if (map.roadProfile(axis, line, segment, 0.5f, profile) &&
-                    profile.type == Map::RoadSegmentType::HILL)
-                    return true;
-            }
-        }
+        const float lineCenter = line * Landscape::ROAD_SPACING;
+        const float segmentStart = segment * Landscape::ROAD_SPACING;
+        const float segmentEnd = segmentStart + Landscape::ROAD_SPACING;
+        const int worldPart = Road::worldPartForAxis(axis, part);
+        const float partStart =
+            profile.type == Map::RoadSegmentType::HILL
+                ? segmentStart +
+                      Landscape::ROAD_SPACING * worldPart / Road::HILL_PARTS
+                : segmentStart;
+        const float partEnd =
+            profile.type == Map::RoadSegmentType::HILL
+                ? segmentStart +
+                      Landscape::ROAD_SPACING * (worldPart + 1) /
+                          Road::HILL_PARTS
+                : segmentEnd;
+        return {
+            axis == 0 ? lineCenter - lateralExtent : partStart,
+            axis == 0 ? lineCenter + lateralExtent : partEnd,
+            axis == 0 ? partStart : lineCenter - lateralExtent,
+            axis == 0 ? partEnd : lineCenter + lateralExtent};
     }
 
-    return false;
-}
+    bool buildingIntersectsHill(const Map &map, float x, float z,
+                                float width, float depth)
+    {
+        const float minX = x - width * 0.5f;
+        const float maxX = x + width * 0.5f;
+        const float minZ = z - depth * 0.5f;
+        const float maxZ = z + depth * 0.5f;
+        const float bankHalfWidth = Map::ROAD_HILL_BANK_HALF_WIDTH;
+        const float spacing = Landscape::ROAD_SPACING;
+
+        for (int axis = 0; axis < 2; ++axis)
+        {
+            const float acrossMin = axis == 0 ? minX : minZ;
+            const float acrossMax = axis == 0 ? maxX : maxZ;
+            const float alongMin = axis == 0 ? minZ : minX;
+            const float alongMax = axis == 0 ? maxZ : maxX;
+            int firstLine =
+                (int)floorf((acrossMin - bankHalfWidth) / spacing);
+            int lastLine =
+                (int)floorf((acrossMax + bankHalfWidth) / spacing);
+            int firstSegment = (int)floorf(alongMin / spacing);
+            int lastSegment = (int)floorf(alongMax / spacing);
+
+            if (firstLine < -Map::ROAD_GRID_LIMIT)
+                firstLine = -Map::ROAD_GRID_LIMIT;
+            if (lastLine > Map::ROAD_GRID_LIMIT)
+                lastLine = Map::ROAD_GRID_LIMIT;
+            if (firstSegment < -Map::ROAD_GRID_LIMIT)
+                firstSegment = -Map::ROAD_GRID_LIMIT;
+            if (lastSegment >= Map::ROAD_GRID_LIMIT)
+                lastSegment = Map::ROAD_GRID_LIMIT - 1;
+
+            for (int line = firstLine; line <= lastLine; ++line)
+            {
+                const float lineCenter = line * spacing;
+                if (acrossMin > lineCenter + bankHalfWidth ||
+                    acrossMax < lineCenter - bankHalfWidth)
+                    continue;
+
+                for (int segment = firstSegment;
+                     segment <= lastSegment; ++segment)
+                {
+                    const float segmentStart = segment * spacing;
+                    const float segmentEnd = segmentStart + spacing;
+                    if (alongMin > segmentEnd || alongMax < segmentStart)
+                        continue;
+
+                    Map::RoadProfile profile;
+                    if (map.roadProfile(axis, line, segment, 0.5f, profile) &&
+                        profile.type == Map::RoadSegmentType::HILL)
+                        return true;
+                }
+            }
+        }
+
+        return false;
+    }
 }
 
 Landscape::Landscape()
@@ -201,7 +201,7 @@ bool Landscape::create(Level *level)
         release();
         return false;
     }
-#ifdef ENGINE_USE_PSRAM
+#ifdef PICO_GTA_HAS_PSRAM
     const uint32_t specBase =
         BuildingSpecPSRAM::reserve((uint32_t)buildingCapacity);
     if (specBase == BuildingSpecPSRAM::INVALID)
@@ -396,7 +396,7 @@ void Landscape::release()
         ENGINE_MEM_DELETE[] buildings;
         buildings = nullptr;
     }
-#ifndef ENGINE_USE_PSRAM
+#ifndef PICO_GTA_HAS_PSRAM
     if (buildingSpecs)
     {
         ENGINE_MEM_DELETE[] buildingSpecs;
@@ -413,7 +413,7 @@ void Landscape::release()
     roadSceneryCount = 0;
     roadSceneryCapacity = 0;
     buildingSpecCount = 0;
-#ifdef ENGINE_USE_PSRAM
+#ifdef PICO_GTA_HAS_PSRAM
     if (psramBuildingSpecs.isValid())
     {
         psramBuildingSpecs = BuildingSpecPSRAM();
@@ -538,7 +538,7 @@ const Building *Landscape::getBuilding(int index) const
 
 bool Landscape::loadBuildingSpec(uint16_t index, BuildingSpecRAM &out) const
 {
-#ifdef ENGINE_USE_PSRAM
+#ifdef PICO_GTA_HAS_PSRAM
     return psramBuildingSpecs.at(index).read(out);
 #else
     out = buildingSpecs[index];
@@ -548,7 +548,7 @@ bool Landscape::loadBuildingSpec(uint16_t index, BuildingSpecRAM &out) const
 
 bool Landscape::storeBuildingSpec(uint16_t index, const BuildingSpecRAM &spec)
 {
-#ifdef ENGINE_USE_PSRAM
+#ifdef PICO_GTA_HAS_PSRAM
     return psramBuildingSpecs.at(index).set(spec);
 #else
     buildingSpecs[index] = spec;

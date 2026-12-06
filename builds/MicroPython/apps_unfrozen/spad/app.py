@@ -60,7 +60,7 @@ class App:
         self.tab = None
         self.tbar = self.tstep = self.trow = 0
         self.last_digit_at = -1
-        self.tplay = None    # tab playback: next step time while playing
+        self.tplay = None    # tab playback: True while playing
         self.tauto = False   # start playing as soon as the tab editor opens
         self.tnext = None    # tab playback: (time, sounds) for the second half of a step
         self.ask_cb = None
@@ -77,10 +77,19 @@ class App:
         self.snd = None      # instrument sound files on the card? None = not looked yet
         self.vo = []         # when each instrument sound still ringing will end (ticks)
         self.wt = 0          # measured ms to start one instrument sound
+        # timed runs (metronome, play-along, tab playback): see clock.py
+        self.clk = None      # the running Clock, else None
+        self.dt = 0          # measured ms to redraw the screen we are on (0 = not known yet)
+        self.gt = 30         # measured ms to tidy memory
+        self.tidied = -1     # the step after which memory was last tidied
+        self.dwait = None    # since when a redraw has been waiting for a gap in a run
+        self.fresh = False   # a run started in this tick (it drew the screen itself)
+        self.cfg_late = False  # settings changed during a run: saved when it stops
+        self.tm = None       # the last run, for About: (steps, worst ms late, lost, gap, redraw, tidy)
         # metronome
         self.bpm = 100
         self.beat = 0
-        self.beat_at = 0
+        self.dots = True     # the beat dots keep up with the clicks
         self.running = False
         self.taps = []
         self.sig = "4/4"
@@ -342,6 +351,8 @@ class App:
 
     def go(self, mode, push=True):
         prev = (self.mode, self.sel, self.scroll)
+        self.clock_stop()  # a timed run never outlives its screen
+        self.dt = 0
         self.mode = mode
         self.sel = self.scroll = 0
         try:
@@ -364,6 +375,8 @@ class App:
         self.msg = ""
         self.icache = {}
         self.dirty = True
+        self.clock_stop()
+        self.dt = 0
         if self.stack:
             self.mode, self.sel, self.scroll = self.stack.pop()
             return True
@@ -503,7 +516,9 @@ class App:
 
     def tick(self):
         b = self.vm.button
-        if self.song and self.mode in ("lines", "tab", "blades"):
+        self.fresh = False
+        # (writing to the card takes long: not while a timed run is on)
+        if self.song and self.clk is None and self.mode in ("lines", "tab", "blades"):
             self.autosave_tick()
         if self.mode == "ask":
             self.run_ask(b)
@@ -524,7 +539,7 @@ class App:
                 tk(self)
         if b == -1:
             if self.dirty:
-                self.draw()
+                self.show()
             return
         self.vm.input_manager.reset()
         if self.pop:
@@ -536,10 +551,14 @@ class App:
             if self.mode in ("lines", "tab") and b not in (
                     BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT, BUTTON_BACK):
                 self.touch()
+        if self.clk:
+            self.clk.busy()
         if self.mode != "ask":
-            self.draw()
+            self.dirty = True
+            self.show()
 
     def draw(self):
+        self.dwait = None
         if self.mode == "blades":
             self.draw_blades()
             return
@@ -548,13 +567,105 @@ class App:
         except Exception as e:
             self.lost(e)
             return
+        t0 = self.now()
         m.draw(self)
+        took = self.since(t0)
+        # this screen's own redraw time: the last one, or more while it is still
+        # settling down from a slower one (the first draw may read the card)
+        self.dt = max(took, (self.dt + took) // 2) if self.dt else took
+        if self.clk:
+            self.clk.busy()
+
+    # ---------------------------------------------------------- timed runs
+    SHOW_WAIT = 400  # ms a redraw waits for a gap in a run before it goes ahead anyway
+
+    def clock_start(self, delay=0):
+        """Start a timed run. The screen is drawn first: once the clock runs, the
+        sound has the right of way and a redraw has to wait for a gap."""
+        from spad.clock import Clock
+        self.draw()
+        self.fresh = True
+        self.tidied = -1
+        self.clk = Clock()
+        self.clk.start(delay)
+        return self.clk
+
+    def clock_stop(self):
+        c = self.clk
+        if c is None:
+            return
+        self.clk = None
+        self.dwait = None
+        if c.n:
+            self.tm = (c.n, c.worst, c.lost, c.gap, self.dt, self.gt)
+        if self.cfg_late:
+            self.cfg_late = False
+            self.store.save_settings(self.cfg)
+
+    def save_cfg(self):
+        """Save the settings - after the run, if one is on (the card is slow)."""
+        if self.clk is None:
+            self.store.save_settings(self.cfg)
+        else:
+            self.cfg_late = True
+
+    def draw_ms(self):
+        """What a redraw of this screen is expected to take, with a quarter to spare."""
+        est = self.dt or self.ft
+        return est + est // 4
+
+    def show(self):
+        """Redraw now - unless a timed run is on and the redraw would make its next
+        step late. Then it waits for a gap, but no longer than SHOW_WAIT."""
+        c = self.clk
+        if c is not None:
+            if self.fresh:  # the run began in this very tick and drew the screen itself
+                self.dirty = False
+                return
+            if self.dwait is None:
+                self.dwait = self.now()
+            if c.room() <= self.draw_ms() and self.since(self.dwait) < self.SHOW_WAIT:
+                return
+        self.draw()
+
+    def spare(self, draw=True, extra=0):
+        """Call right after a step of a timed run has sounded: the time until the
+        next one is used for a redraw and for tidying memory, each only if it fits.
+        `extra` = ms past the next step that may be used too (silent steps follow).
+        True = the screen was redrawn."""
+        c = self.clk
+        if c is None:
+            return False
+        if c.n % 8 == 0:
+            self.tidy(extra)  # now and then memory goes first, or it might never fit
+        drew = False
+        if (draw or self.dirty) and c.room() + extra > self.draw_ms():
+            self.draw()
+            drew = True
+        self.tidy(extra)
+        return drew
+
+    def tidy(self, extra=0):
+        """Collect garbage if the run leaves room for it. Done at a moment we pick,
+        MicroPython does not have to do it at a moment of its own, which could be
+        right before a step."""
+        c = self.clk
+        if c is None or c.n == self.tidied or c.room() + extra <= 2 * self.gt:
+            return
+        import gc
+        self.tidied = c.n
+        t0 = self.now()
+        gc.collect()
+        took = self.since(t0)
+        self.gt = max(took, (self.gt + took) // 2)
+        c.busy()
 
     def lost(self, e):
         """A screen could not be (re)loaded, e.g. no memory: fall back to the menu."""
         print("[SongPad] screen lost", self.mode, type(e).__name__, e)
         if self.run:
             self.end_run()
+        self.clock_stop()
         self.mode, self.stack, self.pop = "blades", [], None
         self.flash("Screen closed (%s)" % type(e).__name__)
         self.draw_blades()
@@ -1095,12 +1206,14 @@ class App:
         self.song, self.secs = s, self.store.load_sections(s)
         self.semis = self.sel = 0
         self.pl = None
+        self.clock_stop()
         self.bpm = s.get("tempo", 100)
         self.sig = s.get("time", "4/4") if s.get("time") in SIGS else "4/4"
         self.icache = {}
         return True
 
     def end_run(self):
+        self.clock_stop()
         self.run = self.song = self.sec = self.tab = self.pl = None
         self.secs = {}
 
@@ -1201,6 +1314,10 @@ class App:
                     "Screen redraw: %d ms" % self.ft]
             if self.wt:
                 rows.append("Sound start: %d ms" % self.wt)
+            if self.tm:  # how well the last metronome / play-along / tab run kept time
+                rows.append("Last run: %d steps" % self.tm[0])
+                rows.append(" latest %d ms, lost %d" % (self.tm[1], self.tm[2]))
+                rows.append(" gap %d draw %d tidy %d" % (self.tm[3], self.tm[4], self.tm[5]))
             self.popup("About", [(r, None) for r in rows])
             return
         if key == "examples":

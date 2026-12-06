@@ -305,6 +305,7 @@
             "picoware/apps_unfrozen/spad/__init__.py",
             "picoware/apps_unfrozen/spad/app.py",
             "picoware/apps_unfrozen/spad/blades.py",
+            "picoware/apps_unfrozen/spad/clock.py",
             "picoware/apps_unfrozen/spad/examples.py",
             "picoware/apps_unfrozen/spad/fmt.py",
             "picoware/apps_unfrozen/spad/scr_chart.py",
@@ -561,7 +562,7 @@
             "picoware/apps_unfrozen/spad/snd/sxx0232.wav",
             "picoware/apps_unfrozen/spad/snd/sxx3210.wav"
         ],
-        "version": "1.5"
+        "version": "1.6"
     },
     {
         "title": "Sprite3D Editor",

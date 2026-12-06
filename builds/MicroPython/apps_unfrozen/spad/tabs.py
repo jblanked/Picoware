@@ -184,6 +184,21 @@ def step_notes(t, bar, step):
     return out
 
 
+def silent(t, bar, step):
+    """True when nothing sounds on this step."""
+    b = t["bars"][bar]
+    if t["inst"] == "drums":
+        for r in t["rows"]:
+            if b[r][step] != "-":
+                return False
+        return True
+    rows = len(BASS_MIDI if t["inst"] == "bass" else GUITAR_MIDI)
+    for st, row, tok in b["n"]:
+        if st == step and row < rows and frets(tok):
+            return False
+    return True
+
+
 def step_sound(t, bar, step, octave=1):
     """What one step sounds like: a list of (left_hz, right_hz) to play one after
     another. The two speakers carry the lowest and highest note of the step.

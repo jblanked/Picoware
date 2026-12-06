@@ -6,6 +6,7 @@ from picoware.system.buttons import (
 )
 from spad import theory
 from spad import blades as bl
+from spad.clock import LATE_MAX
 from spad.ui import V, FG, YELLOW, SELECT
 
 BPL = (1, 2, 4)  # bars each lyric line lasts in play-along
@@ -58,25 +59,37 @@ def draw(a):
 
 
 def tick(a):
-    p = a.pl
-    if not p:
+    p, c = a.pl, a.clk
+    if not p or c is None:
+        return
+    k = c.step(max(1, 60000 // a.bpm))
+    if not k:
         return
     nb = nbeats(a)
-    k = a.since(p["t0"]) // max(1, 60000 // a.bpm)
-    if k == p["k"]:
-        return
-    p["k"] = k
-    if a.cfg.get("click"):
+    click = a.cfg.get("click")
+    if click and k > 1:
+        c.lost += k - 1  # beats whose time went by unheard
+    p["k"] += k
+    k = p["k"]
+    if click and c.late > LATE_MAX:
+        c.lost += 1
+    elif click:
         a.beep(1760 if k % nb == 0 else 880, 0, 16)
+        c.heard()
     j = k - nb  # beats since the one-bar count-in ended
     if j >= 0:
         li = j // (nb * a.bpl)
         if li >= len(p["rows"]):
-            a.pl = None
+            finish(a)
             a.flash("End of the song")
-        else:
-            p["li"] = li
-    a.dirty = True
+            return
+        p["li"] = li
+    a.spare(True, 0 if click else 1000)  # the marker moves if that fits before the next beat
+
+
+def finish(a):
+    a.pl = None
+    a.clock_stop()
 
 
 def step_run(a, d):
@@ -95,11 +108,12 @@ def key(a, b):
     p = a.pl
     if b == BUTTON_SPACE or b in SELECT:
         if p:
-            a.pl = None
+            finish(a)
         else:
             rows = lyric_rows(a.chart_rows())
             if rows:
-                a.pl = {"t0": a.now(), "k": -1, "li": 0, "rows": rows}
+                a.pl = {"k": -1, "li": 0, "rows": rows}
+                a.clock_start()
             else:
                 a.flash("No lyrics to follow yet")
     elif b in (BUTTON_PLUS, BUTTON_EQUAL, BUTTON_MINUS):
@@ -107,13 +121,11 @@ def key(a, b):
         a.bpl = BPL[max(0, min(len(BPL) - 1, i + (-1 if b == BUTTON_MINUS else 1)))]
     elif b == BUTTON_M:
         a.cfg["click"] = 0 if a.cfg.get("click") else 1
-        a.store.save_settings(a.cfg)
+        a.save_cfg()
         a.flash("Click on" if a.cfg["click"] else "Click off")
     elif p and b in (BUTTON_UP, BUTTON_DOWN):
-        # nudge the start time by one line so the marker jumps a line
-        from time import ticks_add
-        line_ms = nbeats(a) * a.bpl * (60000 // a.bpm)
-        p["t0"] = ticks_add(p["t0"], line_ms if b == BUTTON_UP else -line_ms)
+        # the marker jumps a line; the beat itself carries on undisturbed
+        p["k"] += nbeats(a) * a.bpl * (-1 if b == BUTTON_UP else 1)
     elif b == BUTTON_UP:
         a.sel = max(0, a.sel - 3)
     elif b == BUTTON_DOWN:
@@ -124,7 +136,7 @@ def key(a, b):
         step_run(a, 1 if b == BUTTON_N else -1)
     elif b == BUTTON_BACK:
         a.semis = 0
-        a.pl = None
+        finish(a)
         if a.run:
             a.end_run()
         a.back()

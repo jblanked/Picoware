@@ -4,6 +4,7 @@ from picoware.system.buttons import (
     BUTTON_T, BUTTON_B, BUTTON_M, BUTTON_S, BUTTON_R,
 )
 from spad import blades as bl
+from spad.clock import LATE_MAX
 from spad.ui import V, FG, F_HINT, F_HUGE, SELECT, SIGS
 
 TEMPI = ((60, "Largo"), (76, "Adagio"), (108, "Andante"), (120, "Moderato"),
@@ -25,41 +26,54 @@ def nbeats(a):
 
 def halt(a):
     a.running = False
+    a.clock_stop()
     if a.rbase:
         a.bpm, a.rbase = a.rbase, 0
 
 
-def tick(a):
-    if not a.running:
-        return
-    iv = max(1, 60000 // a.bpm // a.sub)
-    late = a.since(a.beat_at)
-    if late < iv:
-        return
-    from time import ticks_add
-    # step from the planned time, not from "now", so the tempo does not drift
-    a.beat_at = a.now() if late > 2 * iv else ticks_add(a.beat_at, iv)
+def advance(a):
+    """Move on one click. Returns the tone for it: (Hz, ms)."""
     a.mk += 1
-    click = a.cfg.get("click")
     if a.mk % a.sub:
-        if click:
-            a.beep(660, 0, 8)  # a soft tick between beats
-        return
+        return 660, 8  # a soft tick between beats
     a.beat = (a.beat + 1) % nbeats(a)
     if a.beat == 0:
         a.bars += 1
         if a.ramp and a.bars > 1 and (a.bars - 1) % 4 == 0:
             a.bpm = min(260, a.bpm + a.ramp)
-    if click:
-        if a.beat == 0:
-            a.beep(1760, 0, 22)
-        else:
-            a.beep(1320 if a.sig == "6/8" and a.beat == 3 else 880, 0, 16)
-    # Redrawing the dots takes a while. When the next click is due sooner than a
-    # redraw (fast tempos with split beats) the sound comes first: the dots then
-    # only move once a bar, or not at all if even that would upset the timing.
-    if iv > a.ft + 25 or (a.beat == 0 and 2 * iv > a.ft + 25):
-        a.dirty = True
+        return 1760, 22
+    return (1320 if a.sig == "6/8" and a.beat == 3 else 880), 16
+
+
+def tick(a):
+    c = a.clk
+    if not a.running or c is None:
+        return
+    k = c.step(max(1, 60000 // a.bpm // a.sub))
+    if not k:
+        return
+    click = a.cfg.get("click")
+    while k > 1:  # clicks whose time went by unheard: count them, keep the beat
+        advance(a)
+        c.lost += 1 if click else 0
+        k -= 1
+    hz, ms = advance(a)
+    if click and c.late > LATE_MAX:
+        c.lost += 1
+    elif click:
+        a.beep(hz, 0, ms)
+        c.heard()
+    # The sound comes first: the dots are only redrawn when that is done before the
+    # next click (at fast tempos with split beats it is not, and they stay dark).
+    if ms > 8:
+        a.dots = a.spare(True, 0 if click else 1000)
+    else:
+        a.spare(False, 0 if click else 1000)
+
+
+def keeps_up(a):
+    """Can the dots be redrawn between two clicks at this tempo?"""
+    return not a.cfg.get("click") or 60000 // a.bpm // a.sub > a.draw_ms() + 40
 
 
 def draw(a):
@@ -83,7 +97,7 @@ def draw(a):
     x0 = (a.W - gap * (n - 1)) // 2
     cy = y + hch + 62
     for i in range(n):
-        on = a.running and i == a.beat
+        on = a.running and a.dots and i == a.beat
         d.fill_circle(V(x0 + i * gap, cy), r + 2, bl.shade(col, 55))
         d.fill_circle(V(x0 + i * gap, cy), r, (FG if i == 0 else col) if on else bl.PANEL)
     snd = ("click on" if a.cfg.get("click") else "click off") if a.sound_ok else "no sound here"
@@ -111,7 +125,8 @@ def key(a, b):
             a.beat = nbeats(a) - 1
             a.mk = -1
             a.bars = 0
-            a.beat_at = a.now() - 60000 // a.bpm
+            a.dots = keeps_up(a)
+            a.clock_start()
     elif b == BUTTON_LEFT:
         a.bpm = max(30, a.bpm - 5)
     elif b == BUTTON_RIGHT:
@@ -134,7 +149,7 @@ def key(a, b):
         a.ramp = RAMPS[(RAMPS.index(a.ramp) + 1) % len(RAMPS)] if a.ramp in RAMPS else 0
     elif b == BUTTON_M:
         a.cfg["click"] = 0 if a.cfg.get("click") else 1
-        a.store.save_settings(a.cfg)
+        a.save_cfg()
     elif b == BUTTON_T:
         now = a.now()
         if a.taps and a.since(a.taps[-1]) > 2000:

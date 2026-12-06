@@ -48,6 +48,14 @@
         "version": "1.0"
     },
     {
+        "title": "DHT11-Sensor_read",
+        "description": "Read temperature and humidity from a DHT11 on any Picoware display. RP-series PicoCalc boards default to GP28 (Pico header pin 34). On other boards with a DHT driver, set the free DATA pin in picoware/settings/dht11.json, keyed by the Picoware board name, for example {\"Cardputer\": 2} for a sensor wired to GPIO2.",
+        "file_structure": [
+            "picoware/apps_unfrozen/DHT11-Sensor_read.py"
+        ],
+        "version": "1.2"
+    },
+    {
         "title": "Download Test",
         "description": "Choose between 3 files to test stream requests that save the returned data to your SD card",
         "file_structure": [

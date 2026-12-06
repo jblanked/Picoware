@@ -298,6 +298,33 @@
         "version": "1.0"
     },
     {
+        "title": "SongPad",
+        "description": "Songwriting notebook for the PicoCalc: lyrics with chords, chord charts with transpose, guitar/bass/drum tab, chord shapes, metronome, tuning notes and set lists. Autosaves to the SD card and keeps a history of each song.",
+        "file_structure": [
+            "picoware/apps_unfrozen/SongPad.py",
+            "picoware/apps_unfrozen/spad/__init__.py",
+            "picoware/apps_unfrozen/spad/app.py",
+            "picoware/apps_unfrozen/spad/blades.py",
+            "picoware/apps_unfrozen/spad/examples.py",
+            "picoware/apps_unfrozen/spad/fmt.py",
+            "picoware/apps_unfrozen/spad/scr_chart.py",
+            "picoware/apps_unfrozen/spad/scr_chords.py",
+            "picoware/apps_unfrozen/spad/scr_lines.py",
+            "picoware/apps_unfrozen/spad/scr_metro.py",
+            "picoware/apps_unfrozen/spad/scr_set.py",
+            "picoware/apps_unfrozen/spad/scr_shapes.py",
+            "picoware/apps_unfrozen/spad/scr_tab.py",
+            "picoware/apps_unfrozen/spad/scr_tuner.py",
+            "picoware/apps_unfrozen/spad/shapes.py",
+            "picoware/apps_unfrozen/spad/store.py",
+            "picoware/apps_unfrozen/spad/sylls.py",
+            "picoware/apps_unfrozen/spad/tabs.py",
+            "picoware/apps_unfrozen/spad/theory.py",
+            "picoware/apps_unfrozen/spad/ui.py"
+        ],
+        "version": "1.5"
+    },
+    {
         "title": "Sprite3D Editor",
         "description": "A 3D sprite editor",
         "file_structure": [

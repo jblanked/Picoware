@@ -816,6 +816,8 @@ bool PicoGTA::startGame()
         VEHICLE_MODEL_SEDAN, 1);
     if (!playerCar || !playerCar->sprite_3d)
     {
+        ENGINE_MEM_DELETE playerCar;
+        playerCar = nullptr;
         ENGINE_LOG_INFO("[PicoGTA:startGame] Failed to create player car\n");
         return failStart();
     }
@@ -837,6 +839,8 @@ bool PicoGTA::startGame()
             (i / VEHICLE_MODEL_COUNT) % VEHICLE_TEXTURE_VARIANT_COUNT);
         if (!traffic[i] || !traffic[i]->sprite_3d)
         {
+            ENGINE_MEM_DELETE traffic[i];
+            traffic[i] = nullptr;
             ENGINE_LOG_INFO("[PicoGTA:startGame] Failed to create traffic car\n");
             return failStart();
         }
@@ -856,6 +860,8 @@ bool PicoGTA::startGame()
             this, i, personNames[i], Vector(0.0f, 0.0f), personColors[i]);
         if (!people[i] || !people[i]->has3DSprite())
         {
+            ENGINE_MEM_DELETE people[i];
+            people[i] = nullptr;
             ENGINE_LOG_INFO("[PicoGTA:startGame] Failed to create pedestrian\n");
             return failStart();
         }

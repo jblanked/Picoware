@@ -196,7 +196,9 @@ Image *Image::copyOwned() const
     if (data_size == 0)
         return nullptr;
 
-    Image *copy = new Image(size, is_8bit);
+    Image *copy = ENGINE_MEM_NEW Image(size, is_8bit);
+    if (!copy)
+        return nullptr;
     uint8_t *pixel_data = static_cast<uint8_t *>(ENGINE_MEM_MALLOC(data_size));
     if (!pixel_data)
     {

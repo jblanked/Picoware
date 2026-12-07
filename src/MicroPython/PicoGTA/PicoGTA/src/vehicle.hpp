@@ -36,9 +36,9 @@ class Sprite3D;
 class Vehicle : public Entity
 {
 public:
-    static constexpr float WIDTH = 2.15f;
-    static constexpr float LENGTH = 4.0f;
-    static constexpr float HEIGHT = 2.15f;
+    static constexpr float VEHICLE_WIDTH = 2.15f;
+    static constexpr float VEHICLE_LENGTH = 4.0f;
+    static constexpr float VEHICLE_HEIGHT = 2.15f;
 
     static const VehicleAssetPaths &getAssetPaths(VehicleModel model);
 

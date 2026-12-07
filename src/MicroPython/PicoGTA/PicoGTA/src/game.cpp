@@ -640,7 +640,7 @@ void PicoGTA::run()
                 trafficVisibilityBeforeRender[i] = car->is_visible;
                 if (car->is_visible &&
                     !boundsMayBeVisible(
-                        car, Vehicle::LENGTH * 0.5f, Vehicle::HEIGHT))
+                        car, Vehicle::VEHICLE_LENGTH * 0.5f, Vehicle::VEHICLE_HEIGHT))
                 {
                     car->is_visible = false;
                 }
@@ -676,7 +676,7 @@ void PicoGTA::run()
             entity->sprite_3d->setScale(entity->sprite_scale);
 
             const float height =
-                entity->size.z > 0.0f ? entity->size.y : Vehicle::HEIGHT;
+                entity->size.z > 0.0f ? entity->size.y : Vehicle::VEHICLE_HEIGHT;
             const float margin = entity->size.z > 0.0f ? 0.1f : 0.05f;
             const float scale = fabsf(entity->sprite_3d->getScale());
             const float halfWidth =
@@ -992,8 +992,8 @@ bool PicoGTA::carBlocked(float x, float z, int skipIndex,
 {
     const bool candidateIsTraffic = skipIndex >= 0 && skipIndex < PICO_GTA_TRAFFIC_COUNT;
     const bool candidateIsCar = candidateIsTraffic || inCar;
-    const float halfWidth = Vehicle::WIDTH * 0.5f;
-    const float halfLength = Vehicle::LENGTH * 0.5f;
+    const float halfWidth = Vehicle::VEHICLE_WIDTH * 0.5f;
+    const float halfLength = Vehicle::VEHICLE_LENGTH * 0.5f;
     float candidateHalfX = player ? player->size.x * 0.5f : halfWidth;
     float candidateHalfZ = player ? player->size.z * 0.5f : halfLength;
 

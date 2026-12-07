@@ -82,7 +82,7 @@ Vehicle::Vehicle(PicoGTA *city, const char *vehicleName, Vector position,
                  uint16_t color, VehicleRole role, VehicleModel model,
                  int textureVariant)
     : Entity(vehicleName, ENTITY_3D_SPRITE, position,
-             Vector(Vehicle::WIDTH, Vehicle::LENGTH),
+             Vector(Vehicle::VEHICLE_WIDTH, Vehicle::VEHICLE_LENGTH, Vehicle::VEHICLE_HEIGHT),
              nullptr, nullptr, nullptr, CallbackEntityGame(), CallbackEntityGame(),
              CallbackEntityGame(), CallbackEntityDrawGame(), CallbackEntityEntityGame(),
              false, SPRITE_3D_CUSTOM, color),

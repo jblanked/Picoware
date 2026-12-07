@@ -190,6 +190,8 @@ Entity **Level::collision_list(Entity *entity, int &count) const
     }
 
     Entity **result = ENGINE_MEM_NEW Entity *[entity_count];
+    if (!result)
+        return nullptr;
     for (int i = 0; i < entity_count; i++)
     {
         if (entities[i] != nullptr &&
@@ -453,6 +455,12 @@ void Level::entity_remove(Entity *entity)
 
     // Allocate a new array with one fewer slot (if any remain)
     Entity **newEntities = (entity_count - 1 > 0) ? ENGINE_MEM_NEW Entity * [entity_count - 1] : nullptr;
+    if (!newEntities && entity_count - 1 > 0)
+    {
+        ENGINE_LOG_INFO("Level::entity_remove failed to allocate memory for new entity array\n");
+        return;
+    }
+    
     // Copy over all pointers except the removed one
     for (int i = 0, j = 0; i < entity_count; i++)
     {

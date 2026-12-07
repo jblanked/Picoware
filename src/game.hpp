@@ -54,8 +54,13 @@ private:
         MAX_REMOTE_PLAYERS = 3,
         MULTIPLAYER_REMOTE_TIMEOUT_FRAMES = 900,
         MULTIPLAYER_SEND_INTERVAL_FRAMES = 6,
-        PERSON_COUNT = 8,
-        TRAFFIC_COUNT = 6
+#ifndef PICO_GTA_PERSON_COUNT
+        PICO_GTA_PERSON_COUNT = 8,
+#endif
+#ifndef PICO_GTA_TRAFFIC_COUNT
+        PICO_GTA_TRAFFIC_COUNT = 6,
+#endif
+        TRAFFIC_SPAWN_ATTEMPTS = 16
     };
 
     enum HttpAction
@@ -120,7 +125,10 @@ private:
                           const char *text) const;
     static void backgroundRender(Entity *entity, Draw *canvas, Game *game, void *context);
     bool beginMultiplayerRequest(HttpAction action, const char *payload = nullptr);
-    bool carBlocked(float x, float z, int skipIndex) const;
+    bool carBlocked(float x, float z, int skipIndex,
+                    int trafficAxis = -1, int trafficLine = 0,
+                    int trafficDirection = 0) const;
+    float trafficLaneOffset(int axis, int direction) const;
     bool personBlocked(float x, float z, int skipIndex,
                        float fromX, float fromZ, int &blockingPerson) const;
     float clampFloat(float value, float lower, float upper) const;
@@ -236,8 +244,8 @@ private:
     MultiplayerView multiplayerView;
     const char *const multiplayerWebSocket =
         "wss://www.jblanked.com/ws/picoware/picogta/";
-    Pedestrian *people[PERSON_COUNT];
-    float peopleSpeeds[PERSON_COUNT];
+    Pedestrian *people[PICO_GTA_PERSON_COUNT];
+    float peopleSpeeds[PICO_GTA_PERSON_COUNT];
     const uint16_t personColors[8] = {
         0x001F, 0xF800, 0x07E0, 0xFD20, 0xF81F, 0x001F, 0x07FF, 0xF800};
     const char *const personNames[8] = {
@@ -245,7 +253,7 @@ private:
         "Person 5", "Person 6", "Person 7", "Person 8"};
     Player *player;
     Vehicle *playerCar;
-    const float recycleDistance = 56.0f;
+    const float recycleDistance = Landscape::CITY_FIELD_OF_VIEW + 32.0f;
     const char *const remoteCarNames[MAX_REMOTE_PLAYERS] = {
         "Online 1 Car", "Online 2 Car", "Online 3 Car"};
     int remotePlayerCount;
@@ -259,11 +267,13 @@ private:
     float walkBackHeading;
     bool walkReversing;
     uint32_t lastDownFrame;
-    Vehicle *traffic[TRAFFIC_COUNT];
+    Vehicle *traffic[PICO_GTA_TRAFFIC_COUNT];
     const char *const trafficNames[6] = {
         "Traffic 1", "Traffic 2", "Traffic 3", "Traffic 4", "Traffic 5", "Traffic 6"};
     const float trafficOffset = 1.2f;
-    const float trafficSpeed = 0.45f;
+    const float trafficGap = 0.75f;
+    const int trafficSpawnRange = 24;
+    const float trafficSpeed = 0.38f;
 #ifndef PICO_GTA_TURN_LERP
     const float turnLerp = 0.25f;
 #else

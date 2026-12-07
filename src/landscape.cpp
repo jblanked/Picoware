@@ -574,7 +574,8 @@ void Landscape::applyRoadElevation(Entity *entity) const
 bool Landscape::blocked(float x, float z, bool isCar,
                         float fromX, float fromZ) const
 {
-    const float limit = WORLD_HALF - CAR_RADIUS;
+    const float radius = isCar ? CAR_RADIUS : WALKER_RADIUS;
+    const float limit = WORLD_HALF - radius;
     if (fabsf(x) > limit || fabsf(z) > limit)
         return true;
 
@@ -586,11 +587,11 @@ bool Landscape::blocked(float x, float z, bool isCar,
         {
             if (building.walkPassable(x, z, fromX, fromZ))
                 continue;
-            if (building.contains(x, z, CAR_RADIUS))
+            if (building.contains(x, z, radius))
                 return true;
             continue;
         }
-        if (building.contains(x, z, CAR_RADIUS))
+        if (building.contains(x, z, radius))
             return true;
     }
     return false;

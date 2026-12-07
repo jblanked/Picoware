@@ -460,9 +460,9 @@ PicoGTA::PicoGTA(const char *username, const char *password)
     multiplayerLobbyId[0] = '\0';
     multiplayerLeaveNotice[0] = '\0';
     message[0] = '\0';
-    for (int i = 0; i < TRAFFIC_COUNT; ++i)
+    for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
         traffic[i] = nullptr;
-    for (int i = 0; i < PERSON_COUNT; ++i)
+    for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
     {
         people[i] = nullptr;
         peopleSpeeds[i] = 0.0f;
@@ -585,8 +585,8 @@ void PicoGTA::run()
     }
     else
     {
-        bool trafficVisibilityBeforeRender[TRAFFIC_COUNT] = {};
-        bool personVisibilityBeforeRender[PERSON_COUNT] = {};
+        bool trafficVisibilityBeforeRender[PICO_GTA_TRAFFIC_COUNT] = {};
+        bool personVisibilityBeforeRender[PICO_GTA_PERSON_COUNT] = {};
         bool renderVisibilityAdjusted = false;
         Game *activeGame = getGame();
         Camera *camera = activeGame ? activeGame->getCamera() : nullptr;
@@ -632,19 +632,20 @@ void PicoGTA::run()
                     false, light);
             };
 
-            for (int i = 0; i < TRAFFIC_COUNT; ++i)
+            for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
             {
                 Vehicle *car = traffic[i];
                 if (!car)
                     continue;
                 trafficVisibilityBeforeRender[i] = car->is_visible;
                 if (car->is_visible &&
-                    !boundsMayBeVisible(car, 1.25f, 1.0f))
+                    !boundsMayBeVisible(
+                        car, Vehicle::LENGTH * 0.5f, Vehicle::HEIGHT))
                 {
                     car->is_visible = false;
                 }
             }
-            for (int i = 0; i < PERSON_COUNT; ++i)
+            for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
             {
                 Pedestrian *person = people[i];
                 if (!person)
@@ -675,7 +676,7 @@ void PicoGTA::run()
             entity->sprite_3d->setScale(entity->sprite_scale);
 
             const float height =
-                entity->size.z > 0.0f ? entity->size.y : 0.85f;
+                entity->size.z > 0.0f ? entity->size.y : Vehicle::HEIGHT;
             const float margin = entity->size.z > 0.0f ? 0.1f : 0.05f;
             const float scale = fabsf(entity->sprite_3d->getScale());
             const float halfWidth =
@@ -699,9 +700,9 @@ void PicoGTA::run()
         };
         updateGameEntityBounds(player);
         updateGameEntityBounds(playerCar);
-        for (int i = 0; i < TRAFFIC_COUNT; ++i)
+        for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
             updateGameEntityBounds(traffic[i]);
-        for (int i = 0; i < PERSON_COUNT; ++i)
+        for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
             updateGameEntityBounds(people[i]);
         for (int i = 0; i < MAX_REMOTE_PLAYERS; ++i)
         {
@@ -714,15 +715,14 @@ void PicoGTA::run()
         engine->render();
         if (renderVisibilityAdjusted)
         {
-            for (int i = 0; i < TRAFFIC_COUNT; ++i)
+            for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
                 if (traffic[i])
                     traffic[i]->is_visible = trafficVisibilityBeforeRender[i];
-            for (int i = 0; i < PERSON_COUNT; ++i)
+            for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
                 if (people[i])
                     people[i]->is_visible = personVisibilityBeforeRender[i];
         }
     }
-
 }
 
 bool PicoGTA::startGame()
@@ -753,9 +753,9 @@ bool PicoGTA::startGame()
         ENGINE_MEM_DELETE game;
         game = nullptr;
         playerCar = nullptr;
-        for (int i = 0; i < TRAFFIC_COUNT; ++i)
+        for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
             traffic[i] = nullptr;
-        for (int i = 0; i < PERSON_COUNT; ++i)
+        for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
             people[i] = nullptr;
         isGameRunning = false;
         return false;
@@ -812,7 +812,8 @@ bool PicoGTA::startGame()
 
     playerCar = ENGINE_MEM_NEW Vehicle(
         this, "PlayerCar", Vector(Landscape::SIDEWALK_OFFSET, -10.0f),
-        Landscape::COLOR_PLAYER, VEHICLE_PLAYER_CAR);
+        Landscape::COLOR_PLAYER, VEHICLE_PLAYER_CAR,
+        VEHICLE_MODEL_SEDAN, 1);
     if (!playerCar || !playerCar->sprite_3d)
     {
         ENGINE_LOG_INFO("[PicoGTA:startGame] Failed to create player car\n");
@@ -827,11 +828,13 @@ bool PicoGTA::startGame()
     }
     syncPlayerCar(player);
 
-    for (int i = 0; i < TRAFFIC_COUNT; ++i)
+    for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
     {
         traffic[i] = ENGINE_MEM_NEW Vehicle(
             this, trafficNames[i], Vector(0.0f, 0.0f),
-            carColors[i % 6], VEHICLE_TRAFFIC);
+            carColors[i % 6], VEHICLE_TRAFFIC,
+            static_cast<VehicleModel>(i % VEHICLE_MODEL_COUNT),
+            (i / VEHICLE_MODEL_COUNT) % VEHICLE_TEXTURE_VARIANT_COUNT);
         if (!traffic[i] || !traffic[i]->sprite_3d)
         {
             ENGINE_LOG_INFO("[PicoGTA:startGame] Failed to create traffic car\n");
@@ -846,9 +849,9 @@ bool PicoGTA::startGame()
         spawnTraffic(i);
     }
 
-    for (int i = 0; i < PERSON_COUNT; ++i)
+    for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
     {
-        peopleSpeeds[i] = 0.020f + (i % 4) * 0.004f;
+        peopleSpeeds[i] = walkSpeed * (0.80f + (i % 4) * 0.05f);
         people[i] = ENGINE_MEM_NEW Pedestrian(
             this, i, personNames[i], Vector(0.0f, 0.0f), personColors[i]);
         if (!people[i] || !people[i]->has3DSprite())
@@ -898,9 +901,9 @@ void PicoGTA::stopGame()
     }
     landscape.release();
     playerCar = nullptr;
-    for (int i = 0; i < TRAFFIC_COUNT; ++i)
+    for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
         traffic[i] = nullptr;
-    for (int i = 0; i < PERSON_COUNT; ++i)
+    for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
         people[i] = nullptr;
     if (player)
     {
@@ -983,33 +986,108 @@ void PicoGTA::backgroundRender(Entity *entity, Draw *canvas, Game *game, void *c
         city->drawBackground(canvas);
 }
 
-bool PicoGTA::carBlocked(float x, float z, int skipIndex) const
+bool PicoGTA::carBlocked(float x, float z, int skipIndex,
+                         int trafficAxis, int trafficLine,
+                         int trafficDirection) const
 {
-    for (int i = 0; i < TRAFFIC_COUNT; ++i)
+    const bool candidateIsTraffic = skipIndex >= 0 && skipIndex < PICO_GTA_TRAFFIC_COUNT;
+    const bool candidateIsCar = candidateIsTraffic || inCar;
+    const float halfWidth = Vehicle::WIDTH * 0.5f;
+    const float halfLength = Vehicle::LENGTH * 0.5f;
+    float candidateHalfX = player ? player->size.x * 0.5f : halfWidth;
+    float candidateHalfZ = player ? player->size.z * 0.5f : halfLength;
+
+    if (candidateIsTraffic)
+    {
+        const int axis = trafficAxis == 1 ? 1 : 0;
+        candidateHalfX = axis == 1 ? halfLength : halfWidth;
+        candidateHalfZ = axis == 1 ? halfWidth : halfLength;
+    }
+    else if (inCar)
+    {
+        const float directionX = cosf(heading);
+        const float directionZ = sinf(heading);
+        candidateHalfX =
+            halfLength * absoluteFloat(directionX) +
+            halfWidth * absoluteFloat(directionZ);
+        candidateHalfZ =
+            halfLength * absoluteFloat(directionZ) +
+            halfWidth * absoluteFloat(directionX);
+    }
+
+    for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
     {
         Vehicle *car = traffic[i];
         if (i == skipIndex || !car || !car->is_visible)
             continue;
-        if (absoluteFloat(x - car->position.x) < 1.05f &&
-            absoluteFloat(z - car->position.y) < 1.85f)
+
+        const bool carAlongX = car->getTrafficAxis() == 1;
+        const float carHalfX = carAlongX ? halfLength : halfWidth;
+        const float carHalfZ = carAlongX ? halfWidth : halfLength;
+        float collisionX = candidateHalfX + carHalfX;
+        float collisionZ = candidateHalfZ + carHalfZ;
+        const bool sameTrafficLane =
+            candidateIsTraffic &&
+            trafficAxis == car->getTrafficAxis() &&
+            trafficLine == car->getTrafficLine() &&
+            trafficDirection == car->getTrafficDirection();
+        if (sameTrafficLane)
+        {
+            if (trafficAxis == 1)
+                collisionX += trafficGap;
+            else
+                collisionZ += trafficGap;
+        }
+
+        if (absoluteFloat(x - car->position.x) < collisionX &&
+            absoluteFloat(z - car->position.y) < collisionZ)
             return true;
     }
 
-    if (skipIndex < TRAFFIC_COUNT && player &&
-        absoluteFloat(x - player->position.x) < (1.05f + player->size.x) * 0.5f &&
-        absoluteFloat(z - player->position.y) < (1.85f + player->size.z) * 0.5f)
-        return true;
+    if (candidateIsTraffic && player)
+    {
+        float playerHalfX = player->size.x * 0.5f;
+        float playerHalfZ = player->size.z * 0.5f;
+        if (inCar)
+        {
+            const float directionX = cosf(heading);
+            const float directionZ = sinf(heading);
+            playerHalfX =
+                halfLength * absoluteFloat(directionX) +
+                halfWidth * absoluteFloat(directionZ);
+            playerHalfZ =
+                halfLength * absoluteFloat(directionZ) +
+                halfWidth * absoluteFloat(directionX);
+        }
+        if (absoluteFloat(x - player->position.x) < candidateHalfX + playerHalfX &&
+            absoluteFloat(z - player->position.y) < candidateHalfZ + playerHalfZ)
+            return true;
+    }
 
-    for (int i = 0; i < PERSON_COUNT; ++i)
+    for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
     {
         Pedestrian *person = people[i];
         if (!person || !person->is_visible)
             continue;
-        if (absoluteFloat(x - person->position.x) < 0.525f + person->size.x * 0.5f &&
-            absoluteFloat(z - person->position.y) < 0.925f + person->size.z * 0.5f)
+        const float collisionX = candidateIsCar
+                                     ? candidateHalfX + person->size.x * 0.5f
+                                     : 0.525f + person->size.x * 0.5f;
+        const float collisionZ = candidateIsCar
+                                     ? candidateHalfZ + person->size.z * 0.5f
+                                     : 0.925f + person->size.z * 0.5f;
+        if (absoluteFloat(x - person->position.x) < collisionX &&
+            absoluteFloat(z - person->position.y) < collisionZ)
             return true;
     }
     return false;
+}
+
+float PicoGTA::trafficLaneOffset(int axis, int direction) const
+{
+    // Axis 0 follows +Z and axis 1 follows +X; offset toward each direction's right.
+    const float axisSide = axis == 0 ? -1.0f : 1.0f;
+    const float directionSide = direction > 0 ? 1.0f : -1.0f;
+    return axisSide * directionSide * trafficOffset;
 }
 
 bool PicoGTA::personBlocked(float x, float z, int skipIndex,
@@ -1018,13 +1096,13 @@ bool PicoGTA::personBlocked(float x, float z, int skipIndex,
     blockingPerson = -1;
     float selfWidth = 0.681f;
     float selfDepth = 0.649f;
-    if (skipIndex >= 0 && skipIndex < PERSON_COUNT && people[skipIndex])
+    if (skipIndex >= 0 && skipIndex < PICO_GTA_PERSON_COUNT && people[skipIndex])
     {
         selfWidth = people[skipIndex]->size.x;
         selfDepth = people[skipIndex]->size.z;
     }
 
-    for (int i = 0; i < PERSON_COUNT; ++i)
+    for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
     {
         Pedestrian *person = people[i];
         if (i == skipIndex || !person || !person->is_visible)
@@ -1043,7 +1121,7 @@ bool PicoGTA::personBlocked(float x, float z, int skipIndex,
         }
     }
 
-    for (int i = 0; i < TRAFFIC_COUNT; ++i)
+    for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
     {
         Vehicle *car = traffic[i];
         if (!car || !car->is_visible)
@@ -1105,7 +1183,7 @@ bool PicoGTA::personBlocked(float x, float z, int skipIndex,
 
 void PicoGTA::spawnTraffic(int index)
 {
-    if (index < 0 || index >= TRAFFIC_COUNT || !traffic[index] || !player)
+    if (index < 0 || index >= PICO_GTA_TRAFFIC_COUNT || !traffic[index] || !player)
         return;
 
     const float edge = Landscape::WORLD_HALF - 4.0f;
@@ -1116,21 +1194,26 @@ void PicoGTA::spawnTraffic(int index)
     float along = 0.0f;
     RoadLocation location;
     bool havePosition = false;
-    for (int attempt = 0; attempt < 10; ++attempt)
+    for (int attempt = 0; attempt < TRAFFIC_SPAWN_ATTEMPTS; ++attempt)
     {
         axis = (int)cityMap.nextRandom(2);
         line = (int)cityMap.nextRandom((CITY_GRID_LIMIT - 1) * 2 + 1) - (CITY_GRID_LIMIT - 1);
         direction = cityMap.nextRandom(2) == 0 ? 1 : -1;
         along = axis == 0
-                    ? player->position.y + (float)cityMap.nextRandom(41) - 20.0f
-                    : player->position.x + (float)cityMap.nextRandom(41) - 20.0f;
+                    ? player->position.y +
+                          (float)cityMap.nextRandom(trafficSpawnRange * 2 + 1) -
+                          trafficSpawnRange
+                    : player->position.x +
+                          (float)cityMap.nextRandom(trafficSpawnRange * 2 + 1) -
+                          trafficSpawnRange;
         along = clampFloat(along, -edge, edge);
-        const float lane = direction == 1 ? -trafficOffset : trafficOffset;
+        const float lane = trafficLaneOffset(axis, direction);
         if (!landscape.sampleRoad(axis, line, along, lane, location))
             continue;
+        if (carBlocked(location.x, location.z, index, axis, line, direction))
+            continue;
         havePosition = true;
-        if (!carBlocked(location.x, location.z, index))
-            break;
+        break;
     }
     if (!havePosition)
         return;
@@ -1141,14 +1224,15 @@ void PicoGTA::spawnTraffic(int index)
     if (targetAlong < -edge || targetAlong > edge)
     {
         direction = -direction;
-        const float lane = direction == 1 ? -trafficOffset : trafficOffset;
-        if (!landscape.sampleRoad(axis, line, along, lane, location))
+        const float lane = trafficLaneOffset(axis, direction);
+        if (!landscape.sampleRoad(axis, line, along, lane, location) ||
+            carBlocked(location.x, location.z, index, axis, line, direction))
             return;
         targetAlong = direction == 1
                           ? ceilf(along / spacing) * spacing
                           : floorf(along / spacing) * spacing;
     }
-    const float lane = direction == 1 ? -trafficOffset : trafficOffset;
+    const float lane = trafficLaneOffset(axis, direction);
     RoadLocation target;
     if (!landscape.sampleRoad(axis, line, targetAlong, lane, target))
         return;
@@ -1168,14 +1252,13 @@ void PicoGTA::spawnTraffic(int index)
     }
     traffic[index]->direction.x = directionX;
     traffic[index]->direction.y = directionZ;
-    traffic[index]->set3DSpriteRotation(
-        atan2f(directionZ, directionX) - cityPi * 0.5f);
+    traffic[index]->setFacingDirection(directionX, directionZ);
     traffic[index]->is_visible = true;
 }
 
 void PicoGTA::spawnPerson(int index)
 {
-    if (index < 0 || index >= PERSON_COUNT || !people[index] || !player)
+    if (index < 0 || index >= PICO_GTA_PERSON_COUNT || !people[index] || !player)
         return;
 
     Pedestrian *person = people[index];
@@ -1362,17 +1445,17 @@ void PicoGTA::walkPlayer(Player *activePlayer, Game *game)
     const float nextX = oldX + dx * movementSpeed;
     const float nextZ = oldZ + dz * movementSpeed;
     if (!landscape.blocked(nextX, nextZ, false, oldX, oldZ) &&
-        !carBlocked(nextX, nextZ, TRAFFIC_COUNT))
+        !carBlocked(nextX, nextZ, PICO_GTA_TRAFFIC_COUNT))
     {
         activePlayer->position_set(nextX, nextZ);
     }
     else
     {
         if (!landscape.blocked(nextX, oldZ, false, oldX, oldZ) &&
-            !carBlocked(nextX, oldZ, TRAFFIC_COUNT))
+            !carBlocked(nextX, oldZ, PICO_GTA_TRAFFIC_COUNT))
             activePlayer->position_set(nextX, oldZ);
         else if (!landscape.blocked(oldX, nextZ, false, oldX, oldZ) &&
-                 !carBlocked(oldX, nextZ, TRAFFIC_COUNT))
+                 !carBlocked(oldX, nextZ, PICO_GTA_TRAFFIC_COUNT))
             activePlayer->position_set(oldX, nextZ);
         speed *= 0.25f;
     }
@@ -1457,17 +1540,17 @@ void PicoGTA::driveCar(Player *activePlayer, Game *game)
     const float nextX = oldX + dx * movementSpeed;
     const float nextZ = oldZ + dz * movementSpeed;
     if (!landscape.blocked(nextX, nextZ, true, oldX, oldZ) &&
-        !carBlocked(nextX, nextZ, TRAFFIC_COUNT))
+        !carBlocked(nextX, nextZ, PICO_GTA_TRAFFIC_COUNT))
     {
         activePlayer->position_set(nextX, nextZ);
     }
     else
     {
         if (!landscape.blocked(nextX, oldZ, true, oldX, oldZ) &&
-            !carBlocked(nextX, oldZ, TRAFFIC_COUNT))
+            !carBlocked(nextX, oldZ, PICO_GTA_TRAFFIC_COUNT))
             activePlayer->position_set(nextX, oldZ);
         else if (!landscape.blocked(oldX, nextZ, true, oldX, oldZ) &&
-                 !carBlocked(oldX, nextZ, TRAFFIC_COUNT))
+                 !carBlocked(oldX, nextZ, PICO_GTA_TRAFFIC_COUNT))
             activePlayer->position_set(oldX, nextZ);
         speed *= 0.25f;
     }
@@ -1516,7 +1599,7 @@ void PicoGTA::syncPlayerCar(Player *activePlayer)
     playerCar->direction.y = dz;
     playerCar->plane.x = -0.72f;
     playerCar->plane.y = 0.0f;
-    playerCar->set3DSpriteRotation(atan2f(dz, dx) - cityPi * 0.5f);
+    playerCar->setFacingDirection(dx, dz);
 }
 
 void PicoGTA::updateCameraDistance()
@@ -1535,7 +1618,7 @@ void PicoGTA::updateTraffic(Vehicle *car)
     if (!car || !player)
         return;
     const int index = car->getTrafficIndex();
-    if (index < 0 || index >= TRAFFIC_COUNT)
+    if (index < 0 || index >= PICO_GTA_TRAFFIC_COUNT)
         return;
 
     int axis = car->getTrafficAxis();
@@ -1553,16 +1636,7 @@ void PicoGTA::updateTraffic(Vehicle *car)
     const float oldX = car->position.x;
     const float oldZ = car->position.y;
     float along = axis == 0 ? oldZ : oldX;
-    RoadLocation centerLine;
-    if (!landscape.sampleRoad(axis, line, along, 0.0f, centerLine))
-    {
-        spawnTraffic(index);
-        return;
-    }
-
-    const float crossOffset =
-        axis == 0 ? oldX - centerLine.x : oldZ - centerLine.z;
-    float lane = crossOffset >= 0.0f ? trafficOffset : -trafficOffset;
+    float lane = trafficLaneOffset(axis, direction);
     RoadLocation current;
     if (!landscape.sampleRoad(axis, line, along, lane, current))
     {
@@ -1585,17 +1659,18 @@ void PicoGTA::updateTraffic(Vehicle *car)
     bool canMove =
         landscape.sampleRoad(axis, line, nextAlong, lane, next) &&
         !landscape.blocked(next.x, next.z, true, oldX, oldZ) &&
-        !carBlocked(next.x, next.z, index);
+        !carBlocked(next.x, next.z, index, axis, line, direction);
     float targetAlong = axis == 0 ? car->end_position.y : car->end_position.x;
 
     if (!canMove)
     {
         direction = -direction;
+        lane = trafficLaneOffset(axis, direction);
         nextAlong = along + direction * step;
         canMove =
             landscape.sampleRoad(axis, line, nextAlong, lane, next) &&
             !landscape.blocked(next.x, next.z, true, oldX, oldZ) &&
-            !carBlocked(next.x, next.z, index);
+            !carBlocked(next.x, next.z, index, axis, line, direction);
         if (!canMove)
         {
             nextAlong = along;
@@ -1672,7 +1747,7 @@ void PicoGTA::updateTraffic(Vehicle *car)
             line = newLine;
             direction = newDirection;
             along = newAlong;
-            lane = direction > 0 ? -trafficOffset : trafficOffset;
+            lane = trafficLaneOffset(axis, direction);
             if (!landscape.sampleRoad(axis, line, along, lane, next))
             {
                 spawnTraffic(index);
@@ -1715,8 +1790,7 @@ void PicoGTA::updateTraffic(Vehicle *car)
     car->direction.y = directionZ;
     car->plane.x = -0.72f;
     car->plane.y = 0.0f;
-    car->set3DSpriteRotation(
-        atan2f(directionZ, directionX) - cityPi * 0.5f);
+    car->setFacingDirection(directionX, directionZ);
 
     const float offsetX = absoluteFloat(car->position.x - player->position.x);
     const float offsetZ = absoluteFloat(car->position.y - player->position.y);
@@ -1742,7 +1816,7 @@ void PicoGTA::updatePerson(Pedestrian *person)
     if (!person || !player)
         return;
     const int index = person->getIndex();
-    if (index < 0 || index >= PERSON_COUNT)
+    if (index < 0 || index >= PICO_GTA_PERSON_COUNT)
         return;
 
     float directionX = person->getDirectionX();
@@ -3028,7 +3102,7 @@ void PicoGTA::processMultiplayerMessage(const char *messageText)
     landscape.applyRoadElevation(remote->car);
     remote->car->direction.x = dx;
     remote->car->direction.y = dz;
-    remote->car->set3DSpriteRotation(rotation);
+    remote->car->setFacingDirection(dx, dz);
     remote->car->is_visible = parsed.inCar;
     remote->lastSeenFrame = frameClock;
 }
@@ -3141,7 +3215,9 @@ PicoGTA::RemotePlayer *PicoGTA::createRemotePlayer(const char *playerId)
 
     Vehicle *car = ENGINE_MEM_NEW Vehicle(
         this, remoteCarNames[slot], Vector(0.0f, 0.0f),
-        color, VEHICLE_REMOTE_CAR);
+        color, VEHICLE_REMOTE_CAR,
+        static_cast<VehicleModel>((slot + 1) % VEHICLE_MODEL_COUNT),
+        (slot + 1) % VEHICLE_TEXTURE_VARIANT_COUNT);
     if (!car || !car->sprite_3d)
     {
         ENGINE_MEM_DELETE car;

@@ -13,7 +13,8 @@ public:
     static constexpr float BLOCK_CENTER = 42.0f;
     static constexpr float BLOCK_REACH = 40.0f;
     static constexpr float BUILDING_REACH = 8.0f;
-    static constexpr float CAR_RADIUS = 0.72f;
+    static constexpr float CAR_RADIUS = 1.10f;
+    static constexpr float WALKER_RADIUS = 0.72f;
     static constexpr float CHUNK_LAG = 12.0f;
 #ifndef PICO_GTA_CITY_FIELD_OF_VIEW
     static constexpr float CITY_FIELD_OF_VIEW = 480.0f; // current maximum field of view

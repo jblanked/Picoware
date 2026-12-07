@@ -69,11 +69,4 @@ private:
 
     Sprite3D *unit_model;
     Sprite3D *outfit_texture;
-
-    static Sprite3D *unitModels[2];
-    static Sprite3D *sharedModels[2];
-    static Sprite3D *outfitTextures[7];
-    static const Pedestrian *poseOwners[2];
-    static int modelUsers[2];
-    static int outfitUsers[7];
 };

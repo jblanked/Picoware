@@ -6,14 +6,6 @@
 #define PICO_GTA_WALK_FRAMES 2
 #endif
 
-Sprite3D *Pedestrian::unitModels[2] = {nullptr, nullptr};
-Sprite3D *Pedestrian::sharedModels[2] = {nullptr, nullptr};
-Sprite3D *Pedestrian::outfitTextures[7] = {nullptr, nullptr, nullptr, nullptr,
-                                           nullptr, nullptr, nullptr};
-const Pedestrian *Pedestrian::poseOwners[2] = {nullptr, nullptr};
-int Pedestrian::modelUsers[2] = {0, 0};
-int Pedestrian::outfitUsers[7] = {0, 0, 0, 0, 0, 0, 0};
-
 Pedestrian::Pedestrian(PicoGTA *city, int index, const char *personName, Vector position, uint16_t color)
     : Entity(personName, ENTITY_NPC, position,
              Vector((index % 2) == 0 ? 0.681f : 0.726f,
@@ -91,9 +83,9 @@ Pedestrian::Pedestrian(PicoGTA *city, int index, const char *personName, Vector 
 
     const int slot = isWoman ? 0 : 1;
     outfit_id = isWoman ? outfitIndex : 3 + outfitIndex;
-    Sprite3D *unit = unitModels[slot];
-    Sprite3D *model = sharedModels[slot];
-    Sprite3D *texture = outfitTextures[outfit_id];
+    Sprite3D *unit = city->pedestrianUnitModels[slot];
+    Sprite3D *model = city->pedestrianSharedModels[slot];
+    Sprite3D *texture = city->pedestrianOutfitTextures[outfit_id];
     if (!model)
     {
         unit = ENGINE_MEM_NEW Sprite3D();
@@ -114,7 +106,7 @@ Pedestrian::Pedestrian(PicoGTA *city, int index, const char *personName, Vector 
         if (!texture || !texture->fromTexturePath(texturePath, 128, 64))
         {
             ENGINE_MEM_DELETE texture;
-            if (!sharedModels[slot])
+            if (!city->pedestrianSharedModels[slot])
             {
                 ENGINE_MEM_DELETE unit;
                 ENGINE_MEM_DELETE model;
@@ -123,14 +115,14 @@ Pedestrian::Pedestrian(PicoGTA *city, int index, const char *personName, Vector 
             return;
         }
     }
-    unitModels[slot] = unit;
-    sharedModels[slot] = model;
-    outfitTextures[outfit_id] = texture;
+    city->pedestrianUnitModels[slot] = unit;
+    city->pedestrianSharedModels[slot] = model;
+    city->pedestrianOutfitTextures[outfit_id] = texture;
     sprite_3d = model;
     unit_model = unit;
     outfit_texture = texture;
-    modelUsers[slot]++;
-    outfitUsers[outfit_id]++;
+    city->pedestrianModelUsers[slot]++;
+    city->pedestrianOutfitUsers[outfit_id]++;
     leg_dirty = true;
     sprite_3d_type = SPRITE_3D_CUSTOM;
     aabb_dirty = true;
@@ -142,19 +134,19 @@ Pedestrian::~Pedestrian()
         return;
     sprite_3d = nullptr;
     sprite_3d_type = SPRITE_3D_NONE;
-    if (--outfitUsers[outfit_id] == 0)
+    if (--city->pedestrianOutfitUsers[outfit_id] == 0)
     {
-        ENGINE_MEM_DELETE outfitTextures[outfit_id];
-        outfitTextures[outfit_id] = nullptr;
+        ENGINE_MEM_DELETE city->pedestrianOutfitTextures[outfit_id];
+        city->pedestrianOutfitTextures[outfit_id] = nullptr;
     }
     const int slot = is_woman ? 0 : 1;
-    if (--modelUsers[slot] == 0)
+    if (--city->pedestrianModelUsers[slot] == 0)
     {
-        ENGINE_MEM_DELETE sharedModels[slot];
-        ENGINE_MEM_DELETE unitModels[slot];
-        sharedModels[slot] = nullptr;
-        unitModels[slot] = nullptr;
-        poseOwners[slot] = nullptr;
+        ENGINE_MEM_DELETE city->pedestrianSharedModels[slot];
+        ENGINE_MEM_DELETE city->pedestrianUnitModels[slot];
+        city->pedestrianSharedModels[slot] = nullptr;
+        city->pedestrianUnitModels[slot] = nullptr;
+        city->pedestrianPoseOwners[slot] = nullptr;
     }
 }
 
@@ -222,9 +214,9 @@ void Pedestrian::update3DSpritePosition()
     sprite_3d->setRotation(sprite_rotation);
     sprite_3d->shareTexture(outfit_texture);
     const int slot = is_woman ? 0 : 1;
-    if (!pose_stale && poseOwners[slot] == this)
+    if (!pose_stale && city->pedestrianPoseOwners[slot] == this)
         return;
-    poseOwners[slot] = this;
+    city->pedestrianPoseOwners[slot] = this;
     pose_stale = false;
     const Sprite3D *unit = unit_model;
     const bool walking = pose_walking;

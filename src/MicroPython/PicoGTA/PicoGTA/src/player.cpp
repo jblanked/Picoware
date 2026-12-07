@@ -33,10 +33,10 @@ namespace picogta
             snprintf(password, sizeof(password), "%s", user_pass);
         name = username;
         const char *sprite_path = ASSETS_FOLDER "/woman.sprite3d";
-        sprite_3d = new Sprite3D();
+        sprite_3d = ENGINE_MEM_NEW Sprite3D();
         if (!sprite_3d || !sprite_3d->fromPath(sprite_path, false))
         {
-            delete sprite_3d;
+            ENGINE_MEM_DELETE sprite_3d;
             sprite_3d = nullptr;
         }
         else

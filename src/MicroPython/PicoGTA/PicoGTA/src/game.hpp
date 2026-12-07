@@ -44,6 +44,8 @@ public:
     bool wasInputPressed(int key) const { return inputPressed && lastInput == key; }
 
 private:
+    friend class Pedestrian;
+
     enum
     {
         CITY_GRID_LIMIT = Map::ROAD_GRID_LIMIT,
@@ -242,6 +244,12 @@ private:
     char multiplayerStatus[96];
     char multiplayerTargetLobbyId[MAX_LOBBY_ID_LENGTH + 1];
     MultiplayerView multiplayerView;
+    Sprite3D *pedestrianUnitModels[2] = {};
+    Sprite3D *pedestrianSharedModels[2] = {};
+    Sprite3D *pedestrianOutfitTextures[7] = {};
+    const Pedestrian *pedestrianPoseOwners[2] = {};
+    int pedestrianModelUsers[2] = {};
+    int pedestrianOutfitUsers[7] = {};
     const char *const multiplayerWebSocket =
         "wss://www.jblanked.com/ws/picoware/picogta/";
     Pedestrian *people[PICO_GTA_PERSON_COUNT];

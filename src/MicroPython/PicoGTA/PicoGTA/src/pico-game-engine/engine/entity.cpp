@@ -122,22 +122,34 @@ void Entity::create3DSprite(Sprite3DType type, float height, float width, float 
     {
     case SPRITE_3D_HUMANOID:
         sprite_3d = ENGINE_MEM_NEW Sprite3D();
-        sprite_3d->initializeAsHumanoid(position, height, rotation, color);
+        if (sprite_3d)
+            sprite_3d->initializeAsHumanoid(position, height, rotation, color);
+        else
+            sprite_3d_type = SPRITE_3D_NONE;
         break;
 
     case SPRITE_3D_TREE:
         sprite_3d = ENGINE_MEM_NEW Sprite3D();
-        sprite_3d->initializeAsTree(position, height, color);
+        if (sprite_3d)
+            sprite_3d->initializeAsTree(position, height, color);
+        else
+            sprite_3d_type = SPRITE_3D_NONE;
         break;
 
     case SPRITE_3D_HOUSE:
         sprite_3d = ENGINE_MEM_NEW Sprite3D();
-        sprite_3d->initializeAsHouse(position, width, height, rotation, color);
+        if (sprite_3d)
+            sprite_3d->initializeAsHouse(position, width, height, rotation, color);
+        else
+            sprite_3d_type = SPRITE_3D_NONE;
         break;
 
     case SPRITE_3D_PILLAR:
         sprite_3d = ENGINE_MEM_NEW Sprite3D();
-        sprite_3d->initializeAsPillar(position, height, width, color);
+        if (sprite_3d)
+            sprite_3d->initializeAsPillar(position, height, width, color);
+        else
+            sprite_3d_type = SPRITE_3D_NONE;
         break;
 
     case SPRITE_3D_CUSTOM:

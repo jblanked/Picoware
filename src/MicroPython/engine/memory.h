@@ -41,7 +41,7 @@ inline void *operator new(std::size_t size)
 {
     if (mp_allocator_ready())
     {
-        return m_new(uint8_t, size);
+        return m_new_maybe(uint8_t, size);
     }
     return std::malloc(size);
 }
@@ -50,7 +50,7 @@ inline void *operator new[](std::size_t size)
 {
     if (mp_allocator_ready())
     {
-        return m_new(uint8_t, size);
+        return m_new_maybe(uint8_t, size);
     }
     return std::malloc(size);
 }

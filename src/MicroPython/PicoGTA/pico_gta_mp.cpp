@@ -20,12 +20,24 @@ mp_obj_t pico_gta_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n
     mp_arg_check_num(n_args, n_kw, 2, 3, false);
     pico_gta_mp_obj_t *self = mp_obj_malloc_with_finaliser(pico_gta_mp_obj_t, &pico_gta_mp_type);
     self->base.type = &pico_gta_mp_type;
+    self->game = nullptr;
     self->freed = false;
     const char *username = mp_obj_str_get_str(args[0]);
     const char *password = mp_obj_str_get_str(args[1]);
-    self->game = new PicoGTA(username, password);
-    PicoGTA *ctx = pico_gta_get_context(self);
-    ctx->initDraw();
+    PicoGTA *ctx = ENGINE_MEM_NEW PicoGTA(username, password);
+    if (!ctx)
+    {
+        self->freed = true;
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Failed to allocate PicoGTA"));
+    }
+    self->game = ctx;
+    if (!ctx->getPlayer() || !ctx->getGameTime() || !ctx->initDraw())
+    {
+        ENGINE_MEM_DELETE ctx;
+        self->game = nullptr;
+        self->freed = true;
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Failed to initialize PicoGTA"));
+    }
 #ifdef PICOCALC
     keyboard_game_mode(true);
 #endif

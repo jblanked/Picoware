@@ -250,34 +250,34 @@ static void free_subdef(mbs_subdef *sd)
 {
     if (!sd)
         return;
-    free(sd->name);
-    free(sd->ret_type);
+    m_free(sd->name);
+    m_free(sd->ret_type);
     mbs_ptrarr_free(&sd->params);
-    free(sd);
+    m_free(sd);
 }
 
 static void free_array(mbs_array *a)
 {
     if (!a)
         return;
-    free(a->dims);
+    m_free(a->dims);
     if (a->data)
     {
         for (int i = 0; i < a->n; i++)
             mbs_val_free(&a->data[i]);
     }
-    free(a->data);
-    free(a->type_name);
-    free(a);
+    m_free(a->data);
+    m_free(a->type_name);
+    m_free(a);
 }
 
 static void free_openfile(mbs_openfile *f)
 {
     if (!f)
         return;
-    free(f->name);
+    m_free(f->name);
     mbs_str_free(&f->text);
-    free(f);
+    m_free(f);
 }
 
 static void free_ptr_map(mbs_map *m, void (*freer)(void *))
@@ -293,12 +293,12 @@ static void free_ptr_map(mbs_map *m, void (*freer)(void *))
 
 void mbs_runtime_free(mbs_runtime *rt)
 {
-    free(rt->statements);
+    m_free(rt->statements);
     for (int i = 0; i < rt->data_items.len; i++)
     {
         mbs_val *v = (mbs_val *)rt->data_items.items[i];
         mbs_val_free(v);
-        free(v);
+        m_free(v);
     }
     mbs_ptrarr_free(&rt->data_items);
     free_ptr_map(&rt->sub_defs, (void (*)(void *))free_subdef);
@@ -313,7 +313,7 @@ void mbs_runtime_free(mbs_runtime *rt)
         {
             mbs_str *s = (mbs_str *)rt->file_store.vals[i].ptr;
             mbs_str_free(s);
-            free(s);
+            m_free(s);
         }
     }
     mbs_map_free(&rt->line_to_index);
@@ -384,7 +384,7 @@ void mbs_runtime_reset(mbs_runtime *rt)
         {
             mbs_str *s = (mbs_str *)rt->file_store.vals[i].ptr;
             mbs_str_free(s);
-            free(s);
+            m_free(s);
         }
     }
     mbs_map_clear(&rt->file_store);

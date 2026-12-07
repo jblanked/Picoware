@@ -149,6 +149,7 @@ def __is_assets_loaded(view_manager) -> bool:
         bool: True if all assets exist.
     """
     d = view_manager.draw
+    d.erase()
     d._text(10, 10, "Checking assets...", view_manager.foreground_color)
     d.swap()
     s = view_manager.storage
@@ -185,6 +186,7 @@ def start(view_manager) -> bool:
 
     if __is_assets_loaded(view_manager):
         d = view_manager.draw
+        d.erase()
         d._text(10, 10, "Starting PicoGTA...", view_manager.foreground_color)
         d.swap()
         _state = STATE_PLAYING

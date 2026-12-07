@@ -1036,7 +1036,7 @@ class FileBrowser:
                 self._needs_redraw = True
             elif self._text_editor is not None:
                 prev_text_len = len(self._text_editor.current_text)
-                self._text_editor.run()
+                self._text_editor.run(btn)
                 if len(self._text_editor.current_text) != prev_text_len:
                     self._edit_unsaved = True
 

@@ -175,7 +175,7 @@ def _commit_input(output: str) -> None:
 
 def _record_input(value: str) -> None:
     """Add a non-empty input to command history.
-    
+
     Args:
         value (str): The input value to record in history.
     """
@@ -246,17 +246,14 @@ def run(view_manager) -> None:
     if _text_editor is None:
         return
 
-    inp = view_manager.input_manager
-    but = inp.button
+    but = view_manager.button
 
     if but == BUTTON_BACK:
-        inp.reset()
         _multiline_buffer = []
         view_manager.back()
         return
 
     if but in (BUTTON_UP, BUTTON_DOWN) and not _multiline_buffer:
-        inp.reset()
         _text_editor.cursor = len(_text_editor.current_text)
         if but == BUTTON_UP:
             _show_previous_input()
@@ -265,7 +262,6 @@ def run(view_manager) -> None:
         return
 
     if but == BUTTON_CENTER:
-        inp.reset()
         current_line = _get_current_input()
 
         if current_line.strip() == "clear":
@@ -295,8 +291,7 @@ def run(view_manager) -> None:
                 _commit_input(output)
         return
 
-    if not _text_editor.run():
-        inp.reset()
+    if not _text_editor.run(but):
         _multiline_buffer = []
         view_manager.back()
 

@@ -406,6 +406,11 @@ class Keyboard:
         return self.is_save_pressed
 
     @property
+    def input_manager(self):
+        """Returns the input manager instance"""
+        return self.vm.input_manager
+
+    @property
     def keyboard_width(self) -> int:
         """Returns the keyboard width/width of the display"""
         return self.draw.size.x

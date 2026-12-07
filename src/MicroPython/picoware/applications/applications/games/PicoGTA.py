@@ -11,7 +11,7 @@ from pico_gta import PicoGTA
 STATE_DOWNLOADING = const(0)
 STATE_PLAYING = const(1)
 
-_TOTAL_ASSETS = const(43)
+_TOTAL_ASSETS = const(67)
 
 _pico_gta = None
 _http = None
@@ -30,7 +30,7 @@ def __get_asset_info() -> dict:
     """
     global _asset_index
 
-    base_url = "https://raw.githubusercontent.com/jblanked/PicoGTA/dev/src/assets/"
+    base_url = "https://raw.githubusercontent.com/jblanked/PicoGTA/master/src/assets/"
     base_path = "picoware/apps/games/pico_gta/assets/"
 
     asset_list = __get_asset_list()
@@ -84,6 +84,30 @@ def __get_asset_list() -> list:
         "shop.rgb565",
         "shop.sprite3d",
         "shop.uv",
+        "vehicle-pickup-forest.rgb565",
+        "vehicle-pickup-rust.rgb565",
+        "vehicle-pickup-sand.rgb565",
+        "vehicle-pickup-white.rgb565",
+        "vehicle-pickup.sprite3d",
+        "vehicle-pickup.uv",
+        "vehicle-sedan-blue.rgb565",
+        "vehicle-sedan-ivory.rgb565",
+        "vehicle-sedan-red.rgb565",
+        "vehicle-sedan-taxi.rgb565",
+        "vehicle-sedan.sprite3d",
+        "vehicle-sedan.uv",
+        "vehicle-sport-blue.rgb565",
+        "vehicle-sport-green.rgb565",
+        "vehicle-sport-red.rgb565",
+        "vehicle-sport-yellow.rgb565",
+        "vehicle-sport.sprite3d",
+        "vehicle-sport.uv",
+        "vehicle-van-blue.rgb565",
+        "vehicle-van-green.rgb565",
+        "vehicle-van-orange.rgb565",
+        "vehicle-van-white.rgb565",
+        "vehicle-van.sprite3d",
+        "vehicle-van.uv",
         "warehouse.rgb565",
         "warehouse.sprite3d",
         "warehouse.uv",
@@ -124,6 +148,9 @@ def __is_assets_loaded(view_manager) -> bool:
     Returns:
         bool: True if all assets exist.
     """
+    d = view_manager.draw
+    d._text(10, 10, "Checking assets...", view_manager.foreground_color)
+    d.swap()
     s = view_manager.storage
     if s is None:
         return False
@@ -157,8 +184,10 @@ def start(view_manager) -> bool:
     _password = server_settings.get("password")
 
     if __is_assets_loaded(view_manager):
+        d = view_manager.draw
+        d._text(10, 10, "Starting PicoGTA...", view_manager.foreground_color)
+        d.swap()
         _state = STATE_PLAYING
-        # view_manager.freq(True, 210000000)  # set to 210MHz
         return __init_pico_gta()
 
     if view_manager.alert(
@@ -257,7 +286,6 @@ def run(view_manager) -> None:
                 _loading.stop()
                 _loading = None
             _state = STATE_PLAYING
-            view_manager.freq(True, 210000000)  # set to 210MHz
             if not __init_pico_gta():
                 view_manager.alert("Failed to initialize PicoGTA", False)
                 view_manager.back()

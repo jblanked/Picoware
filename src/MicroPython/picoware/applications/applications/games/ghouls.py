@@ -6,14 +6,7 @@ from picoware.system.decorator import (
     wifi_required,
     server_settings_required,
 )
-import ghouls
-
-
-class Ghouls(ghouls.Ghouls):
-    """Class for the Ghouls game"""
-
-    __slots__ = ("is_active",)
-
+from ghouls import Ghouls
 
 STATE_DOWNLOADING = const(0)
 STATE_PLAYING = const(1)

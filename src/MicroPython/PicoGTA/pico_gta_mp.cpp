@@ -54,7 +54,7 @@ mp_obj_t pico_gta_mp_del(mp_obj_t self_in)
     PicoGTA *ctx = pico_gta_get_context(self);
     if (ctx)
     {
-        delete ctx;
+        ENGINE_MEM_DELETE ctx;
         ctx = nullptr;
     }
     self->game = nullptr;
@@ -69,7 +69,7 @@ static MP_DEFINE_CONST_FUN_OBJ_1(pico_gta_mp_del_obj, pico_gta_mp_del);
 void pico_gta_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
 {
     pico_gta_mp_obj_t *self = static_cast<pico_gta_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (!self)
+    if (self->freed)
         return;
     if (destination[0] == MP_OBJ_NULL)
     {

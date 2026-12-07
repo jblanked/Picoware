@@ -28,7 +28,12 @@ mp_obj_t ghouls_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
     {
         soundEnabled = mp_obj_is_true(args[2]);
     }
-    self->game = new GhoulsGame(username, password, soundEnabled);
+    self->game = ENGINE_MEM_NEW GhoulsGame(username, password, soundEnabled);
+    if (!self->game)
+    {
+        self->freed = true;
+        mp_raise_msg(&mp_type_RuntimeError, MP_ERROR_TEXT("Failed to create Ghouls instance"));
+    }
     GhoulsGame *ctx = ghouls_get_context(self);
     ctx->initDraw();
 #ifdef PICOCALC
@@ -47,7 +52,7 @@ mp_obj_t ghouls_mp_del(mp_obj_t self_in)
     GhoulsGame *ctx = ghouls_get_context(self);
     if (ctx)
     {
-        delete ctx;
+        ENGINE_MEM_DELETE ctx;
         ctx = nullptr;
     }
     self->game = nullptr;
@@ -89,7 +94,7 @@ void ghouls_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
 mp_obj_t ghouls_mp_run(mp_obj_t self_in)
 {
     ghouls_mp_obj_t *self = static_cast<ghouls_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (self->freed)
+    if (!self || self->freed)
     {
         return mp_const_none;
     }

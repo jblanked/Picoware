@@ -54,6 +54,8 @@ private:
         MAX_LOBBY_ID_LENGTH = 100,
         MAX_PLAYER_ID_LENGTH = 100,
         MAX_REMOTE_PLAYERS = 3,
+        MULTIPLAYER_CONNECT_TIMEOUT_MS = 30000,
+        MULTIPLAYER_MAX_MESSAGES_PER_FRAME = 8,
         MULTIPLAYER_REMOTE_TIMEOUT_FRAMES = 900,
         MULTIPLAYER_SEND_INTERVAL_FRAMES = 6,
 #ifndef PICO_GTA_PERSON_COUNT
@@ -226,6 +228,7 @@ private:
     const char *const multiplayerApi =
         "https://www.jblanked.com/picoware/api/picogta/";
     MultiplayerConnectionState multiplayerConnectionState;
+    uint32_t multiplayerConnectStartMillis;
     bool multiplayerExitAfterLeave;
     bool multiplayerExitReady;
     const char *const multiplayerHeaders =

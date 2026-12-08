@@ -568,7 +568,7 @@ void Landscape::applyRoadElevation(Entity *entity) const
         entity->aabb_dirty = true;
     }
     if (entity->has3DSprite())
-        entity->update3DSpritePosition();
+        entity->Entity::update3DSpritePosition();
 }
 
 bool Landscape::blocked(float x, float z, bool isCar,

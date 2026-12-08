@@ -1108,6 +1108,9 @@ bool PicoGTA::personBlocked(float x, float z, int skipIndex,
         selfDepth = people[skipIndex]->size.z;
     }
 
+    const float halfWidth = Vehicle::VEHICLE_WIDTH * 0.5f;
+    const float halfLength = Vehicle::VEHICLE_LENGTH * 0.5f;
+
     for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
     {
         Pedestrian *person = people[i];
@@ -1132,8 +1135,9 @@ bool PicoGTA::personBlocked(float x, float z, int skipIndex,
         Vehicle *car = traffic[i];
         if (!car || !car->is_visible)
             continue;
-        const float collisionX = (selfWidth + car->size.x) * 0.5f;
-        const float collisionZ = (selfDepth + car->size.z) * 0.5f;
+        const bool carAlongX = car->getTrafficAxis() == 1;
+        const float collisionX = (carAlongX ? halfLength : halfWidth) + selfWidth * 0.5f;
+        const float collisionZ = (carAlongX ? halfWidth : halfLength) + selfDepth * 0.5f;
         const float candidateX = absoluteFloat(x - car->position.x);
         const float candidateZ = absoluteFloat(z - car->position.y);
         const float currentX = absoluteFloat(fromX - car->position.x);
@@ -1158,8 +1162,10 @@ bool PicoGTA::personBlocked(float x, float z, int skipIndex,
 
     if (playerCar && playerCar->is_visible)
     {
-        const float collisionX = (selfWidth + playerCar->size.x) * 0.5f;
-        const float collisionZ = (selfDepth + playerCar->size.z) * 0.5f;
+        const float dx = absoluteFloat(playerCar->direction.x);
+        const float dz = absoluteFloat(playerCar->direction.y);
+        const float collisionX = halfLength * dx + halfWidth * dz + selfWidth * 0.5f;
+        const float collisionZ = halfLength * dz + halfWidth * dx + selfDepth * 0.5f;
         const float candidateX = absoluteFloat(x - playerCar->position.x);
         const float candidateZ = absoluteFloat(z - playerCar->position.y);
         const float currentX = absoluteFloat(fromX - playerCar->position.x);
@@ -1174,8 +1180,10 @@ bool PicoGTA::personBlocked(float x, float z, int skipIndex,
         Vehicle *car = remotePlayers[i].car;
         if (!remotePlayers[i].active || !car || !car->is_visible)
             continue;
-        const float collisionX = (selfWidth + car->size.x) * 0.5f;
-        const float collisionZ = (selfDepth + car->size.z) * 0.5f;
+        const float dx = absoluteFloat(car->direction.x);
+        const float dz = absoluteFloat(car->direction.y);
+        const float collisionX = halfLength * dx + halfWidth * dz + selfWidth * 0.5f;
+        const float collisionZ = halfLength * dz + halfWidth * dx + selfDepth * 0.5f;
         const float candidateX = absoluteFloat(x - car->position.x);
         const float candidateZ = absoluteFloat(z - car->position.y);
         const float currentX = absoluteFloat(fromX - car->position.x);
@@ -2009,13 +2017,14 @@ void PicoGTA::updatePerson(Pedestrian *person)
             }
             else
             {
-                const int ahead = choice == 0 ? (int)directionZ : -(int)directionZ;
+                const int aheadSign = directionZ >= 0.0f ? 1 : -1;
+                const int ahead = choice == 0 ? aheadSign : -aheadSign;
                 ndz = (float)ahead;
                 nz = (w + ahead) * spacing;
                 if (nz < -edge || nz > edge)
                 {
                     ndz = -directionZ;
-                    nz = (w - (int)directionZ) * spacing;
+                    nz = (w - aheadSign) * spacing;
                 }
             }
         }
@@ -2036,13 +2045,14 @@ void PicoGTA::updatePerson(Pedestrian *person)
             }
             else
             {
-                const int ahead = choice == 0 ? (int)directionX : -(int)directionX;
+                const int aheadSign = directionX >= 0.0f ? 1 : -1;
+                const int ahead = choice == 0 ? aheadSign : -aheadSign;
                 ndx = (float)ahead;
                 nx = (v + ahead) * spacing;
                 if (nx < -edge || nx > edge)
                 {
                     ndx = -directionX;
-                    nx = (v - (int)directionX) * spacing;
+                    nx = (v - aheadSign) * spacing;
                 }
             }
         }

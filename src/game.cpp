@@ -434,6 +434,7 @@ PicoGTA::PicoGTA(const char *username, const char *password)
       landscape(),
       messageTimer(0),
       multiplayerConnectionState(CONNECTION_IDLE),
+      multiplayerConnectStartMillis(0),
       multiplayerExitAfterLeave(false),
       multiplayerExitReady(false),
       multiplayerIdCounter(0),
@@ -503,8 +504,7 @@ PicoGTA::PicoGTA(const char *username, const char *password)
 PicoGTA::~PicoGTA()
 {
     shouldExit = true;
-    if (HTTP_WEBSOCKET_IS_CONNECTED())
-        HTTP_WEBSOCKET_STOP();
+    HTTP_WEBSOCKET_STOP();
     stopGame();
     if (player)
     {
@@ -2523,7 +2523,11 @@ void PicoGTA::handleMenuInput()
     }
 
     if (multiplayerView == VIEW_PENDING)
+    {
+        if (key == INPUT_KEY_BACK)
+            leaveMultiplayer(false, "Connection cancelled");
         return;
+    }
 
     if (multiplayerView == VIEW_ERROR)
     {
@@ -2980,6 +2984,7 @@ void PicoGTA::connectMultiplayer()
     multiplayerConnectionState = CONNECTION_IDLE;
     copyText(multiplayerStatus, sizeof(multiplayerStatus), "Connecting...");
     multiplayerView = VIEW_PENDING;
+    multiplayerConnectStartMillis = (uint32_t)TIME_MILLIS;
     if (!HTTP_WEBSOCKET_START(url, PICO_GTA_WS_PORT))
     {
         leaveMultiplayer(false, "Connection failed: WebSocket could not start");
@@ -3001,8 +3006,10 @@ void PicoGTA::pollMultiplayerWebSocket()
     }
 
     char messageBuffer[161];
-    while (HTTP_GET_WEBSOCKET_RESPONSE(messageBuffer, sizeof(messageBuffer)))
+    for (int drained = 0; drained < MULTIPLAYER_MAX_MESSAGES_PER_FRAME; ++drained)
     {
+        if (!HTTP_GET_WEBSOCKET_RESPONSE(messageBuffer, sizeof(messageBuffer)))
+            break;
         if (strcmp(messageBuffer, "PONG") != 0)
             processMultiplayerMessage(messageBuffer);
     }
@@ -3020,6 +3027,11 @@ void PicoGTA::updateMultiplayer()
             multiplayerMenuOriginTitle = false;
             multiplayerSelection = 0;
             multiplayerLastSendFrame = frameClock;
+        }
+        else if ((uint32_t)TIME_MILLIS - multiplayerConnectStartMillis >
+                 MULTIPLAYER_CONNECT_TIMEOUT_MS)
+        {
+            leaveMultiplayer(false, "Connection timed out");
         }
     }
     else if (multiplayerConnectionState == CONNECTION_ACTIVE)
@@ -3141,8 +3153,8 @@ void PicoGTA::leaveMultiplayer(bool exitAfter, const char *notice)
                                    0.0f, false, packet, sizeof(packet)) &&
             !HTTP_WEBSOCKET_SEND(packet))
             ENGINE_LOG_INFO("[PicoGTA:multiplayer] Could not relay leave message\n");
-        HTTP_WEBSOCKET_STOP();
     }
+    HTTP_WEBSOCKET_STOP();
 
     beginMultiplayerRequest(REQUEST_REMOVE);
 }
@@ -3158,8 +3170,7 @@ void PicoGTA::finishMultiplayerLeave(const char *error)
     if (!error)
         multiplayerLobbyId[0] = '\0';
     multiplayerTargetLobbyId[0] = '\0';
-    if (HTTP_WEBSOCKET_IS_CONNECTED())
-        HTTP_WEBSOCKET_STOP();
+    HTTP_WEBSOCKET_STOP();
     removeAllRemotePlayers();
 
     if (error)

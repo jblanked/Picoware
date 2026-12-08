@@ -398,6 +398,8 @@ void Pedestrian::collision(Entity *other, Game *game)
     (void)game;
     if (!other)
         return;
+    if (!other->is_visible)
+        return;
     if (other->type == ENTITY_NPC)
     {
         const float sameDirection =

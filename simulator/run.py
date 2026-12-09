@@ -1124,6 +1124,10 @@ def _run_desktop_native_check(opts):
                 sim_runtime.push_key(8)
                 assert game.run() is None
                 assert not game.is_active
+                if cycle:
+                    game.__del__()
+                    for name in ("run", "is_active", "__del__"):
+                        assert not hasattr(game, name)
             finally:
                 del game
                 gc.collect()
@@ -1148,8 +1152,8 @@ def _run_desktop_native_check(opts):
                 assert not city.is_active
             finally:
                 city.__del__()
-                city.__del__()
-                assert not city.is_active
+                for name in ("run", "is_active", "__del__"):
+                    assert not hasattr(city, name)
             del city
             gc.collect()
     finally:
@@ -1339,7 +1343,7 @@ def _run_duplicate_app_link_check(opts):
     probe = opts["sd"] + "/sim-duplicate-link-check"
     source_py = probe + "/source-py"
     source_mpy = probe + "/source-mpy"
-    destination = probe + "/apps"
+    destination = probe + "/picoware/apps"
     _mkdir_p(source_py)
     _mkdir_p(source_mpy)
     _mkdir_p(destination)
@@ -1373,14 +1377,6 @@ def _run_duplicate_app_link_check(opts):
     if case_entries != ["CaseApp.py"]:
         _remove_tree(probe)
         raise RuntimeError("simulator case-insensitive app duplicate was not removed")
-    merged_names = []
-    seen_names = {}
-    sd_mp._append_unique_names(
-        merged_names, seen_names, ["caseApp.py", "CaseApp.py"]
-    )
-    if merged_names != ["CaseApp.py"]:
-        _remove_tree(probe)
-        raise RuntimeError("simulator FAT directory view exposed case duplicates")
     status = os.system(
         "ln -sf "
         + _quote(source_mpy + "/ManagedApp.mpy")
@@ -1405,7 +1401,23 @@ def _run_duplicate_app_link_check(opts):
     if local_contents != "local compiled app\n":
         _remove_tree(probe)
         raise RuntimeError("simulator duplicate cleanup removed a local .mpy app")
-    _remove_tree(probe)
+    old_sd, old_source = sim_runtime.sd_root, sim_runtime.apps_source
+    try:
+        sim_runtime.sd_root, sim_runtime.apps_source = probe, source_mpy
+        case_names = [name for name in sd_mp.list_directory("source-py")
+                      if name.lower() == "caseapp.py"]
+        assert case_names == ["CaseApp.py"]
+        path = "picoware/apps/LocalApp.mpy"
+        assert sd_mp.read(path) == b"local compiled app\n"
+        assert sd_mp.get_file_size(path) == len(b"local compiled app\n")
+        assert "LocalApp.mpy" in sd_mp.list_directory("picoware/apps")
+        sd_mp.remove(path)
+        assert not sd_mp.exists(path)
+        assert "LocalApp.mpy" not in sd_mp.list_directory("picoware/apps")
+        assert not sd_mp.exists("picoware/apps/ManagedApp.mpy")
+    finally:
+        sim_runtime.sd_root, sim_runtime.apps_source = old_sd, old_source
+        _remove_tree(probe)
     print("[sim-check:ok] duplicate managed apps pruned, local .mpy preserved")
 
 

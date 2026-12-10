@@ -981,8 +981,8 @@ void PicoGTA::update()
             if (len > 0.001f)
                 level->setLightDirection(lx / len, ly / len, lz / len);
         }
-    }
 #endif
+    }
     ++frameClock;
 
     pollMultiplayerHttp();

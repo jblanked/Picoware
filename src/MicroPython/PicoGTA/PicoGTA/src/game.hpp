@@ -242,6 +242,7 @@ private:
     char multiplayerLobbyId[MAX_LOBBY_ID_LENGTH + 1];
     int multiplayerLobbyIndex;
     bool multiplayerMenuOriginTitle;
+    int multiplayerMenuSub = -1;
     char multiplayerPlayerId[MAX_PLAYER_ID_LENGTH + 1];
     int multiplayerSelection;
     char multiplayerStatus[96];

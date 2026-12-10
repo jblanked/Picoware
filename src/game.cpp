@@ -810,8 +810,12 @@ bool PicoGTA::startGame()
         return failStart();
     }
 
+    RoadLocation parked;
+    const bool haveParked = landscape.sampleRoad(0, 0, -7.5f, 7.5f, parked);
+    const float parkedX = haveParked ? parked.x : Landscape::SIDEWALK_OFFSET;
+    const float parkedZ = haveParked ? parked.z : 0.0f;
     playerCar = ENGINE_MEM_NEW Vehicle(
-        this, "PlayerCar", Vector(Landscape::SIDEWALK_OFFSET, -10.0f),
+        this, "PlayerCar", Vector(parkedX, parkedZ),
         Landscape::COLOR_PLAYER, VEHICLE_PLAYER_CAR,
         VEHICLE_MODEL_SEDAN, 1);
     if (!playerCar || !playerCar->sprite_3d)
@@ -821,14 +825,19 @@ bool PicoGTA::startGame()
         ENGINE_LOG_INFO("[PicoGTA:startGame] Failed to create player car\n");
         return failStart();
     }
-    playerCar->is_visible = false;
+    playerCar->is_visible = true;
     if (!addEntityToLevel(level, playerCar))
     {
         playerCar = nullptr;
         ENGINE_LOG_INFO("[PicoGTA:startGame] Failed to add player car\n");
         return failStart();
     }
-    syncPlayerCar(player);
+    playerCar->direction.x = parked.tangentX;
+    playerCar->direction.y = parked.tangentZ;
+    playerCar->plane.x = -0.72f;
+    playerCar->plane.y = 0.0f;
+    playerCar->setFacingDirection(parked.tangentX, parked.tangentZ);
+    landscape.applyRoadElevation(playerCar);
 
     for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
     {
@@ -855,7 +864,7 @@ bool PicoGTA::startGame()
 
     for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
     {
-        peopleSpeeds[i] = walkSpeed * (0.80f + (i % 4) * 0.05f);
+        peopleSpeeds[i] = fabsf(carMaxReverse) * 1.1f * (0.85f + (i % 4) * 0.05f);
         people[i] = ENGINE_MEM_NEW Pedestrian(
             this, i, personNames[i], Vector(0.0f, 0.0f), personColors[i]);
         if (!people[i] || !people[i]->has3DSprite())
@@ -940,7 +949,40 @@ void PicoGTA::update()
     }
 
     if (gameTime)
+    {
         gameTime->tick();
+#ifdef PICO_GTA_TRACK_LIGHT_DIRECTION
+        // Track light direction by time
+        Level *level = getGame()->current_level;
+        if (level)
+        {
+            const uint16_t t = gameTime->getTime();
+            const uint16_t half = TICKS_PER_DAY / 2;
+            float lx, ly, lz;
+            level->setShadowColor(0x39E7);
+            if (gameTime->getTimeOfDay() == TIME_DAY)
+            {
+                // Sun arcs east -> west
+                const float a = (1.0f - (float)t / (float)half * 2.0f) * (M_PI / 3.0f);
+                lx = sinf(a);
+                ly = cosf(a);
+                lz = 0.0f;
+            }
+            else
+            {
+                // Night: dim, low moon
+                const float a = ((float)(t - half) / (float)half * 2.0f - 1.0f) * (M_PI / 6.0f);
+                lx = sinf(a) * 0.3f;
+                ly = fabsf(cosf(a)) * 0.15f + 0.05f;
+                lz = 0.0f;
+                level->setShadowColor(0);
+            }
+            const float len = sqrtf(lx * lx + ly * ly + lz * lz);
+            if (len > 0.001f)
+                level->setLightDirection(lx / len, ly / len, lz / len);
+        }
+    }
+#endif
     ++frameClock;
 
     pollMultiplayerHttp();
@@ -964,6 +1006,7 @@ void PicoGTA::update()
     if (wasInputPressed(INPUT_KEY_BACK))
     {
         multiplayerMenuOriginTitle = false;
+        multiplayerMenuSub = -1;
         multiplayerView = VIEW_MENU;
         multiplayerSelection = 0;
         ENGINE_DELAY_MS(33);
@@ -981,6 +1024,10 @@ void PicoGTA::update()
     }
 
     updateMultiplayer();
+
+#ifdef PICO_GTA_DELAY_MS
+    ENGINE_DELAY_MS(PICO_GTA_DELAY_MS);
+#endif
 }
 
 void PicoGTA::backgroundRender(Entity *entity, Draw *canvas, Game *game, void *context)
@@ -1587,13 +1634,31 @@ void PicoGTA::toggleCar(Player *activePlayer)
         inCar = false;
         speed = 0.0f;
         activePlayer->is_visible = true;
+        // Step out behind the car along its heading.
+        const float exitX =
+            playerCar->position.x - cosf(heading) * Vehicle::VEHICLE_LENGTH * 0.5f;
+        const float exitZ =
+            playerCar->position.y - sinf(heading) * Vehicle::VEHICLE_LENGTH * 0.5f;
+        if (!landscape.blocked(exitX, exitZ, false, playerCar->position.x,
+                               playerCar->position.y) &&
+            !carBlocked(exitX, exitZ, -1))
+            activePlayer->position_set(exitX, exitZ);
+        else
+            activePlayer->position_set(playerCar->position);
         activePlayer->set3DSpriteRotation(
             atan2f(sinf(heading), cosf(heading)) - cityPi * 0.5f);
-        playerCar->is_visible = false;
+        playerCar->is_visible = true;
         setMessage("Walk mode", 60);
     }
     else
     {
+        const float reach = Vehicle::VEHICLE_LENGTH * 0.5f + 1.0f;
+        if (absoluteFloat(activePlayer->position.x - playerCar->position.x) > reach ||
+            absoluteFloat(activePlayer->position.y - playerCar->position.y) > reach)
+        {
+            // too far from car
+            return;
+        }
         inCar = true;
         speed = 0.0f;
         activePlayer->is_visible = false;
@@ -2358,24 +2423,20 @@ void PicoGTA::drawOptions(const char *const *options, int count, int selection,
     if (!draw || !options || count <= 0)
         return;
     const int width = (int)draw->getDisplaySize().x;
-    const int rowWidth = width * 3 / 4;
-    const int rowX = (width - rowWidth) / 2;
     for (int index = 0; index < count; ++index)
     {
         if (!options[index])
             continue;
         const int rowY = firstY + index * lineHeight;
-        uint16_t color = Landscape::COLOR_LINE;
         if (index == selection)
         {
-            drawFillRect(draw, rowX, rowY, rowWidth, lineHeight, Landscape::COLOR_LINE);
-            color = Landscape::COLOR_BLACK;
+            drawFillRect(draw, 0, rowY, width, lineHeight, 0x0000);
+            drawText(draw, width * 4 / 128, rowY, options[index], 0xFFFF);
         }
-        const int centeredX = width / 2 - scaleX(draw, (float)textWidth(draw, options[index]) / 2.0f);
-        const int textX = centeredX > rowX + scaleX(draw, 2.0f)
-                              ? centeredX
-                              : rowX + scaleX(draw, 2.0f);
-        drawText(draw, textX, rowY, options[index], color);
+        else
+        {
+            drawText(draw, width * 4 / 128, rowY, options[index], 0x0000);
+        }
     }
 }
 
@@ -2384,43 +2445,224 @@ void PicoGTA::drawFullScreenMenu()
     if (!draw)
         return;
     const Vector screen = draw->getDisplaySize();
+    const int width = (int)screen.x;
     const int height = (int)screen.y;
     const int lineHeight = fontHeight() + 1;
     const int footerY = height - lineHeight - scaleY(draw, 2.0f);
-    draw->fillScreen(Landscape::COLOR_BLACK);
+    draw->fillScreen(0xFFFF);
 
-    const char *title = "MULTIPLAYER";
-    if (multiplayerView == VIEW_TITLE)
-        title = "PicoGTA";
-    else if (multiplayerView == VIEW_LOBBIES)
-        title = "OPEN LOBBIES";
-    else if (multiplayerView == VIEW_ERROR)
-        title = "MULTIPLAYER ERROR";
-    drawCenteredText(draw, scaleY(draw, 6.0f), title, Landscape::COLOR_LINE);
+    // rain droplet effect
+    for (int i = 0; i < 8; ++i)
+    {
+        const uint32_t seed = (frameClock + i * 37) & 0xFF;
+        const int x = (int)((frameClock + seed * 13) % width);
+        const int y = (int)((frameClock * 2 + seed * 7 + i * 23) % height);
+        drawFillRect(draw, x, y, 1, 1, 0x0000);
+        drawFillRect(draw, x - 1, y, 1, 1, 0x0000);
+        drawFillRect(draw, x + 1, y, 1, 1, 0x0000);
+        drawFillRect(draw, x, y - 1, 1, 1, 0x0000);
+        drawFillRect(draw, x, y + 1, 1, 1, 0x0000);
+    }
 
-    const char *footer = "UP/DOWN OK  BACK";
+    // section menu skips title
+    if (!(multiplayerView == VIEW_MENU && !multiplayerMenuOriginTitle))
+    {
+        const char *title = "MULTIPLAYER";
+        if (multiplayerView == VIEW_TITLE)
+            title = "PicoGTA";
+        else if (multiplayerView == VIEW_LOBBIES)
+            title = "OPEN LOBBIES";
+        else if (multiplayerView == VIEW_ERROR)
+            title = "MULTIPLAYER ERROR";
+        drawCenteredText(draw, scaleY(draw, 6.0f), title, 0x0000);
+    }
+
+    const char *footer = "";
     if (multiplayerView == VIEW_TITLE)
     {
+        const int boxWidth = width * 56 / 128;
+        const int boxHeight = height / 4;
         const char *options[] = {"Play solo", "Multiplayer"};
-        drawOptions(options, 2, multiplayerSelection,
-                    height / 2 - lineHeight, lineHeight);
+        for (int i = 0; i < 2; ++i)
+        {
+            const int boxY = height / 4 + i * boxHeight;
+            const bool selected = multiplayerSelection == i;
+            drawFillRect(draw, width * 36 / 128, boxY, boxWidth, boxHeight,
+                         selected ? 0x0000 : 0xFFFF);
+            const int textX = width / 2 - textWidth(draw, options[i]) / 2;
+            drawText(draw, textX, boxY + boxHeight / 2 - fontHeight() / 2,
+                     options[i], selected ? 0xFFFF : 0x0000);
+        }
     }
-    else if (multiplayerView == VIEW_MENU)
+    else if (multiplayerView == VIEW_MENU && multiplayerMenuOriginTitle)
     {
         if (multiplayerLobbyId[0])
         {
             char peers[32];
             snprintf(peers, sizeof(peers), "Online: %d peers", remotePlayerCount);
-            drawCenteredText(draw, height / 3, peers, Landscape::COLOR_LINE);
+            drawCenteredText(draw, height / 3, peers, 0x0000);
             const char *options[] = {"Leave lobby", "Leave game"};
             drawOptions(options, 2, multiplayerSelection, height / 2, lineHeight);
         }
         else
         {
-            const char *back = multiplayerMenuOriginTitle ? "Back" : "Leave game";
-            const char *options[] = {"Create lobby (4)", "Join lobby", back};
+            const char *options[] = {"Create lobby (4)", "Join lobby", "Back"};
             drawOptions(options, 3, multiplayerSelection,
                         height / 2 - (3 * lineHeight) / 2, lineHeight);
+        }
+    }
+    else if (multiplayerView == VIEW_MENU)
+    {
+        // Ghouls-style sectioned menu
+        const int boxX = width * 76 / 128;
+        const int contentWidth = boxX;
+
+        if (multiplayerSelection == 0)
+        {
+            // full city map
+            const float extent = Landscape::WORLD_HALF + Map::ROAD_BEND_AMPLITUDE;
+            const float mapScale =
+                minFloat((float)contentWidth, (float)height) / (extent * 2.0f);
+            const float mapCenterX = contentWidth * 0.5f;
+            const float mapCenterZ = height * 0.5f;
+            drawFillRect(draw, 0, 0, contentWidth, height, Landscape::COLOR_GROUND);
+            auto plotRoadPixel = [&](int x, int z)
+            {
+                if (x >= 0 && x < contentWidth && z >= 0 && z < height)
+                    drawFillRect(draw, x, z, 1, 1, Landscape::COLOR_ROAD);
+            };
+            auto drawRoadLine = [&](float x0, float z0, float x1, float z1)
+            {
+                int pixelX = (int)roundf(mapCenterX + x0 * mapScale);
+                int pixelZ = (int)roundf(mapCenterZ + z0 * mapScale);
+                const int endX = (int)roundf(mapCenterX + x1 * mapScale);
+                const int endZ = (int)roundf(mapCenterZ + z1 * mapScale);
+                int deltaX = endX - pixelX;
+                int deltaZ = endZ - pixelZ;
+                const int stepX = deltaX >= 0 ? 1 : -1;
+                const int stepZ = deltaZ >= 0 ? 1 : -1;
+                if (deltaX < 0)
+                    deltaX = -deltaX;
+                if (deltaZ < 0)
+                    deltaZ = -deltaZ;
+                int error = deltaX - deltaZ;
+                for (;;)
+                {
+                    plotRoadPixel(pixelX, pixelZ);
+                    if (pixelX == endX && pixelZ == endZ)
+                        break;
+                    const int twiceError = error * 2;
+                    if (twiceError > -deltaZ)
+                    {
+                        error -= deltaZ;
+                        pixelX += stepX;
+                    }
+                    if (twiceError < deltaX)
+                    {
+                        error += deltaX;
+                        pixelZ += stepZ;
+                    }
+                }
+            };
+            const float spacing = Landscape::ROAD_SPACING;
+            for (int axis = 0; axis < 2; ++axis)
+            {
+                for (int line = -Map::ROAD_GRID_LIMIT; line <= Map::ROAD_GRID_LIMIT; ++line)
+                {
+                    for (int segment = -Map::ROAD_GRID_LIMIT; segment < Map::ROAD_GRID_LIMIT; ++segment)
+                    {
+                        const float start = segment * spacing;
+                        RoadLocation previous;
+                        if (!landscape.sampleRoad(axis, line, start, 0.0f, previous))
+                            continue;
+                        int step = previous.type == Map::RoadSegmentType::BEND
+                                       ? 1
+                                       : Map::ROAD_PROFILE_STEPS - 1;
+                        for (; step <= Map::ROAD_PROFILE_STEPS; ++step)
+                        {
+                            RoadLocation next;
+                            if (!landscape.sampleRoad(axis, line,
+                                                      start + spacing * step / Map::ROAD_PROFILE_STEPS,
+                                                      0.0f, next))
+                                continue;
+                            drawRoadLine(previous.x, previous.z, next.x, next.z);
+                            previous = next;
+                        }
+                    }
+                }
+            }
+            for (int i = 0; i < landscape.getBuildingCount(); ++i)
+            {
+                const Building *building = landscape.getBuilding(i);
+                if (!building)
+                    continue;
+                int x0 = (int)roundf(mapCenterX + (building->x - building->halfWidth) * mapScale);
+                int z0 = (int)roundf(mapCenterZ + (building->z - building->halfDepth) * mapScale);
+                const int x1 = (int)roundf(mapCenterX + (building->x + building->halfWidth) * mapScale);
+                const int z1 = (int)roundf(mapCenterZ + (building->z + building->halfDepth) * mapScale);
+                if (x0 < 0)
+                    x0 = 0;
+                if (z0 < 0)
+                    z0 = 0;
+                if (x1 > x0 && z1 > z0)
+                    drawFillRect(draw, x0, z0, x1 - x0, z1 - z0,
+                                 building->isHouse ? Landscape::COLOR_ROOF
+                                                   : Landscape::COLOR_GLASS);
+            }
+            if (player)
+            {
+                const int dot = 3;
+                drawFillRect(draw,
+                             (int)roundf(mapCenterX + player->position.x * mapScale) - dot / 2,
+                             (int)roundf(mapCenterZ + player->position.y * mapScale) - dot / 2,
+                             dot, dot, Landscape::COLOR_PLAYER);
+            }
+        }
+        else if (multiplayerSelection == 1)
+        {
+            if (multiplayerMenuSub >= 0)
+            {
+                const int subCount = multiplayerLobbyId[0] ? 1 : 2;
+                const char *options[2];
+                options[0] = multiplayerLobbyId[0] ? "Leave lobby" : "Create lobby (4)";
+                if (!multiplayerLobbyId[0])
+                    options[1] = "Join lobby";
+                for (int i = 0; i < subCount; ++i)
+                {
+                    const int rowY = height / 3 + i * lineHeight;
+                    if (i == multiplayerMenuSub)
+                    {
+                        drawFillRect(draw, 0, rowY, contentWidth, lineHeight, 0x0000);
+                        drawText(draw, width * 4 / 128, rowY, options[i], 0xFFFF);
+                    }
+                    else
+                        drawText(draw, width * 4 / 128, rowY, options[i], 0x0000);
+                }
+            }
+            else if (multiplayerLobbyId[0])
+            {
+                char peers[32];
+                snprintf(peers, sizeof(peers), "Online: %d peers", remotePlayerCount);
+                drawText(draw, width * 4 / 128, height / 3, peers, 0x0000);
+            }
+            else
+                drawText(draw, width * 4 / 128, height / 3, "Not in a lobby", 0x0000);
+        }
+
+        drawOutlineRect(draw, boxX, height * 6 / 64,
+                        width * 46 / 128, height * 46 / 64, 0x0000);
+        const char *sections[] = {"Map", "Multiplayer", "Leave Game"};
+        for (int i = 0; i < 3; ++i)
+        {
+            const int rowY = height * (14 + i * 13) / 64;
+            if (multiplayerSelection == i)
+            {
+                drawFillRect(draw, boxX, rowY - scaleY(draw, 1.0f),
+                             width * 46 / 128, lineHeight + scaleY(draw, 2.0f), 0x0000);
+                drawText(draw, width * 80 / 128, rowY, sections[i], 0xFFFF);
+            }
+            else
+                drawText(draw, width * 80 / 128, rowY, sections[i], 0x0000);
         }
     }
     else if (multiplayerView == VIEW_LOBBIES)
@@ -2448,10 +2690,14 @@ void PicoGTA::drawFullScreenMenu()
             }
             drawOptions(options, count, multiplayerLobbyIndex - start,
                         height / 3, lineHeight);
+            if (start > 0)
+                drawText(draw, width * 120 / 128, height * 20 / 64, "^", 0x0000);
+            if (start + count < multiplayerLobbyCount)
+                drawText(draw, width * 120 / 128, height * 55 / 64, "v", 0x0000);
         }
         else
         {
-            drawCenteredText(draw, height / 2, "No open lobbies", Landscape::COLOR_LINE);
+            drawCenteredText(draw, height / 2, "No open lobbies", 0x0000);
         }
     }
     else if (multiplayerView == VIEW_PENDING)
@@ -2460,7 +2706,7 @@ void PicoGTA::drawFullScreenMenu()
         copyText(line, sizeof(line), multiplayerStatus);
         if (strlen(line) > 22)
             line[22] = '\0';
-        drawCenteredText(draw, height / 2, line, Landscape::COLOR_LINE);
+        drawCenteredText(draw, height / 2, line, 0x0000);
         footer = "";
     }
     else
@@ -2476,7 +2722,7 @@ void PicoGTA::drawFullScreenMenu()
                 count = 22;
             memcpy(line, multiplayerStatus + offset, count);
             line[count] = '\0';
-            drawCenteredText(draw, y, line, Landscape::COLOR_LINE);
+            drawCenteredText(draw, y, line, 0x0000);
             offset += count;
             y += lineHeight;
         } while (offset < statusLength && y < footerY);
@@ -2484,7 +2730,7 @@ void PicoGTA::drawFullScreenMenu()
     }
 
     if (footer && footer[0])
-        drawText(draw, scaleX(draw, 2.0f), footerY, footer, Landscape::COLOR_LINE);
+        drawText(draw, width * 4 / 128, footerY, footer, 0x0000);
     draw->swap();
 }
 
@@ -2535,6 +2781,7 @@ void PicoGTA::handleMenuInput()
         {
             multiplayerView = VIEW_MENU;
             multiplayerSelection = 0;
+            multiplayerMenuSub = -1;
         }
         return;
     }
@@ -2564,6 +2811,46 @@ void PicoGTA::handleMenuInput()
 
     if (multiplayerView != VIEW_MENU)
         return;
+
+    if (!multiplayerMenuOriginTitle)
+    {
+        // section menu navigation
+        if (key == INPUT_KEY_BACK)
+        {
+            if (multiplayerMenuSub >= 0)
+                multiplayerMenuSub = -1;
+            else
+                multiplayerView = VIEW_GAME;
+            return;
+        }
+        if (multiplayerMenuSub >= 0)
+        {
+            const int subCount = multiplayerLobbyId[0] ? 1 : 2;
+            if (key == INPUT_KEY_UP || key == INPUT_KEY_DOWN)
+                multiplayerMenuSub = (multiplayerMenuSub + 1) % subCount;
+            else if (key == INPUT_KEY_CENTER)
+            {
+                if (multiplayerLobbyId[0])
+                    leaveMultiplayer(false);
+                else if (multiplayerMenuSub == 0)
+                    createMultiplayerLobby();
+                else
+                    fetchMultiplayerLobbies();
+            }
+            return;
+        }
+        if (key == INPUT_KEY_UP || key == INPUT_KEY_DOWN)
+            multiplayerSelection =
+                (multiplayerSelection + (key == INPUT_KEY_UP ? 2 : 1)) % 3;
+        else if (key == INPUT_KEY_CENTER)
+        {
+            if (multiplayerSelection == 1)
+                multiplayerMenuSub = 0;
+            else if (multiplayerSelection == 2)
+                endGame();
+        }
+        return;
+    }
 
     if (key == INPUT_KEY_BACK)
     {

@@ -10,7 +10,6 @@ static constexpr uint16_t TEXTURE_WIDTH = 128;
 static constexpr uint16_t TEXTURE_HEIGHT = 64;
 static constexpr float HOUSE_DOOR_HALF_RATIO = 0.20f;
 static constexpr float GARAGE_DOOR_HALF_RATIO = 0.40f;
-static constexpr float DOOR_HEIGHT = 2.20f;
 static constexpr uint16_t OFFICE_BODY_COLOR = 0x7BCF;
 
 Building::Building()

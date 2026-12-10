@@ -24,8 +24,9 @@ static uint16_t shadeColor565(uint16_t color, float factor)
     return ((uint16_t)r << 11) | ((uint16_t)g << 5) | b;
 }
 
-Sprite3D::Sprite3D(bool usePsram) : active(false), position(Vector(0, 0)), psramAllowed(usePsram),
+Sprite3D::Sprite3D(bool usePsram) : active(false), position(Vector(0, 0)),
 #ifdef ENGINE_USE_PSRAM
+                                    psramAllowed(usePsram),
                                     psramRetained(false),
 #endif
                                     rotation_y(0), scale_factor(1.0f), depthSortEnabled(false),

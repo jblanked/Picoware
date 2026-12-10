@@ -33,8 +33,8 @@ class Sprite3D
 private:
     bool active;
     Vector position;
-    bool psramAllowed;
 #ifdef ENGINE_USE_PSRAM
+    bool psramAllowed;
     bool psramRetained;
 #endif
     float rotation_y;

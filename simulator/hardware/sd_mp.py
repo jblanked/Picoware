@@ -26,23 +26,6 @@ def _path(path):
     return sim_runtime.host_path(path)
 
 
-def _source_path(path):
-    """Map a VFS path to the apps source directory if applicable."""
-    return sim_runtime.app_source_path(path)
-
-
-def _stat(path):
-    """Stat a VFS path, trying source path first then host path."""
-    source = _source_path(path)
-    if source:
-        try:
-            return os.stat(source), source
-        except OSError:
-            pass
-    host = _path(path)
-    return os.stat(host), host
-
-
 def init():
     """Initialize the simulated SD card filesystem."""
     global _initialized
@@ -79,7 +62,7 @@ def unmount():
 def exists(path):
     """Return True if the given VFS path exists."""
     try:
-        _stat(path)
+        os.stat(_path(path))
         return True
     except OSError:
         return False
@@ -88,7 +71,7 @@ def exists(path):
 def is_directory(path):
     """Return True if the VFS path is a directory."""
     try:
-        stat, _ = _stat(path)
+        stat = os.stat(_path(path))
         return stat[0] & 0x4000 != 0
     except OSError:
         return False
@@ -101,30 +84,20 @@ def create_directory(path):
 
 
 def list_directory(path=""):
-    """List entries in a VFS directory, merging source and host paths."""
-    names = []
-    seen = {}
-    source = _source_path(path)
-    if source:
-        try:
-            _append_unique_names(names, seen, os.listdir(source))
-        except OSError:
-            pass
+    """List the seeded SD directory using FAT-style case-insensitive names."""
     try:
-        _append_unique_names(names, seen, os.listdir(_path(path)))
+        entries = os.listdir(_path(path))
     except OSError:
-        pass
-    return names
-
-
-def _append_unique_names(names, seen, entries):
-    """Merge directory entries using FAT-style case-insensitive names."""
+        return []
     entries.sort()
+    names = []
+    seen = set()
     for name in entries:
         normalized = name.lower()
         if normalized not in seen:
             names.append(name)
-            seen[normalized] = True
+            seen.add(normalized)
+    return names
 
 
 def read_directory(path=""):
@@ -139,15 +112,7 @@ def read_directory(path=""):
 
 def read(path, index=0, count=0):
     """Read raw bytes from a VFS file at the given offset."""
-    source = _source_path(path)
-    target = _path(path)
-    if source:
-        try:
-            os.stat(source)
-            target = source
-        except OSError:
-            pass
-    with open(target, "rb") as handle:
+    with open(_path(path), "rb") as handle:
         if index:
             handle.seek(index)
         data = handle.read(count if count else -1)
@@ -219,7 +184,7 @@ def get_total_space():
 def get_file_size(path):
     """Return the size in bytes of a VFS file."""
     try:
-        stat, _ = _stat(path)
+        stat = os.stat(_path(path))
         return stat[6]
     except OSError:
         return 0

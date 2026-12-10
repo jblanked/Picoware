@@ -40,7 +40,11 @@ mp_obj_t input_mp_button_to_char(mp_obj_t self_in, mp_obj_t button)
     if (!self || !self->initialized)
         return mp_obj_new_str("", 0);
     const int button_code = mp_obj_get_int(button);
+    if (button_code == BUTTON_BACKSPACE)
+        return mp_const_none;
     const char char_to_add = input_button_to_char(button_code, self->was_capitalized);
+    if (char_to_add <= 0)
+        return mp_const_none;
     return mp_obj_new_str(&char_to_add, 1);
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(input_mp_button_to_char_obj, input_mp_button_to_char);

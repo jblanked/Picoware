@@ -1,6 +1,11 @@
 #pragma once
 
-#if defined(CROWPANEL_WATCH_2_01)
+#if defined(DESKTOP)
+#include "../Desktop/desktop_bridge.h"
+#define storage_file_size desktop_storage_file_size
+#define storage_file_read desktop_storage_file_read
+#define storage_file_write desktop_storage_file_write
+#elif defined(CROWPANEL_WATCH_2_01)
 #include "../CrowPanel/ESP32S3-Watch-2.01/storage.h"
 #define C_STORAGE_ENABLED
 #elif defined(CARDPUTER)

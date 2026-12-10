@@ -85,6 +85,26 @@ staging_root=$(mktemp -d /tmp/picoware-desktop-build.XXXXXX)
 trap 'rm -rf -- "$staging_root"' EXIT HUP INT TERM
 staging_build="$staging_root/builds/MicroPython/desktop"
 
+# PShell uses low 32-bit host addresses on x86-64 Linux. Build just the ARM
+# emulator when the system has no Unicorn development package.
+if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] && [ -z "${PICOWARE_UNICORN_DIR:-}" ] && ! pkg-config --atleast-version=2.0 unicorn 2>/dev/null; then
+    unicorn_src="$staging_root/unicorn-src"
+    unicorn_build="$staging_root/unicorn-build"
+    PICOWARE_UNICORN_DIR="$staging_root/unicorn"
+    export PICOWARE_UNICORN_DIR
+    # Unicorn 2.1.4
+    curl -fsSL --retry 2 -o "$staging_root/unicorn.tar.gz" \
+        https://codeload.github.com/unicorn-engine/unicorn/tar.gz/8028ec436f2d9376525352dd38ed9ed6b9f6be10
+    (cd "$staging_root" && echo '9d2a2003f0307d0fc239af439654564fe6ef17b67f7c5a39b45fad4c69d6aec2  unicorn.tar.gz' | sha256sum -c -)
+    mkdir -p "$unicorn_src"
+    tar -xzf "$staging_root/unicorn.tar.gz" --strip-components=1 -C "$unicorn_src"
+    cmake -S "$unicorn_src" -B "$unicorn_build" -DCMAKE_BUILD_TYPE=Release \
+        -DUNICORN_ARCH=arm -DUNICORN_BUILD_TESTS=OFF -DBUILD_SHARED_LIBS=OFF \
+        -DCMAKE_INSTALL_PREFIX="$PICOWARE_UNICORN_DIR" -DCMAKE_INSTALL_LIBDIR=lib
+    cmake --build "$unicorn_build" --parallel "$jobs"
+    cmake --install "$unicorn_build"
+fi
+
 if [ ! -x "$micropython_dir/mpy-cross/build/mpy-cross" ]; then
     make -C "$micropython_dir/mpy-cross" -j"$jobs"
 fi

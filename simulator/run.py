@@ -875,6 +875,15 @@ def _run_view_manager_input_check(opts):
         frame("child", BUTTON_BACK)
         assert manager._current_view.name == "input_parent"
         frame("parent", -1)
+
+        from picoware.gui.text_editor import TextEditor
+        editor = TextEditor(manager)
+        manager.add(View("input_editor", lambda vm: editor.run(vm.button), lambda vm: True, None), True)
+        # With the default key map, Backspace is Back and Delete erases a character.
+        for key, expected in ((97, "a"), (32, "a "), (98, "a b"), (8, "a b"), (0xD4, "a ")):
+            sim_runtime.push_key(key)
+            manager.run()
+            assert editor.current_text == expected, (key, editor.current_text, expected)
     finally:
         manager.__cleanup()
         gc.collect()
@@ -1016,7 +1025,13 @@ def _run_desktop_native_check(opts):
         sim_runtime.sd_root = opts["sd"]
         sim_runtime.root = ROOT
         sim_runtime._link_assets()
-        lcd.LCD()
+        display = lcd.LCD()
+        # TextEditor (including the REPL) inherits this native widget without
+        # attaching a Draw wrapper. Setting its prompt must reach the LCD.
+        from textbox import TextBox
+        textbox = TextBox(0, 40, display.width, 40, 10, 0xFFFF, 0)
+        textbox.set_text(">>> ")
+        assert sim_runtime._recent_text[-1] == ">>> " and any(display._buffer)
 
         engine = mmbasic.MMBasic(0xFFFF, 0, 0x07E0, 320, 320, 8, 8, 0, 0)
         if engine._start():
@@ -1167,46 +1182,59 @@ def _run_desktop_native_check(opts):
 
 
 def _run_c_parity_check(opts):
-    """Use the native Desktop C module and verify the bundled source is present."""
+    """Execute the bundled C programs and check their observable effects."""
     if not _module_available("c", "C"):
         print("[sim-check:skip] native C module unavailable in this interpreter")
         return
 
     import c
+    import lcd
+    import sd_mp
     import sim_runtime
 
+    engine = c.C()
+    if os.system('test "$(uname -sm)" = "Linux x86_64"') != 0:
+        print("[sim-check:skip] Desktop C execution check requires x86-64 Linux")
+        return
     old_root = sim_runtime.root
-    old_sd_root = sim_runtime.sd_root
-    old_apps_source = sim_runtime.apps_source
+    old_sd = sim_runtime.sd_root
     old_lcd = sim_runtime.get_lcd()
+    old_headless = sim_runtime.headless
+    # storage.c creates c-test.txt. Keep it away from user files, even when
+    # running --sim-check against an existing SD.
+    _mkdir_p(opts["sd"])
+    scratch = opts["sd"] + "/c-check-" + os.urandom(8).hex()
+    os.mkdir(scratch)
     try:
         sim_runtime.root = ROOT
-        sim_runtime.sd_root = opts["sd"]
-        sim_runtime.apps_source = opts["apps_source"]
-        _mkdir_p(opts["sd"])
-        sim_runtime.seed_sd("dev")
-        engine = c.C()
-        if not engine.is_initialized:
-            raise RuntimeError("native C engine failed to initialize")
-        if engine.run("int main(){ return 0; }") != 0:
-            raise RuntimeError("native C engine rejected a valid source")
-        if engine.run("int main(){ return 0; }") != 0:
-            raise RuntimeError("native C engine failed on repeated compilation")
-        if engine.run("int main(){ return ; broken syntax }") == 0:
-            raise RuntimeError("native C engine accepted invalid source")
-        if engine.run("int main(){ return 0; }") != 0:
-            raise RuntimeError("native C engine failed after invalid source")
-        try:
-            os.stat(sim_runtime.host_path("picoware/c/hello.c"))
-        except OSError:
-            raise RuntimeError("bundled C example is missing from simulated SD")
+        sim_runtime.sd_root = scratch
+        sim_runtime.headless = True
+        sim_runtime._link_c_files()
+        display = lcd.LCD()
+        assert engine.is_initialized
+        assert engine.run("int main(){ return 7; }") == 7
+        assert engine.run("int main(){ return ; broken syntax }") != 0
+        assert engine.run("int main(){ return 6 * 7; }") == 42
+
+        frames = sim_runtime.frame_count
+        assert engine.exec("picoware/c/hello.c") == 0
+        assert sim_runtime.frame_count - frames == 180
+        assert any(display._buffer)
+        assert "Hello Picoware" in sim_runtime._recent_text
+
+        assert engine.exec("picoware/c/storage.c") == 0
+        assert sd_mp.read("c-test.txt") == b"Hello, World!"
+        assert "File created and written successfully." in sim_runtime._recent_text
+        assert engine.exec("picoware/c/storage.c") == 0
+        assert "Hello, World!" in sim_runtime._recent_text
     finally:
+        _remove_tree(scratch)
         sim_runtime.set_lcd(old_lcd)
+        sim_runtime.headless = old_headless
         sim_runtime.root = old_root
-        sim_runtime.sd_root = old_sd_root
-        sim_runtime.apps_source = old_apps_source
+        sim_runtime.sd_root = old_sd
         gc.collect()
-    print("[sim-check:ok] native C module and bundled C example")
+    print("[sim-check:ok] C return values, animated LCD output, SD write and readback")
 
 
 def _run_ir_parity_check():
@@ -2325,6 +2353,7 @@ def _run_gpio_buttons_check():
             sim_runtime.clear_touch()
             assert inp.button == buttons.BUTTON_NONE and inp.point == (0, 0)
         keyboard = Keyboard(Draw(), _KeyboardManagerProbe(inp))
+        assert keyboard.input_manager is inp
 
         def touch_key(character):
             for row, keys in enumerate(keyboard.ROWS):

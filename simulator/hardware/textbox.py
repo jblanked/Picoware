@@ -206,17 +206,18 @@ class TextBox:
         self.render()
 
     def render(self):
-        draw = getattr(self, "_draw", None)
+        import sim_runtime
+
+        draw = getattr(self, "_draw", None) or sim_runtime.get_lcd()
         if draw is None:
             return
-        from picoware.system.vector import Vector
 
-        draw.fill_rectangle(Vector(0, self.y), Vector(self.width, self.height), self.background_color)
+        draw._fill_rectangle(0, self.y, self.width, self.height, self.background_color)
         y = self.y
         max_lines = max(1, self.height // max(1, self.line_spacing))
         end = min(len(self._lines), self.current_line + max_lines)
         for i in range(self.current_line, end):
-            draw.text(Vector(2, y), self._lines[i], self.foreground_color)
+            draw._text(2, y, self._lines[i], self.foreground_color)
             y += self.line_spacing
         if self.show_cursor:
             line = self._cursor_line()
@@ -224,5 +225,5 @@ class TextBox:
                 col = self.cursor - self._line_starts[line]
                 cursor_x = 2 + max(0, col) * max(1, self.width // max(1, self.chars_per_line))
                 cursor_y = self.y + (line - self.current_line) * self.line_spacing
-                draw.fill_rectangle(Vector(cursor_x, cursor_y), Vector(2, max(2, self.line_spacing - 1)), self.foreground_color)
+                draw._fill_rectangle(cursor_x, cursor_y, 2, max(2, self.line_spacing - 1), self.foreground_color)
         draw.swap()

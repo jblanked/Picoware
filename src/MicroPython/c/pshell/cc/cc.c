@@ -50,6 +50,9 @@
 #include "cc_malloc.h"
 #include "cc_peep.h"
 #include "io.h"
+#ifdef PICOWARE_DESKTOP_UNICORN
+#include "desktop_c.h"
+#endif
 
 // for compiler debug only,
 // limited and not for normal use
@@ -101,7 +104,12 @@ extern int cc_printf(void *stk, int wrds,
                      int prnt);            // shim for printf and sprintf
 extern void get_screen_xy(int *x, int *y); // retrieve screem dimensions
 extern void cc_exit(int rc);               // C exit function
-#ifdef PSHELL_MICROPYTHON
+#ifdef PICOWARE_DESKTOP_UNICORN
+// Generated Thumb code contains absolute 32-bit addresses. The Unix GC heap
+// used by the shared MicroPython binding can live above that address range.
+static char *desktop_program_space;
+#define CC_PROGRAM_BASE desktop_program_space
+#elif defined(PSHELL_MICROPYTHON)
 extern char *cc_program_space;
 #define CC_PROGRAM_BASE cc_program_space
 #else
@@ -120,21 +128,6 @@ static union conv
 
 #if PICO_RP2040 || defined(CC_HALF_SUPPORTED)
 #if defined(CC_HALF_SUPPORTED)
-enum
-{
-    aeabi_idiv = 1,
-    aeabi_i2f,
-    aeabi_f2iz,
-    aeabi_fadd,
-    aeabi_fsub,
-    aeabi_fmul,
-    aeabi_fdiv,
-    aeabi_fcmple,
-    aeabi_fcmpgt,
-    aeabi_fcmplt,
-    aeabi_fcmpge,
-};
-
 static void (*fops[12])() = {0};
 #else
 // SDK floating point functions. RP2350 has HW instructions for these.
@@ -149,21 +142,6 @@ void __wrap___aeabi_fcmple();
 void __wrap___aeabi_fcmpgt();
 void __wrap___aeabi_fcmplt();
 void __wrap___aeabi_fcmpge();
-
-enum
-{
-    aeabi_idiv = 1,
-    aeabi_i2f,
-    aeabi_f2iz,
-    aeabi_fadd,
-    aeabi_fsub,
-    aeabi_fmul,
-    aeabi_fdiv,
-    aeabi_fcmple,
-    aeabi_fcmpgt,
-    aeabi_fcmplt,
-    aeabi_fcmpge,
-};
 
 static void (*fops[])() = {
     0,
@@ -550,6 +528,16 @@ struct externs_s
 static const struct externs_s externs[] = {
 #include "cc_extrns.h"
 };
+
+#ifdef PICOWARE_DESKTOP_UNICORN
+const char *desktop_c_extern(unsigned index, unsigned *argc)
+{
+    if (index >= sizeof(externs) / sizeof(externs[0]))
+        return NULL;
+    *argc = externs[index].etype & 31;
+    return externs[index].name;
+}
+#endif
 
 // help group definitions
 static const struct
@@ -3037,7 +3025,11 @@ static void emit_branch(uint16_t *to)
 static void emit_fop(int n)
 {
     if (!ofn) // if exe output emit negative external function index
+#ifdef PICOWARE_DESKTOP_UNICORN
+        emit_load_long_imm(3, DESKTOP_C_FLOAT + 2 * n + 1, 0);
+#else
         emit_load_long_imm(3, (int)fops[n], 0);
+#endif
     else
         emit_load_long_imm(3, -n, 1);
     emit(0x4798); // blx r3
@@ -3453,7 +3445,11 @@ static void emit_syscall(int n, int np)
     else
     {
         if (!ofn)
+#ifdef PICOWARE_DESKTOP_UNICORN
+            emit_load_long_imm(3, DESKTOP_C_EXTERN + 2 * n + 1, 0);
+#else
             emit_load_long_imm(3, (int)p->extrn, 1);
+#endif
         else
             emit_load_long_imm(3, n, 1);
         if (nparm > 3)
@@ -4947,6 +4943,13 @@ int cc_run_source(const char *source, size_t len)
 {
     if (!source || len > INT_MAX)
         return -1;
+#ifdef PICOWARE_DESKTOP_UNICORN
+    if (desktop_program_space)
+        return -1;
+    desktop_program_space = cc_desktop_alloc(TEXT_BYTES + DATA_BYTES);
+    if (!desktop_program_space)
+        return -1;
+#endif
     const char *previous_source = source_override;
     size_t previous_len = source_override_len;
     source_override = source;
@@ -4955,6 +4958,10 @@ int cc_run_source(const char *source, size_t len)
     int result = cc(0, 2, argv);
     source_override = previous_source;
     source_override_len = previous_len;
+#ifdef PICOWARE_DESKTOP_UNICORN
+    cc_desktop_free(desktop_program_space, TEXT_BYTES + DATA_BYTES);
+    desktop_program_space = NULL;
+#endif
     return result;
 }
 
@@ -5375,6 +5382,10 @@ int cc(int mode, int argc, char **argv)
                  : "=r"(rslt)
                  : "r"(exe.entry | 1), "r"(argc), "r"(argv)
                  : "r0", "r1", "r2", "r3");
+#elif defined(PICOWARE_DESKTOP_UNICORN)
+    rslt = desktop_c_execute(CC_PROGRAM_BASE, TEXT_BYTES + DATA_BYTES, exe.entry, argc, argv);
+#elif defined(DESKTOP)
+    run_fatal("Desktop C execution is unavailable on this build");
 #else
     rslt = 0;
 #endif

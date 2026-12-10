@@ -6,7 +6,7 @@
     {"calloc", 2, stdlib_defines, wrap_calloc, 0},
     {"cosf", 1 | (1 << 5) | (1 << 10), math_defines, c_mp_cosf, 1},
     {"free", 1, stdlib_defines, wrap_free, 0},
-#ifdef ESP32
+#if defined(ESP32) || defined(DESKTOP)
     {"lcd_blit", 5, lib_defines, c_mp_lcd_blit, 0},
     {"lcd_blit_16bit", 5, lib_defines, c_mp_lcd_blit_16bit, 0},
     {"lcd_char", 4, lib_defines, c_mp_lcd_char, 0},
@@ -29,6 +29,11 @@
     {"memset", 3, stdlib_defines, memset, 0},
     {"sinf", 1 | (1 << 5) | (1 << 10), math_defines, c_mp_sinf, 1},
     {"sqrt", 1 | (1 << 5) | (1 << 10), math_defines, sqrt, 1},
+#ifdef DESKTOP
+    {"storage_file_read", 3, lib_defines, storage_file_read, 0},
+    {"storage_file_size", 1, lib_defines, storage_file_size, 0},
+    {"storage_file_write", 3, lib_defines, storage_file_write, 0},
+#endif
     {"wfi", 0, sync_defines, wrap_wfi, 0},
 #else
 // clang-format off

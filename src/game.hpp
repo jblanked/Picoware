@@ -97,6 +97,7 @@ private:
     {
         VIEW_TITLE,
         VIEW_MENU,
+        VIEW_MAP,
         VIEW_LOBBIES,
         VIEW_PENDING,
         VIEW_ERROR,
@@ -145,6 +146,25 @@ private:
     void drawFillRect(Draw *canvas, int x, int y, int width, int height,
                       uint16_t color) const;
     void drawFullScreenMenu();
+    void drawGroundShadow(Draw *canvas, const Camera &camera, const Vector &light,
+                          float x, float z, float ground, float halfX, float halfZ, float height) const;
+    void drawPlayerShadow(Draw *canvas, const Camera &camera, const Vector &light) const;
+    struct HillReceiver
+    {
+        const Sprite3D &mesh;
+        const Vector &minimum;
+        const Vector &maximum;
+    };
+    void drawSceneShadows(Draw *canvas, const Camera &camera, const Vector &light,
+                          const HillReceiver *hill) const;
+    void drawActorShadow(Draw *canvas, const Camera &camera, const Vector &light,
+                         const Entity *actor, const HillReceiver *hill) const;
+    void drawGroundShadows(Draw *canvas, Game *game);
+    static void drawHillShadows(void *context, Draw *canvas, const Camera &camera,
+                                const Sprite3D &hill, const Vector &minimum, const Vector &maximum);
+    void drawCityMap(int left, int top, int size, float centerX, float centerZ, float range);
+    void drawMapRoads(Draw *canvas, int left, int top, int size, float centerX,
+                      float centerZ, float range, int thickness);
     void drawMinimap(Draw *canvas);
     void drawOptions(const char *const *options, int count, int selection,
                      int firstY, int lineHeight);
@@ -242,6 +262,12 @@ private:
     char multiplayerLobbyId[MAX_LOBBY_ID_LENGTH + 1];
     int multiplayerLobbyIndex;
     bool multiplayerMenuOriginTitle;
+    uint16_t groundShadowColor = 0;
+    bool mapFocused = false;
+    bool mapDirty = true;
+    float mapX = 0.0f;
+    float mapZ = 0.0f;
+    int mapZoom = 1;
     int multiplayerMenuSub = -1;
     char multiplayerPlayerId[MAX_PLAYER_ID_LENGTH + 1];
     int multiplayerSelection;

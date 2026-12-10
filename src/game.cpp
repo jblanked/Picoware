@@ -712,7 +712,19 @@ void PicoGTA::run()
             updateGameEntityBounds(remotePlayers[i].car);
         }
         landscape.beginRender();
+#ifdef PICO_GTA_TRACK_LIGHT_DIRECTION
+        Level *level = activeGame->current_level;
+        groundShadowColor = level->getShadowColor();
+        // Ground shadows are composited before solid geometry. Suppress the
+        // engine's per-triangle shadows while rendering the city.
+        if (groundShadowColor)
+            level->setShadowColor(0);
+#endif
         engine->render();
+#ifdef PICO_GTA_TRACK_LIGHT_DIRECTION
+        if (groundShadowColor)
+            level->setShadowColor(groundShadowColor);
+#endif
         if (renderVisibilityAdjusted)
         {
             for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
@@ -965,8 +977,11 @@ void PicoGTA::update()
                 // Sun arcs east -> west
                 const float a = (1.0f - (float)t / (float)half * 2.0f) * (M_PI / 3.0f);
                 lx = sinf(a);
-                ly = cosf(a);
-                lz = 0.0f;
+                // Tilt the daylight arc 30 degrees south of vertical. The
+                // same sun casts every shadow, including at solar noon.
+                const float arcHeight = cosf(a);
+                ly = arcHeight * 0.8660254f;
+                lz = -arcHeight * 0.5f;
             }
             else
             {
@@ -1006,6 +1021,7 @@ void PicoGTA::update()
     if (wasInputPressed(INPUT_KEY_BACK))
     {
         multiplayerMenuOriginTitle = false;
+        mapFocused = false;
         multiplayerMenuSub = -1;
         multiplayerView = VIEW_MENU;
         multiplayerSelection = 0;
@@ -1033,10 +1049,17 @@ void PicoGTA::update()
 void PicoGTA::backgroundRender(Entity *entity, Draw *canvas, Game *game, void *context)
 {
     (void)entity;
-    (void)game;
     PicoGTA *city = (PicoGTA *)context;
     if (city)
+    {
         city->drawBackground(canvas);
+#ifdef PICO_GTA_TRACK_LIGHT_DIRECTION
+        if (city->groundShadowColor)
+            city->drawGroundShadows(canvas, game);
+#else
+        (void)game;
+#endif
+    }
 }
 
 bool PicoGTA::carBlocked(float x, float z, int skipIndex,
@@ -1066,6 +1089,19 @@ bool PicoGTA::carBlocked(float x, float z, int skipIndex,
         candidateHalfZ =
             halfLength * absoluteFloat(directionZ) +
             halfWidth * absoluteFloat(directionX);
+    }
+
+    if (!inCar && playerCar && playerCar->is_visible)
+    {
+        const float dx = playerCar->direction.x;
+        const float dz = playerCar->direction.y;
+        const float offsetX = x - playerCar->position.x;
+        const float offsetZ = z - playerCar->position.y;
+        const float lengthMargin = candidateHalfX * absoluteFloat(dx) + candidateHalfZ * absoluteFloat(dz);
+        const float widthMargin = candidateHalfX * absoluteFloat(dz) + candidateHalfZ * absoluteFloat(dx);
+        if (absoluteFloat(offsetX * dx + offsetZ * dz) < halfLength + lengthMargin &&
+            absoluteFloat(offsetX * dz - offsetZ * dx) < halfWidth + widthMargin)
+            return true;
     }
 
     for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
@@ -1632,19 +1668,33 @@ void PicoGTA::toggleCar(Player *activePlayer)
     if (inCar)
     {
         inCar = false;
+        const float dx = playerCar->direction.x;
+        const float dz = playerCar->direction.y;
+        const float clearance = Landscape::WALKER_RADIUS + 0.1f;
+        const float end = Vehicle::VEHICLE_LENGTH * 0.5f + clearance;
+        const float side = Vehicle::VEHICLE_WIDTH * 0.5f + clearance;
+        const float exits[4][2] = {{-dx * end, -dz * end}, {dz * side, -dx * side}, {-dz * side, dx * side}, {dx * end, dz * end}};
+        bool foundExit = false;
+        for (const float *offset : exits)
+        {
+            const float x = playerCar->position.x + offset[0];
+            const float z = playerCar->position.y + offset[1];
+            if (!landscape.blocked(x, z, false, playerCar->position.x, playerCar->position.y) &&
+                !carBlocked(x, z, -1))
+            {
+                activePlayer->position_set(x, z);
+                foundExit = true;
+                break;
+            }
+        }
+        if (!foundExit)
+        {
+            inCar = true;
+            setMessage("Exit blocked", 60);
+            return;
+        }
         speed = 0.0f;
         activePlayer->is_visible = true;
-        // Step out behind the car along its heading.
-        const float exitX =
-            playerCar->position.x - cosf(heading) * Vehicle::VEHICLE_LENGTH * 0.5f;
-        const float exitZ =
-            playerCar->position.y - sinf(heading) * Vehicle::VEHICLE_LENGTH * 0.5f;
-        if (!landscape.blocked(exitX, exitZ, false, playerCar->position.x,
-                               playerCar->position.y) &&
-            !carBlocked(exitX, exitZ, -1))
-            activePlayer->position_set(exitX, exitZ);
-        else
-            activePlayer->position_set(playerCar->position);
         activePlayer->set3DSpriteRotation(
             atan2f(sinf(heading), cosf(heading)) - cityPi * 0.5f);
         playerCar->is_visible = true;
@@ -2213,6 +2263,470 @@ void PicoGTA::drawBackground(Draw *canvas)
     drawFillRect(canvas, 0, horizon - roofBand, width, roofBand, Landscape::COLOR_ROOF);
 }
 
+// Project a convex footprint onto the ground. Clip in camera space before
+// converting to display coordinates so nearby shadows stay inside the frame.
+void PicoGTA::drawGroundShadow(Draw *canvas, const Camera &camera, const Vector &light,
+                               float x, float z, float ground, float halfX, float halfZ, float height) const
+{
+    const float shiftX = -height * light.x / light.y;
+    const float shiftZ = -height * light.z / light.y;
+    const float w = shiftX < 0 ? -halfX : halfX;
+    const float d = shiftZ < 0 ? -halfZ : halfZ;
+    const float corners[6][2] = {{-w, -d}, {w, -d}, {w + shiftX, -d + shiftZ}, {w + shiftX, d + shiftZ}, {-w + shiftX, d + shiftZ}, {-w, d}};
+
+    // Each clipping plane can add one vertex to the six (side, depth) pairs.
+    float buffers[2][11][2];
+    float (*input)[2] = buffers[0];
+    float (*output)[2] = buffers[1];
+    int count = 6;
+    for (int i = 0; i < count; ++i)
+    {
+        const float wx = x + corners[i][0] - camera.position.x;
+        const float wz = z + corners[i][1] - camera.position.y;
+        input[i][0] = -camera.direction.y * wx + camera.direction.x * wz;
+        input[i][1] = camera.direction.x * wx + camera.direction.y * wz;
+    }
+
+    const Vector screen = canvas->getDisplaySize();
+    const float midX = screen.x * 0.5f, midY = screen.y * 0.5f;
+    const float vertical = (camera.height - ground) * screen.y;
+    const float planes[5][3] = {{0, 1, -0.1f}, {screen.y, midX, 0}, {-screen.y, screen.x - 1 - midX, 0}, {0, midY, vertical}, {0, screen.y - 1 - midY, -vertical}};
+    for (const float *plane : planes)
+    {
+        int written = 0;
+        const float *prev = input[count - 1];
+        float prevDist = prev[0] * plane[0] + prev[1] * plane[1] + plane[2];
+        for (int i = 0; i < count; ++i)
+        {
+            const float *curr = input[i];
+            const float dist = curr[0] * plane[0] + curr[1] * plane[1] + plane[2];
+            if ((dist < 0 && prevDist > 0) || (dist > 0 && prevDist < 0))
+            {
+                const float t = prevDist / (prevDist - dist);
+                output[written][0] = prev[0] + (curr[0] - prev[0]) * t;
+                output[written][1] = prev[1] + (curr[1] - prev[1]) * t;
+                ++written;
+            }
+            if (dist >= 0)
+            {
+                output[written][0] = curr[0];
+                output[written][1] = curr[1];
+                ++written;
+            }
+            prev = curr;
+            prevDist = dist;
+        }
+        if (written < 3)
+            return;
+        count = written;
+        float (*swap)[2] = input;
+        input = output;
+        output = swap;
+    }
+
+    uint16_t px[11], py[11];
+    for (int i = 0; i < count; ++i)
+    {
+        const float sx = midX + screen.y * input[i][0] / input[i][1];
+        const float sy = midY + vertical / input[i][1];
+        px[i] = (uint16_t)(sx < 0 ? 0 : sx >= screen.x ? screen.x - 1
+                                                       : sx);
+        py[i] = (uint16_t)(sy < 0 ? 0 : sy >= screen.y ? screen.y - 1
+                                                       : sy);
+    }
+    canvas->fillPolygonAlpha(px, py, count, groundShadowColor, 128);
+}
+
+static void addShadowEdge(float x0, float y0, float x1, float y1, int width, int height,
+                          int16_t *left, int16_t *right)
+{
+    int start = (int)ceilf(fminf(y0, y1) - 0.5f);
+    int end = (int)ceilf(fmaxf(y0, y1) - 0.5f);
+    if (start < 0)
+        start = 0;
+    if (end > height)
+        end = height;
+    if (start >= end)
+        return;
+    const float step = (x1 - x0) / (y1 - y0);
+    float edge = x0 + (start + 0.5f - y0) * step;
+    for (int row = start; row < end; ++row, edge += step)
+    {
+        const int x = edge < -1 ? -1 : edge > width ? width
+                                                    : (int)edge;
+        if (x < left[row])
+            left[row] = x;
+        if (x > right[row])
+            right[row] = x;
+    }
+}
+
+static void fillShadowRows(Draw *canvas, uint16_t color, int width, int height,
+                           const int16_t *left, const int16_t *right)
+{
+    for (int row = 0; row < height;)
+    {
+        if (right[row] < 0 || left[row] >= width)
+        {
+            ++row;
+            continue;
+        }
+        // Consecutive rows with the same edge steps form one trapezoid.
+        // Its bottom edge is exclusive in the engine's polygon rasterizer.
+        int last = row;
+        if (row + 1 < height && left[row + 1] < width && right[row + 1] >= 0)
+        {
+            const int dxLeft = left[row + 1] - left[row], dxRight = right[row + 1] - right[row];
+            do
+                ++last;
+            while (last + 1 < height && left[last + 1] < width && right[last + 1] >= 0 &&
+                   left[last + 1] - left[last] == dxLeft && right[last + 1] - right[last] == dxRight);
+        }
+        const uint16_t x0 = left[row] < 0 ? 0 : left[row];
+        const uint16_t x1 = right[row] >= width ? width - 1 : right[row];
+        const uint16_t x2 = right[last] >= width ? width - 1 : right[last];
+        const uint16_t x3 = left[last] < 0 ? 0 : left[last];
+        const uint16_t y0 = row, y1 = last > row ? last : row + 1;
+        uint16_t px[4] = {x0, x1, x2, x3}, py[4] = {y0, y0, y1, y1};
+        canvas->fillPolygonAlpha(px, py, 4, color, 128);
+        row = y1;
+    }
+}
+
+void PicoGTA::drawPlayerShadow(Draw *canvas, const Camera &camera, const Vector &light) const
+{
+    if (!player || !player->is_visible || !player->sprite_3d)
+        return;
+
+    const Sprite3D &mesh = *player->sprite_3d;
+    const float ground = fminf(player->position.z, Landscape::ROAD_HEIGHT);
+    const float castX = -light.x / light.y, castZ = -light.z / light.y;
+    const Vector screen = canvas->getDisplaySize();
+    const int width = (int)screen.x, height = (int)screen.y;
+    const float vertical = (camera.height - ground) * height;
+    const float near = 0.1f;
+    // Merge the projected mesh edges into a single silhouette before blending.
+    // Two extents per scanline use 1.25 KiB on the PicoCalc.
+    int16_t left[height], right[height];
+    for (int row = 0; row < height; ++row)
+    {
+        left[row] = width;
+        right[row] = -1;
+    }
+
+    const int batchSize = 8;
+    Triangle3D faces[batchSize];
+    const int total = mesh.getTriangleCount();
+    for (int first = 0; first < total; first += batchSize)
+    {
+        const int count = total - first < batchSize ? total - first : batchSize;
+        if (!mesh.getWorldTriangles(first, faces, count))
+            continue;
+        for (int i = 0; i < count; ++i)
+        {
+            const Triangle3D &t = faces[i];
+            const float xs[3] = {t.x1, t.x2, t.x3};
+            const float ys[3] = {t.y1, t.y2, t.y3};
+            const float zs[3] = {t.z1, t.z2, t.z3};
+            float side[3], depth[3];
+            for (int v = 0; v < 3; ++v)
+            {
+                const float x = xs[v] + (ys[v] - ground) * castX - camera.position.x;
+                const float z = zs[v] + (ys[v] - ground) * castZ - camera.position.y;
+                side[v] = -camera.direction.y * x + camera.direction.x * z;
+                depth[v] = camera.direction.x * x + camera.direction.y * z;
+            }
+            // Only light-facing triangles contribute edges to the outline.
+            if ((side[1] - side[0]) * (depth[2] - depth[0]) <=
+                (side[2] - side[0]) * (depth[1] - depth[0]))
+                continue;
+            for (int v = 0; v < 3; ++v)
+            {
+                int a = v, b = (v + 1) % 3;
+                if (depth[a] > depth[b])
+                {
+                    a = b;
+                    b = v;
+                }
+                if (depth[b] <= near || depth[a] == depth[b])
+                    continue;
+                float sideA = side[a], depthA = depth[a];
+                if (depthA < near)
+                {
+                    sideA += (near - depthA) * (side[b] - sideA) / (depth[b] - depthA);
+                    depthA = near;
+                }
+                const float x0 = width * 0.5f + height * sideA / depthA;
+                const float x1 = width * 0.5f + height * side[b] / depth[b];
+                const float y0 = height * 0.5f + vertical / depthA;
+                const float y1 = height * 0.5f + vertical / depth[b];
+                addShadowEdge(x0, y0, x1, y1, width, height, left, right);
+            }
+        }
+    }
+
+    fillShadowRows(canvas, groundShadowColor, width, height, left, right);
+}
+
+// Clip the actual receiving triangle against a shadow volume. Keeping the
+// vertices on the road mesh also handles banks, curbs and hill section seams.
+static int clipHillFace(const Vector *input, int count, Vector *output, const float plane[4])
+{
+    int written = 0;
+    Vector prev = input[count - 1];
+    float previous = prev.x * plane[0] + prev.y * plane[1] + prev.z * plane[2] + plane[3];
+    for (int i = 0; i < count; ++i)
+    {
+        const Vector &v = input[i];
+        const float distance = v.x * plane[0] + v.y * plane[1] + v.z * plane[2] + plane[3];
+        if ((distance < 0 && previous > 0) || (distance > 0 && previous < 0))
+        {
+            const float t = previous / (previous - distance);
+            output[written++] = Vector(prev.x + t * (v.x - prev.x), prev.y + t * (v.y - prev.y),
+                                       prev.z + t * (v.z - prev.z));
+        }
+        if (distance >= 0)
+            output[written++] = v;
+        prev = v;
+        previous = distance;
+    }
+    return written;
+}
+
+static void drawHillCast(Draw *canvas, const Camera &camera, const Sprite3D &hill,
+                         const Vector &minimum, const Vector &maximum, float castX, float castZ,
+                         float x, float z, float ground, float w, float d, float h,
+                         const Sprite3D *casterMesh, uint16_t color)
+{
+    const float top = ground + h;
+    const float reachX = top * castX, reachZ = top * castZ;
+    const float minX = x - w + fminf(0, reachX), maxX = x + w + fmaxf(0, reachX);
+    const float minZ = z - d + fminf(0, reachZ), maxZ = z + d + fmaxf(0, reachZ);
+    if (minX > maximum.x || minZ > maximum.z || maxX < minimum.x || maxZ < minimum.z)
+        return;
+
+    const Vector screen = canvas->getDisplaySize();
+    const Vector overlapMin(fmaxf(minX, minimum.x), minimum.y, fmaxf(minZ, minimum.z));
+    const Vector overlapMax(fminf(maxX, maximum.x), fminf(top, maximum.y), fminf(maxZ, maximum.z));
+    if (!BuildingModels::boundsMayBeVisible(overlapMin, overlapMax, camera.position, camera.direction,
+                                            camera.height, screen, false, Vector()))
+        return;
+
+    // In coordinates (x + castX*y, z + castZ*y) a light ray is a single
+    // point. X, Z and the direction across the ray bound a box cast exactly.
+    // Two additional directions fit the outline to the animated player.
+    const float axes[][2] = {{1, 0}, {0, 1}, {-castZ, castX}, {-castZ + 0.4f * castX, castX + 0.4f * castZ}, {-castZ - 0.4f * castX, castX - 0.4f * castZ}};
+    const int axisCount = casterMesh ? 5 : 3;
+    float low[5], high[5];
+    Triangle3D faces[8];
+    if (casterMesh)
+    {
+        for (int j = 0; j < axisCount; ++j)
+        {
+            low[j] = INFINITY;
+            high[j] = -INFINITY;
+        }
+        const int total = casterMesh->getTriangleCount();
+        for (int first = 0; first < total; first += 8)
+        {
+            const int count = total - first < 8 ? total - first : 8;
+            if (!casterMesh->getWorldTriangles(first, faces, count))
+                return;
+            for (int i = 0; i < count; ++i)
+            {
+                const Triangle3D &f = faces[i];
+                const float xs[] = {f.x1 + castX * f.y1, f.x2 + castX * f.y2, f.x3 + castX * f.y3};
+                const float zs[] = {f.z1 + castZ * f.y1, f.z2 + castZ * f.y2, f.z3 + castZ * f.y3};
+                for (int v = 0; v < 3; ++v)
+                    for (int j = 0; j < axisCount; ++j)
+                    {
+                        const float s = axes[j][0] * xs[v] + axes[j][1] * zs[v];
+                        if (s < low[j])
+                            low[j] = s;
+                        if (s > high[j])
+                            high[j] = s;
+                    }
+            }
+        }
+        if (low[0] > high[0])
+            return;
+    }
+
+    // Top and upstream sides stop the volume at the caster. Clip to the
+    // camera near plane before the perspective divide.
+    float planes[14][4] = {{0, -1, 0, top},
+                           {castX >= 0 ? 1.f : -1.f, 0, 0, w + (castX >= 0 ? -x : x)},
+                           {0, 0, castZ >= 0 ? 1.f : -1.f, d + (castZ >= 0 ? -z : z)},
+                           {camera.direction.x, 0, camera.direction.y,
+                            -camera.direction.x * camera.position.x -
+                                camera.direction.y * camera.position.y - 0.1f}};
+    int planeCount = 4;
+    for (int j = 0; j < axisCount; ++j)
+    {
+        const float a = axes[j][0], b = axes[j][1], c = a * castX + b * castZ;
+        if (!casterMesh)
+        {
+            const float center = a * x + b * z, extent = fabsf(a) * w + fabsf(b) * d;
+            low[j] = center - extent + fminf(c * ground, c * top);
+            high[j] = center + extent + fmaxf(c * ground, c * top);
+        }
+        const float lower[] = {a, c, b, -low[j]}, upper[] = {-a, -c, -b, high[j]};
+        memcpy(planes[planeCount++], lower, sizeof(lower));
+        memcpy(planes[planeCount++], upper, sizeof(upper));
+    }
+
+    const int width = (int)screen.x, height = (int)screen.y;
+    int16_t left[height], right[height];
+    for (int row = 0; row < height; ++row)
+    {
+        left[row] = width;
+        right[row] = -1;
+    }
+    // A plane can add at most one vertex to a convex polygon.
+    Vector buffers[2][3 + 14];
+    const int total = hill.getTriangleCount();
+    for (int first = 0; first < total; first += 8)
+    {
+        const int count = total - first < 8 ? total - first : 8;
+        if (!hill.getWorldTriangles(first, faces, count))
+            continue;
+        for (int i = 0; i < count; ++i)
+        {
+            const Triangle3D &f = faces[i];
+            if ((f.x1 < minX && f.x2 < minX && f.x3 < minX) ||
+                (f.x1 > maxX && f.x2 > maxX && f.x3 > maxX) ||
+                (f.z1 < minZ && f.z2 < minZ && f.z3 < minZ) ||
+                (f.z1 > maxZ && f.z2 > maxZ && f.z3 > maxZ))
+                continue;
+            Vector *in = buffers[0], *out = buffers[1];
+            in[0] = Vector(f.x1, f.y1, f.z1);
+            in[1] = Vector(f.x2, f.y2, f.z2);
+            in[2] = Vector(f.x3, f.y3, f.z3);
+            const Vector ab = in[1] - in[0], ac = in[2] - in[0];
+            const Vector normal(ab.y * ac.z - ab.z * ac.y, ab.z * ac.x - ab.x * ac.z,
+                                ab.x * ac.y - ab.y * ac.x);
+            if (normal.x * (camera.position.x - f.x1) + normal.y * (camera.height - f.y1) +
+                    normal.z * (camera.position.y - f.z1) <=
+                0)
+                continue;
+            int n = 3;
+            for (int j = 0; j < planeCount && n >= 3; ++j)
+            {
+                n = clipHillFace(in, n, out, planes[j]);
+                Vector *swap = in;
+                in = out;
+                out = swap;
+            }
+            if (n < 3)
+                continue;
+            for (int v = 0; v < n; ++v)
+            {
+                const float dx = in[v].x - camera.position.x, dz = in[v].z - camera.position.y;
+                const float focal = height / (camera.direction.x * dx + camera.direction.y * dz);
+                in[v].x = width * 0.5f + focal * (camera.direction.x * dz - camera.direction.y * dx);
+                in[v].y = height * 0.5f + focal * (camera.height - in[v].y);
+            }
+            for (int v = 0, prev = n - 1; v < n; prev = v++)
+                addShadowEdge(in[prev].x, in[prev].y, in[v].x, in[v].y, width, height, left, right);
+        }
+    }
+    // The engine rounds projected terrain edges to integer pixels. Require
+    // horizontal coverage on both sides before shading a boundary pixel.
+    for (int row = 0; row < height - 1; ++row)
+    {
+        if (left[row] < width && right[row] >= 0)
+        {
+            ++left[row];
+            --right[row];
+            if (left[row] > right[row])
+                right[row] = -1;
+        }
+    }
+    // Asphalt can be darker than the ambient shadow color. Attenuate each
+    // RGB565 channel before blending it with the receiving hill surface.
+    const uint16_t tint = (color >> 2) & 0x39e7;
+    fillShadowRows(canvas, tint, width, height - 1, left, right);
+}
+
+void PicoGTA::drawHillShadows(void *context, Draw *canvas, const Camera &camera,
+                              const Sprite3D &hill, const Vector &minimum, const Vector &maximum)
+{
+    const PicoGTA *city = static_cast<PicoGTA *>(context);
+    const Vector &light = city->getGame()->current_level->getLightDirection();
+    const HillReceiver receiver = {hill, minimum, maximum};
+    city->drawSceneShadows(canvas, camera, light, &receiver);
+}
+
+void PicoGTA::drawActorShadow(Draw *canvas, const Camera &camera, const Vector &light,
+                              const Entity *actor, const HillReceiver *hill) const
+{
+    if (!actor || !actor->is_visible)
+        return;
+    const float dx = absoluteFloat(actor->direction.x);
+    const float dz = absoluteFloat(actor->direction.y);
+    const float halfX = (dx * actor->size.z + dz * actor->size.x) * 0.5f;
+    const float halfZ = (dz * actor->size.z + dx * actor->size.x) * 0.5f;
+    const float castX = -light.x / light.y, castZ = -light.z / light.y;
+    if (hill)
+    {
+        // The animated player can extend beyond the collision footprint.
+        const float w = actor == player ? (actor->aabb_max.x - actor->aabb_min.x) * 0.5f : halfX;
+        const float d = actor == player ? (actor->aabb_max.z - actor->aabb_min.z) * 0.5f : halfZ;
+        drawHillCast(canvas, camera, hill->mesh, hill->minimum, hill->maximum, castX, castZ,
+                     actor->position.x, actor->position.y, actor->position.z, w, d, actor->size.y,
+                     actor == player ? actor->sprite_3d : nullptr, groundShadowColor);
+    }
+    else if (actor == player)
+        drawPlayerShadow(canvas, camera, light);
+    else
+    {
+        const float ground = fminf(actor->position.z, Landscape::ROAD_HEIGHT);
+        const float drop = actor->position.z - ground;
+        drawGroundShadow(canvas, camera, light, actor->position.x + drop * castX,
+                         actor->position.y + drop * castZ, ground, halfX, halfZ, actor->size.y);
+    }
+}
+
+void PicoGTA::drawGroundShadows(Draw *canvas, Game *game)
+{
+    const Camera &camera = *game->getCamera();
+    Level *level = game->current_level;
+    const Vector &light = level->getLightDirection();
+    if (light.y <= 0.01f)
+        return;
+    landscape.drawFlatRoads(canvas, game, camera, drawHillShadows, this);
+    drawSceneShadows(canvas, camera, light, nullptr);
+}
+
+void PicoGTA::drawSceneShadows(Draw *canvas, const Camera &camera, const Vector &light,
+                               const HillReceiver *hill) const
+{
+    for (int i = 0; i < landscape.getBuildingCount(); ++i)
+    {
+        const Building &b = *landscape.getBuilding(i);
+        if (hill)
+            drawHillCast(canvas, camera, hill->mesh, hill->minimum, hill->maximum,
+                         -light.x / light.y, -light.z / light.y, b.x, b.z, 0,
+                         b.halfWidth, b.halfDepth, b.height, nullptr, groundShadowColor);
+        else
+            drawGroundShadow(canvas, camera, light, b.x, b.z, 0, b.halfWidth, b.halfDepth, b.height);
+    }
+    drawActorShadow(canvas, camera, light, player, hill);
+    drawActorShadow(canvas, camera, light, playerCar, hill);
+    for (const Vehicle *car : traffic)
+        drawActorShadow(canvas, camera, light, car, hill);
+    for (const Pedestrian *person : people)
+        drawActorShadow(canvas, camera, light, person, hill);
+    for (const RemotePlayer &remote : remotePlayers)
+    {
+        if (remote.active)
+        {
+            drawActorShadow(canvas, camera, light, remote.player, hill);
+            drawActorShadow(canvas, camera, light, remote.car, hill);
+        }
+    }
+}
+
 void PicoGTA::drawHud(Draw *canvas)
 {
     if (!canvas || !engine || !player)
@@ -2237,25 +2751,12 @@ void PicoGTA::drawHud(Draw *canvas)
     }
 }
 
-void PicoGTA::drawMinimap(Draw *canvas)
+void PicoGTA::drawMapRoads(Draw *canvas, int left, int top, int size, float centerX,
+                           float centerZ, float range, int thickness)
 {
-    if (!canvas || !player)
-        return;
-    const Vector screen = canvas->getDisplaySize();
-    const int width = (int)screen.x;
-    const int size = scaleY(canvas, minimapSize);
-    if (size <= 0)
-        return;
-    const int left = width - size - scaleX(canvas, 3.0f);
-    const int top = scaleY(canvas, 19.0f);
-    const float centerX = (float)player->position.x;
-    const float centerZ = (float)player->position.y;
-    const float step = size / (minimapRange * 2.0f);
+    const float step = size / (2.0f * range);
     const float middleX = left + size * 0.5f;
     const float middleZ = top + size * 0.5f;
-    const int thickness = maxFloat(1.0f, (float)scaleY(canvas, 2.0f));
-    drawFillRect(canvas, left, top, size, size, Landscape::COLOR_BLACK);
-
     auto drawRoadSpan = [&](int x0, int z0, int x1, int z1, uint16_t color)
     {
         const int half = thickness / 2;
@@ -2316,18 +2817,18 @@ void PicoGTA::drawMinimap(Draw *canvas)
         const float across = axis == 0 ? centerX : centerZ;
         const float alongCenter = axis == 0 ? centerZ : centerX;
         int firstLine = (int)ceilf(
-            (across - minimapRange - Map::ROAD_BEND_AMPLITUDE - 4.0f) / spacing);
+            (across - range - Map::ROAD_BEND_AMPLITUDE - 4.0f) / spacing);
         int lastLine = (int)floorf(
-            (across + minimapRange + Map::ROAD_BEND_AMPLITUDE + 4.0f) / spacing);
+            (across + range + Map::ROAD_BEND_AMPLITUDE + 4.0f) / spacing);
         if (firstLine < -Map::ROAD_GRID_LIMIT)
             firstLine = -Map::ROAD_GRID_LIMIT;
         if (lastLine > Map::ROAD_GRID_LIMIT)
             lastLine = Map::ROAD_GRID_LIMIT;
 
         int firstSegment =
-            (int)floorf((alongCenter - minimapRange) / spacing) - 1;
+            (int)floorf((alongCenter - range) / spacing) - 1;
         int lastSegment =
-            (int)floorf((alongCenter + minimapRange) / spacing) + 1;
+            (int)floorf((alongCenter + range) / spacing) + 1;
         if (firstSegment < -Map::ROAD_GRID_LIMIT)
             firstSegment = -Map::ROAD_GRID_LIMIT;
         if (lastSegment >= Map::ROAD_GRID_LIMIT)
@@ -2361,6 +2862,65 @@ void PicoGTA::drawMinimap(Draw *canvas)
             }
         }
     }
+}
+
+void PicoGTA::drawCityMap(int left, int top, int size, float centerX, float centerZ, float range)
+{
+    drawFillRect(draw, left, top, size, size, Landscape::COLOR_BLACK);
+    const float step = size / (2.0f * range);
+    const float west = centerX - range;
+    const float north = centerZ - range;
+    drawMapRoads(draw, left, top, size, centerX, centerZ, range, maxFloat(1, step * 3));
+    const float spacing = Landscape::ROAD_SPACING;
+    const int limit = Map::ROAD_GRID_LIMIT;
+    const int firstCol = clampInt((int)floorf(west / spacing), -limit, limit - 1);
+    const int lastCol = clampInt((int)floorf((centerX + range) / spacing), -limit, limit - 1);
+    const int firstRow = clampInt((int)floorf(north / spacing), -limit, limit - 1);
+    const int lastRow = clampInt((int)floorf((centerZ + range) / spacing), -limit, limit - 1);
+    for (int col = firstCol; col <= lastCol; ++col)
+        for (int row = firstRow; row <= lastRow; ++row)
+            for (int slot = 0; slot < Landscape::BLOCK_SLOTS; ++slot)
+            {
+                BuildingSpecRAM spec;
+                if (!landscape.mapBuilding(col, row, slot, spec))
+                    continue;
+                const float x = (spec.getX() - west) * step;
+                const float z = (spec.getZ() - north) * step;
+                const float hw = spec.getWidth() * step * 0.5f;
+                const float hd = spec.getDepth() * step * 0.5f;
+                const int x0 = clampInt((int)floorf(x - hw), 0, size);
+                const int z0 = clampInt((int)floorf(z - hd), 0, size);
+                const int x1 = clampInt((int)ceilf(x + hw), 0, size);
+                const int z1 = clampInt((int)ceilf(z + hd), 0, size);
+                drawFillRect(draw, left + x0, top + z0, x1 - x0, z1 - z0,
+                             spec.getType() == 1 ? Landscape::COLOR_ROOF : Landscape::COLOR_GLASS);
+            }
+    const int px = (int)roundf((player->position.x - west) * step);
+    const int pz = (int)roundf((player->position.y - north) * step);
+    if (px >= 1 && px < size - 1 && pz >= 1 && pz < size - 1)
+        drawFillRect(draw, left + px - 1, top + pz - 1, 3, 3, Landscape::COLOR_PLAYER);
+}
+
+void PicoGTA::drawMinimap(Draw *canvas)
+{
+    if (!canvas || !player)
+        return;
+    const Vector screen = canvas->getDisplaySize();
+    const int width = (int)screen.x;
+    const int size = scaleY(canvas, minimapSize);
+    if (size <= 0)
+        return;
+    const int left = width - size - scaleX(canvas, 3.0f);
+    const int top = scaleY(canvas, 19.0f);
+    const float centerX = (float)player->position.x;
+    const float centerZ = (float)player->position.y;
+    const float step = size / (minimapRange * 2.0f);
+    const float middleX = left + size * 0.5f;
+    const float middleZ = top + size * 0.5f;
+    const int thickness = maxFloat(1.0f, (float)scaleY(canvas, 2.0f));
+    drawFillRect(canvas, left, top, size, size, Landscape::COLOR_BLACK);
+
+    drawMapRoads(canvas, left, top, size, centerX, centerZ, minimapRange, thickness);
 
     for (int i = 0; i < landscape.getBuildingCount(); ++i)
     {
@@ -2448,7 +3008,23 @@ void PicoGTA::drawFullScreenMenu()
     const int width = (int)screen.x;
     const int height = (int)screen.y;
     const int lineHeight = fontHeight() + 1;
-    const int footerY = height - lineHeight - scaleY(draw, 2.0f);
+    const int footerY = height - (int)maxFloat(lineHeight + scaleY(draw, 2.0f), scaleY(draw, 18.0f));
+    if (multiplayerView == VIEW_MAP)
+    {
+        if (mapDirty)
+        {
+            draw->fillScreen(0xFFFF);
+            const int size = minFloat(width, footerY);
+            const float range = mapZoom == 0   ? Landscape::ROAD_SPACING * 0.5f
+                                : mapZoom == 2 ? Landscape::ROAD_SPACING * 2.0f
+                                               : Landscape::ROAD_SPACING;
+            drawCityMap((width - size) / 2, 0, size, mapX, mapZ, range);
+            drawText(draw, 2, footerY, "Arrows: pan  BACK", 0x0000);
+            draw->swap();
+            mapDirty = false;
+        }
+        return;
+    }
     draw->fillScreen(0xFFFF);
 
     // rain droplet effect
@@ -2519,104 +3095,12 @@ void PicoGTA::drawFullScreenMenu()
 
         if (multiplayerSelection == 0)
         {
-            // full city map
-            const float extent = Landscape::WORLD_HALF + Map::ROAD_BEND_AMPLITUDE;
-            const float mapScale =
-                minFloat((float)contentWidth, (float)height) / (extent * 2.0f);
-            const float mapCenterX = contentWidth * 0.5f;
-            const float mapCenterZ = height * 0.5f;
-            drawFillRect(draw, 0, 0, contentWidth, height, Landscape::COLOR_GROUND);
-            auto plotRoadPixel = [&](int x, int z)
-            {
-                if (x >= 0 && x < contentWidth && z >= 0 && z < height)
-                    drawFillRect(draw, x, z, 1, 1, Landscape::COLOR_ROAD);
-            };
-            auto drawRoadLine = [&](float x0, float z0, float x1, float z1)
-            {
-                int pixelX = (int)roundf(mapCenterX + x0 * mapScale);
-                int pixelZ = (int)roundf(mapCenterZ + z0 * mapScale);
-                const int endX = (int)roundf(mapCenterX + x1 * mapScale);
-                const int endZ = (int)roundf(mapCenterZ + z1 * mapScale);
-                int deltaX = endX - pixelX;
-                int deltaZ = endZ - pixelZ;
-                const int stepX = deltaX >= 0 ? 1 : -1;
-                const int stepZ = deltaZ >= 0 ? 1 : -1;
-                if (deltaX < 0)
-                    deltaX = -deltaX;
-                if (deltaZ < 0)
-                    deltaZ = -deltaZ;
-                int error = deltaX - deltaZ;
-                for (;;)
-                {
-                    plotRoadPixel(pixelX, pixelZ);
-                    if (pixelX == endX && pixelZ == endZ)
-                        break;
-                    const int twiceError = error * 2;
-                    if (twiceError > -deltaZ)
-                    {
-                        error -= deltaZ;
-                        pixelX += stepX;
-                    }
-                    if (twiceError < deltaX)
-                    {
-                        error += deltaX;
-                        pixelZ += stepZ;
-                    }
-                }
-            };
-            const float spacing = Landscape::ROAD_SPACING;
-            for (int axis = 0; axis < 2; ++axis)
-            {
-                for (int line = -Map::ROAD_GRID_LIMIT; line <= Map::ROAD_GRID_LIMIT; ++line)
-                {
-                    for (int segment = -Map::ROAD_GRID_LIMIT; segment < Map::ROAD_GRID_LIMIT; ++segment)
-                    {
-                        const float start = segment * spacing;
-                        RoadLocation previous;
-                        if (!landscape.sampleRoad(axis, line, start, 0.0f, previous))
-                            continue;
-                        int step = previous.type == Map::RoadSegmentType::BEND
-                                       ? 1
-                                       : Map::ROAD_PROFILE_STEPS - 1;
-                        for (; step <= Map::ROAD_PROFILE_STEPS; ++step)
-                        {
-                            RoadLocation next;
-                            if (!landscape.sampleRoad(axis, line,
-                                                      start + spacing * step / Map::ROAD_PROFILE_STEPS,
-                                                      0.0f, next))
-                                continue;
-                            drawRoadLine(previous.x, previous.z, next.x, next.z);
-                            previous = next;
-                        }
-                    }
-                }
-            }
-            for (int i = 0; i < landscape.getBuildingCount(); ++i)
-            {
-                const Building *building = landscape.getBuilding(i);
-                if (!building)
-                    continue;
-                int x0 = (int)roundf(mapCenterX + (building->x - building->halfWidth) * mapScale);
-                int z0 = (int)roundf(mapCenterZ + (building->z - building->halfDepth) * mapScale);
-                const int x1 = (int)roundf(mapCenterX + (building->x + building->halfWidth) * mapScale);
-                const int z1 = (int)roundf(mapCenterZ + (building->z + building->halfDepth) * mapScale);
-                if (x0 < 0)
-                    x0 = 0;
-                if (z0 < 0)
-                    z0 = 0;
-                if (x1 > x0 && z1 > z0)
-                    drawFillRect(draw, x0, z0, x1 - x0, z1 - z0,
-                                 building->isHouse ? Landscape::COLOR_ROOF
-                                                   : Landscape::COLOR_GLASS);
-            }
-            if (player)
-            {
-                const int dot = 3;
-                drawFillRect(draw,
-                             (int)roundf(mapCenterX + player->position.x * mapScale) - dot / 2,
-                             (int)roundf(mapCenterZ + player->position.y * mapScale) - dot / 2,
-                             dot, dot, Landscape::COLOR_PLAYER);
-            }
+            const int size = minFloat(contentWidth - 4, footerY - 4);
+            const int top = (footerY - size) / 2;
+            drawCityMap(2, top, size, player->position.x, player->position.y, Landscape::ROAD_SPACING);
+            if (mapFocused)
+                drawOutlineRect(draw, 1, top - 1, size + 2, size + 2, Landscape::COLOR_PLAYER);
+            footer = "CENTER: Open map";
         }
         else if (multiplayerSelection == 1)
         {
@@ -2655,7 +3139,7 @@ void PicoGTA::drawFullScreenMenu()
         for (int i = 0; i < 3; ++i)
         {
             const int rowY = height * (14 + i * 13) / 64;
-            if (multiplayerSelection == i)
+            if (multiplayerSelection == i && !mapFocused)
             {
                 drawFillRect(draw, boxX, rowY - scaleY(draw, 1.0f),
                              width * 46 / 128, lineHeight + scaleY(draw, 2.0f), 0x0000);
@@ -2809,6 +3293,22 @@ void PicoGTA::handleMenuInput()
         return;
     }
 
+    if (multiplayerView == VIEW_MAP)
+    {
+        const float stride = Landscape::ROAD_SPACING / 4;
+        const float bound = Landscape::WORLD_HALF - Landscape::ROAD_SPACING;
+        if (key == INPUT_KEY_BACK)
+            multiplayerView = VIEW_MENU;
+        else if (key == INPUT_KEY_LEFT || key == INPUT_KEY_RIGHT)
+            mapX = clampFloat(mapX + (key == INPUT_KEY_LEFT ? -stride : stride), -bound, bound);
+        else if (key == INPUT_KEY_UP || key == INPUT_KEY_DOWN)
+            mapZ = clampFloat(mapZ + (key == INPUT_KEY_UP ? -stride : stride), -bound, bound);
+        else if (key == INPUT_KEY_CENTER)
+            mapZoom = (mapZoom + 1) % 3;
+        mapDirty = true;
+        return;
+    }
+
     if (multiplayerView != VIEW_MENU)
         return;
 
@@ -2839,12 +3339,30 @@ void PicoGTA::handleMenuInput()
             }
             return;
         }
-        if (key == INPUT_KEY_UP || key == INPUT_KEY_DOWN)
+        if (key == INPUT_KEY_LEFT)
+        {
+            multiplayerSelection = 0;
+            mapFocused = true;
+        }
+        else if (key == INPUT_KEY_RIGHT)
+            mapFocused = false;
+        else if (key == INPUT_KEY_UP || key == INPUT_KEY_DOWN)
+        {
+            mapFocused = false;
             multiplayerSelection =
                 (multiplayerSelection + (key == INPUT_KEY_UP ? 2 : 1)) % 3;
+        }
         else if (key == INPUT_KEY_CENTER)
         {
-            if (multiplayerSelection == 1)
+            if (multiplayerSelection == 0)
+            {
+                const float bound = Landscape::WORLD_HALF - Landscape::ROAD_SPACING;
+                mapX = clampFloat(player->position.x, -bound, bound);
+                mapZ = clampFloat(player->position.y, -bound, bound);
+                mapDirty = true;
+                multiplayerView = VIEW_MAP;
+            }
+            else if (multiplayerSelection == 1)
                 multiplayerMenuSub = 0;
             else if (multiplayerSelection == 2)
                 endGame();

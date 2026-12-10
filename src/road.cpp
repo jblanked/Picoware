@@ -359,4 +359,6 @@ void Road::renderSegmentPart(const Map &map, int axis, int line, int segment,
         return;
     level->render3DSprite(sprite, draw, camera.position, camera.direction,
                           camera.height, false, drawShadow);
+    if (hillShadows && profile.type == Map::RoadSegmentType::HILL)
+        hillShadows(shadowContext, draw, camera, *sprite, minimum, maximum);
 }

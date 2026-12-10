@@ -2,6 +2,7 @@
 
 #include "map.hpp"
 
+class Vector;
 class Camera;
 class Draw;
 class Game;
@@ -24,6 +25,11 @@ struct RoadLocation
 class Road
 {
 public:
+    using HillShadowCallback = void (*)(void *, Draw *, const Camera &, const Sprite3D &,
+                                        const Vector &, const Vector &);
+    HillShadowCallback hillShadows = nullptr;
+    void *shadowContext = nullptr;
+
     static constexpr int HILL_PARTS = 4;
     static int worldPartForAxis(int axis, int localPart)
     {

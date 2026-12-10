@@ -61,9 +61,13 @@ public:
             ROAD_SCENERY_KEYS
     };
 
+    static constexpr int BLOCK_SLOTS = 20;
     Landscape();
+    bool mapBuilding(int col, int row, int slot, BuildingSpecRAM &spec) const;
 
     void beginRender();
+    void drawFlatRoads(Draw *draw, Game *game, const Camera &camera,
+                       Road::HillShadowCallback hillShadows, void *context);
     void drawSupportingHill(const Entity &actor, Draw *draw, Game *game);
     void applyRoadElevation(Entity *entity) const;
     bool blocked(float x, float z, bool isCar,
@@ -83,6 +87,7 @@ public:
     void update(const Entity *player);
 
 private:
+    bool makeBuildingSpec(int col, int row, int index, float x, float z, BuildingSpecRAM &spec) const;
     void addBlock(int col, int row, float blockX, float blockZ,
                   float centerX, float centerZ);
     void addBlocks(float centerX, float centerZ);
@@ -103,9 +108,10 @@ private:
     bool loadBuildingSpec(uint16_t index, BuildingSpecRAM &out) const;
     bool storeBuildingSpec(uint16_t index, const BuildingSpecRAM &spec);
 
+    bool flatRoadsDrawn = false;
     float anchorX;
     float anchorZ;
-    const float blockSlots[20][2] = {
+    const float blockSlots[BLOCK_SLOTS][2] = {
         {-28.5f, -28.5f},
         {-28.5f, -9.5f},
         {-28.5f, 9.5f},

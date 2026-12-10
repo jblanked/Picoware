@@ -358,6 +358,8 @@ void Landscape::sceneryCallback(int index, Draw *draw, Game *game,
 
     if (profile.type != Map::RoadSegmentType::HILL)
     {
+        if (landscape->flatRoadsDrawn)
+            return;
         const RoadSceneryBounds bounds =
             getRoadSceneryBounds(axis, line, segment, profile, part);
         const float keyX[] = {bounds.minX, bounds.minX,
@@ -401,8 +403,34 @@ void Landscape::drawRoadPart(int axis, int line, int segment, int part,
     road.renderSegmentPart(map, axis, line, segment, part, draw, game, camera, shadow);
 }
 
+void Landscape::drawFlatRoads(Draw *draw, Game *game, const Camera &camera,
+                              Road::HillShadowCallback hillShadows, void *context)
+{
+    // Flat road and sidewalk meshes receive shadows. Hills retain their normal
+    // depth order so a raised road can still occlude actors and their shadows.
+    const int segments = Map::ROAD_GRID_LIMIT * 2;
+    const int perAxis = segments * (segments + 1);
+    for (int i = 0; i < roadSceneryCount; ++i)
+    {
+        const int ref = roadSceneryRefs[i];
+        if (ref % ROAD_SCENERY_KEYS != 0)
+            continue;
+        const int partId = ref / ROAD_SCENERY_KEYS;
+        if (activeHillParts[partId / 8] & (1u << (partId % 8)))
+            continue;
+        const int piece = partId / Road::HILL_PARTS;
+        drawRoadPart(piece / perAxis, (piece % perAxis) / segments - Map::ROAD_GRID_LIMIT,
+                     piece % segments - Map::ROAD_GRID_LIMIT, 0, draw, game, camera);
+    }
+    flatRoadsDrawn = true;
+    road.hillShadows = hillShadows;
+    road.shadowContext = context;
+}
+
 void Landscape::beginRender()
 {
+    flatRoadsDrawn = false;
+    road.hillShadows = nullptr;
     memcpy(pendingHillParts, activeHillParts, sizeof(pendingHillParts));
 }
 
@@ -846,68 +874,26 @@ void Landscape::addBlocks(float centerX, float centerZ)
 void Landscape::addBlock(int col, int row, float blockX, float blockZ,
                          float centerX, float centerZ)
 {
-    constexpr float buildingHeightScale = 1.5f;
-
-    for (int index = 0; index < 20; ++index)
+    for (int index = 0; index < BLOCK_SLOTS; ++index)
     {
-        const uint32_t detail = map.cellHash(col, row, index + 2);
         const float x = blockX + blockSlots[index][0];
         const float z = blockZ + blockSlots[index][1];
         if (x < boxWest - BUILDING_REACH || x > boxEast + BUILDING_REACH ||
             z < boxNorth - BUILDING_REACH || z > boxSouth + BUILDING_REACH)
             continue;
 
-        float width = 9.0f + (detail >> 4) % 5;
-        float depth = 9.0f + (detail >> 7) % 5;
-        float height = 3.2f + ((detail >> 10) % 5) * 0.9f;
-        const int type = (detail >> 12) % 3;
-        if (type == 1)
-        {
-            width = 7.0f;
-            depth = 7.0f;
-            height = 2.5f;
-        }
-        else if (type == 2)
-        {
-            height = 10.0f + (detail >> 10) % 6;
-        }
-        if (buildingIntersectsHill(map, x, z, width, depth))
+        BuildingSpecRAM spec;
+        if (!makeBuildingSpec(col, row, index, x, z, spec))
             continue;
-        height *= buildingHeightScale;
 
         if (buildingSpecCount >= buildingCapacity)
         {
             geometryError = true;
             continue;
         }
-        BuildingSpecRAM spec;
-        spec.col = col;
-        spec.row = row;
-        spec.slot = index;
         const float dx = x - centerX;
         const float dz = z - centerZ;
         spec.distance = dx * dx + dz * dz;
-        spec.x = x;
-        spec.z = z;
-        spec.width = width;
-        spec.depth = depth;
-        spec.height = height;
-        spec.wallColor = buildingColors[detail % 8][0];
-        spec.roofColor = buildingColors[detail % 8][1];
-        spec.type = type;
-        spec.variant = (detail >> 16) % BuildingModels::VARIANT_COUNT;
-
-        // Doors face the nearest street; corner lots pick one of their two streets
-        const float slotX = blockSlots[index][0];
-        const float slotZ = blockSlots[index][1];
-        const float edgeX = 28.5f - fabsf(slotX);
-        const float edgeZ = 28.5f - fabsf(slotZ);
-        const uint8_t faceX = slotX < 0.0f ? 3 : 1;
-        const uint8_t faceZ = slotZ < 0.0f ? 2 : 0;
-        if (edgeX < 0.1f && edgeZ < 0.1f)
-            spec.facing = ((detail >> 20) & 1) ? faceX : faceZ;
-        else
-            spec.facing = edgeX < edgeZ ? faceX : faceZ;
         if (!storeBuildingSpec(buildingSpecCount, spec))
         {
             geometryError = true;
@@ -915,4 +901,61 @@ void Landscape::addBlock(int col, int row, float blockX, float blockZ,
         }
         ++buildingSpecCount;
     }
+}
+
+bool Landscape::makeBuildingSpec(int col, int row, int index, float x, float z,
+                                 BuildingSpecRAM &spec) const
+{
+    constexpr float buildingHeightScale = 1.5f;
+    const uint32_t detail = map.cellHash(col, row, index + 2);
+    float width = 9.0f + (detail >> 4) % 5;
+    float depth = 9.0f + (detail >> 7) % 5;
+    float height = 3.2f + ((detail >> 10) % 5) * 0.9f;
+    const int type = (detail >> 12) % 3;
+    if (type == 1)
+    {
+        width = 7.0f;
+        depth = 7.0f;
+        height = 2.5f;
+    }
+    else if (type == 2)
+    {
+        height = 10.0f + (detail >> 10) % 6;
+    }
+    if (buildingIntersectsHill(map, x, z, width, depth))
+        return false;
+    height *= buildingHeightScale;
+
+    spec.col = col;
+    spec.row = row;
+    spec.slot = index;
+    spec.x = x;
+    spec.z = z;
+    spec.width = width;
+    spec.depth = depth;
+    spec.height = height;
+    spec.wallColor = buildingColors[detail % 8][0];
+    spec.roofColor = buildingColors[detail % 8][1];
+    spec.type = type;
+    spec.variant = (detail >> 16) % BuildingModels::VARIANT_COUNT;
+
+    // Doors face the nearest street; corner lots pick one of their two streets
+    const float slotX = blockSlots[index][0];
+    const float slotZ = blockSlots[index][1];
+    const float edgeX = 28.5f - fabsf(slotX);
+    const float edgeZ = 28.5f - fabsf(slotZ);
+    const uint8_t faceX = slotX < 0.0f ? 3 : 1;
+    const uint8_t faceZ = slotZ < 0.0f ? 2 : 0;
+    if (edgeX < 0.1f && edgeZ < 0.1f)
+        spec.facing = ((detail >> 20) & 1) ? faceX : faceZ;
+    else
+        spec.facing = edgeX < edgeZ ? faceX : faceZ;
+    return true;
+}
+
+bool Landscape::mapBuilding(int col, int row, int slot, BuildingSpecRAM &spec) const
+{
+    const float x = col * ROAD_SPACING + BLOCK_CENTER + blockSlots[slot][0];
+    const float z = row * ROAD_SPACING + BLOCK_CENTER + blockSlots[slot][1];
+    return makeBuildingSpec(col, row, slot, x, z, spec);
 }

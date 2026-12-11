@@ -17,6 +17,11 @@ public:
     {
     }
 
+    ~GameEngine()
+    {
+        stop();
+    }
+
     inline void run()
     {
         // Initialize the game if not already active.

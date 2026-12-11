@@ -925,19 +925,19 @@ void PicoGTA::stopGame()
 {
     removeAllRemotePlayers();
     world.configure(0, 0);
-    if (engine)
-    {
-        landscape.release();
-        engine->stop();
-        ENGINE_MEM_DELETE engine;
-        engine = nullptr;
-    }
     landscape.release();
+    // Detach before the engine deletes levels
     playerCar = nullptr;
     for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
         traffic[i] = nullptr;
     for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
         people[i] = nullptr;
+    if (engine)
+    {
+        engine->stop();
+        ENGINE_MEM_DELETE engine;
+        engine = nullptr;
+    }
     if (player)
     {
         player->is_active = false;
@@ -1875,9 +1875,8 @@ void PicoGTA::tickColdSpawner()
     // the first that is outside the FOV, inside the world, and road-valid.
     // Parity alone is unbalanced over time (each spawn flips the parity), so
     // derive it from the frame instead.
-    const uint8_t subtype = (uint8_t)(
-        ((frameClock >> 2) & 1) ? picogta::WORLD_SUBTYPE_VEHICLE
-                                : picogta::WORLD_SUBTYPE_PEDESTRIAN);
+    const uint8_t subtype = (uint8_t)(((frameClock >> 2) & 1) ? picogta::WORLD_SUBTYPE_VEHICLE
+                                                              : picogta::WORLD_SUBTYPE_PEDESTRIAN);
     for (int attempt = 0; attempt < 4; ++attempt)
     {
         const int axis = (int)cityMap.nextRandom(2);
@@ -1894,7 +1893,7 @@ void PicoGTA::tickColdSpawner()
                     (float)cityMap.nextRandom(2 * (int)halfLimit + 1) - halfLimit;
         along = clampFloat(along, -edge, edge);
         const float offset = absoluteFloat(along - (axis == 0 ? player->position.y
-                                                               : player->position.x));
+                                                              : player->position.x));
         if (offset < innerRadius)
             continue;
 

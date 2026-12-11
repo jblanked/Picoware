@@ -104,7 +104,7 @@ public:
             return false;
         }
 #ifdef SCENERY_PSRAM_ALLOWED
-        if (size <= 0 || size > 0xFFFFFFFFu / (uint32_t)sizeof(Item))
+        if (size <= 0 || (uint32_t)size > 0xFFFFFFFFu / sizeof(Item))
         {
             ENGINE_MEM_FREE(newOrder);
             ENGINE_MEM_FREE(newSortDepths);

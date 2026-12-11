@@ -128,7 +128,7 @@ void Level::clear()
 }
 
 int Level::clipTexturedPolygon(TexturedVertex *&input, int input_count,
-                              TexturedVertex *&output, const Vector &normal, float offset)
+                               TexturedVertex *&output, const Vector &normal, float offset)
 {
     float distances[ENGINE_MAX_PROJECTION_VERTICES];
     int inside = 0;
@@ -385,10 +385,13 @@ void Level::entity_add(Entity *entity)
         return;
     }
 
-    // Allocate a new array with size one greater than the current count
+    // Reserve both buffers before mutating state
+    int *newRenderOrder = (int *)ENGINE_MEM_MALLOC((entity_count + 1) * sizeof(int));
     Entity **newEntities = ENGINE_MEM_NEW Entity * [entity_count + 1];
-    if (!newEntities)
+    if (!newEntities || !newRenderOrder)
     {
+        ENGINE_MEM_FREE(newRenderOrder);
+        ENGINE_MEM_DELETE[] newEntities;
         ENGINE_LOG_INFO("Level::entity_add failed to allocate memory for new entity array\n");
         return;
     }
@@ -403,12 +406,10 @@ void Level::entity_add(Entity *entity)
     // Delete the old array
     ENGINE_MEM_DELETE[] entities;
     entities = newEntities;
+    ENGINE_MEM_FREE(renderOrder);
+    renderOrder = newRenderOrder;
     entity_count++;
     cam_last_valid = false;
-
-    // Grow the depth-sort scratch buffer to match
-    ENGINE_MEM_FREE(renderOrder);
-    renderOrder = (int *)ENGINE_MEM_MALLOC(entity_count * sizeof(int));
 
     // Start the new entity
     entity->start(this->gameRef);
@@ -453,31 +454,14 @@ void Level::entity_remove(Entity *entity)
         ENGINE_MEM_DELETE entities[remove_index];
     }
 
-    // Allocate a new array with one fewer slot (if any remain)
-    Entity **newEntities = (entity_count - 1 > 0) ? ENGINE_MEM_NEW Entity * [entity_count - 1] : nullptr;
-    if (!newEntities && entity_count - 1 > 0)
+    // Compact in place; the array keeps its capacity so removal cannot fail
+    for (int i = remove_index; i + 1 < entity_count; i++)
     {
-        ENGINE_LOG_INFO("Level::entity_remove failed to allocate memory for new entity array\n");
-        return;
+        entities[i] = entities[i + 1];
     }
-    
-    // Copy over all pointers except the removed one
-    for (int i = 0, j = 0; i < entity_count; i++)
-    {
-        if (i == remove_index)
-            continue;
-        newEntities[j++] = entities[i];
-    }
-
-    // Free the old array and update state
-    ENGINE_MEM_DELETE[] entities;
-    entities = newEntities;
+    entities[entity_count - 1] = nullptr;
     entity_count--;
     cam_last_valid = false;
-
-    // Shrink the depth-sort scratch buffer to match
-    ENGINE_MEM_FREE(renderOrder);
-    renderOrder = entity_count > 0 ? (int *)ENGINE_MEM_MALLOC(entity_count * sizeof(int)) : nullptr;
 }
 
 Entity *Level::getEntity(int index) const

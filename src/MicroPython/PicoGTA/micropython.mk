@@ -14,6 +14,7 @@ SRC_USERMOD_LIB_CXX += $(PICO_GTA_MOD_DIR)/PicoGTA/src/road.cpp
 SRC_USERMOD_LIB_CXX += $(PICO_GTA_MOD_DIR)/PicoGTA/src/sound.cpp
 SRC_USERMOD_LIB_CXX += $(PICO_GTA_MOD_DIR)/PicoGTA/src/time.cpp
 SRC_USERMOD_LIB_CXX += $(PICO_GTA_MOD_DIR)/PicoGTA/src/vehicle.cpp
+SRC_USERMOD_LIB_CXX += $(PICO_GTA_MOD_DIR)/PicoGTA/src/world.cpp
 
 # Add the module folders to the include paths.
 CXXFLAGS_USERMOD += -I$(PICO_GTA_MOD_DIR)

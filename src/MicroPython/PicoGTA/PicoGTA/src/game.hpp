@@ -10,6 +10,7 @@
 #include "sound.hpp"
 #include "time.hpp"
 #include "vehicle.hpp"
+#include "world.hpp"
 
 using namespace picogta;
 
@@ -38,7 +39,10 @@ public:
     void resetInput();
     void run();
     void update();
+    void tickWorld();
+    void tickColdSpawner();
     void updatePerson(Pedestrian *person);
+    void recyclePoolEntities();
     void updatePlayer(Player *player, Game *game);
     void updateTraffic(Vehicle *car);
     bool wasInputPressed(int key) const { return inputPressed && lastInput == key; }
@@ -306,6 +310,8 @@ private:
     bool walkReversing;
     uint32_t lastDownFrame;
     Vehicle *traffic[PICO_GTA_TRAFFIC_COUNT];
+    picogta::World world;
+    uint32_t nextColdSpawnFrame = 0;
     const char *const trafficNames[6] = {
         "Traffic 1", "Traffic 2", "Traffic 3", "Traffic 4", "Traffic 5", "Traffic 6"};
     const float trafficOffset = 1.2f;

@@ -34,3 +34,16 @@ typedef enum
     TIME_DAY = 0,
     TIME_NIGHT = 1,
 } TimeOfDay;
+
+// Blend two RGB565 colors; t = 0 keeps a, t = 1 keeps b.
+static inline uint16_t picogtaBlendRGB565(uint16_t a, uint16_t b, float t)
+{
+    if (t <= 0.0f)
+        return a;
+    if (t >= 1.0f)
+        return b;
+    const int r = (int)((a >> 11) & 0x1F) + (int)((((b >> 11) & 0x1F) - ((a >> 11) & 0x1F)) * t);
+    const int g = (int)((a >> 5) & 0x3F) + (int)((((b >> 5) & 0x3F) - ((a >> 5) & 0x3F)) * t);
+    const int blue = (int)(a & 0x1F) + (int)((b & 0x1F) - (a & 0x1F)) * t;
+    return (uint16_t)((r << 11) | (g << 5) | blue);
+}

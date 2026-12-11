@@ -769,6 +769,7 @@ bool PicoGTA::startGame()
             traffic[i] = nullptr;
         for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
             people[i] = nullptr;
+        world.configure(0, 0);
         isGameRunning = false;
         return false;
     };
@@ -896,6 +897,10 @@ bool PicoGTA::startGame()
         spawnPerson(i);
     }
 
+    world.configure(PICO_GTA_TRAFFIC_COUNT, PICO_GTA_PERSON_COUNT);
+    nextColdSpawnFrame = 0; // cold tier starts filling immediately on a fresh game
+    tickWorld();
+
     landscape.buildAround(player->position.x, player->position.y);
     if (landscape.hasGeometryError())
     {
@@ -919,6 +924,7 @@ bool PicoGTA::startGame()
 void PicoGTA::stopGame()
 {
     removeAllRemotePlayers();
+    world.configure(0, 0);
     if (engine)
     {
         landscape.release();
@@ -969,13 +975,13 @@ void PicoGTA::update()
         if (level)
         {
             const uint16_t t = gameTime->getTime();
-            const uint16_t half = TICKS_PER_DAY / 2;
+            const uint16_t quarter = TICKS_PER_DAY / 4;
             float lx, ly, lz;
-            level->setShadowColor(0x39E7);
             if (gameTime->getTimeOfDay() == TIME_DAY)
             {
-                // Sun arcs east -> west
-                const float a = (1.0f - (float)t / (float)half * 2.0f) * (M_PI / 3.0f);
+                // Sun arcs east -> west across 06:00 .. 18:00
+                const float p = (float)(t - quarter) / (float)quarter;
+                const float a = (1.0f - p * 2.0f) * (M_PI / 3.0f);
                 lx = sinf(a);
                 // Tilt the daylight arc 30 degrees south of vertical. The
                 // same sun casts every shadow, including at solar noon.
@@ -985,13 +991,16 @@ void PicoGTA::update()
             }
             else
             {
-                // Night: dim, low moon
-                const float a = ((float)(t - half) / (float)half * 2.0f - 1.0f) * (M_PI / 6.0f);
+                // Night: dim, low moon, spanning 18:00 through midnight to 06:00
+                const uint16_t tn = t >= quarter * 3 ? t - quarter * 3 : t + quarter;
+                const float p = (float)tn / (float)(quarter * 2);
+                const float a = (p * 2.0f - 1.0f) * (M_PI / 6.0f);
                 lx = sinf(a) * 0.3f;
                 ly = fabsf(cosf(a)) * 0.15f + 0.05f;
                 lz = 0.0f;
-                level->setShadowColor(0);
             }
+            // Fade triangle shadows out smoothly instead of flipping at night.
+            level->setShadowColor(picogtaBlendRGB565(0x39E7, 0x0000, gameTime->getDarkness()));
             const float len = sqrtf(lx * lx + ly * ly + lz * lz);
             if (len > 0.001f)
                 level->setLightDirection(lx / len, ly / len, lz / len);
@@ -1040,6 +1049,8 @@ void PicoGTA::update()
     }
 
     updateMultiplayer();
+
+    tickWorld();
 
 #ifdef PICO_GTA_DELAY_MS
     ENGINE_DELAY_MS(PICO_GTA_DELAY_MS);
@@ -1742,6 +1753,176 @@ void PicoGTA::updateCameraDistance()
             : cameraDistance;
 }
 
+void PicoGTA::tickWorld()
+{
+    if (!player)
+        return;
+
+    // Mirror hot pooled entities into their world records so tracking and
+    // the future cold tier always read a fresh position and heading.
+    for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
+    {
+        Vehicle *car = traffic[i];
+        if (!car)
+            continue;
+        const uint16_t slot = (uint16_t)(world.vehicleBase + i);
+        world.storePosition(slot, car->position.x, car->position.y);
+        world.setHeading(slot, car->direction.x, car->direction.y);
+    }
+    for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
+    {
+        Pedestrian *person = people[i];
+        if (!person)
+            continue;
+        const uint16_t slot = (uint16_t)(world.personBase + i);
+        world.storePosition(slot, person->position.x, person->position.y);
+        world.setHeading(slot, person->getDirectionX(), person->getDirectionZ());
+    }
+
+    world.tickCold(frameClock, Landscape::WORLD_HALF - 4.0f);
+
+    // When a pooled vehicle or person is recycled far from the player, try to
+    // pull it toward a nearby cold record of the same subtype instead. This
+    // reuses the existing pooled entity and its shared assets; the cold record
+    // is released once the entity has absorbed its position.
+    recyclePoolEntities();
+
+    tickColdSpawner();
+}
+
+void PicoGTA::recyclePoolEntities()
+{
+    // For each pooled entity far enough from the player to recycle, try to
+    // reposition it onto a nearby cold record of the same subtype instead of
+    // spawning it at random. This makes cold records feed real traffic and
+    // pedestrians when the player moves toward them. The pooled object and its
+    // shared assets are reused in place; no constructors/destructors run.
+    const float edge = Landscape::WORLD_HALF - 4.0f;
+    for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
+    {
+        Vehicle *car = traffic[i];
+        if (!car)
+            continue;
+        const float dx = absoluteFloat(car->position.x - player->position.x);
+        const float dz = absoluteFloat(car->position.y - player->position.y);
+        if (dx <= recycleDistance && dz <= recycleDistance)
+            continue; // still near enough to keep ticking normally
+        const uint16_t slot = world.findNearbyCold(
+            picogta::WORLD_SUBTYPE_VEHICLE, player->position.x,
+            player->position.y, recycleDistance, edge);
+        if (slot != 0xFFFF)
+        {
+            float x = 0.0f;
+            float z = 0.0f;
+            world.readPosition(slot, x, z);
+            // Absorb the record position; the pooled entity keeps its own
+            // traffic state. Stale axis/line are harmless: updateTraffic
+            // re-samples the road and corrects the heading and lane itself.
+            car->position_set(x, z);
+            landscape.applyRoadElevation(car);
+            world.releaseGeneric(slot);
+            world.setHeading((uint16_t)(world.vehicleBase + i),
+                             car->direction.x, car->direction.y);
+        }
+        // If no nearby record, fall through to the normal spawn path below,
+        // where updateTraffic sees the entity is still out of bounds and calls
+        // spawnTraffic with fresh axis/line/target state.
+    }
+    for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
+    {
+        Pedestrian *person = people[i];
+        if (!person)
+            continue;
+        const float dx = absoluteFloat(person->position.x - player->position.x);
+        const float dz = absoluteFloat(person->position.y - player->position.y);
+        if (dx <= recycleDistance && dz <= recycleDistance)
+            continue;
+        const uint16_t slot = world.findNearbyCold(
+            picogta::WORLD_SUBTYPE_PEDESTRIAN, player->position.x,
+            player->position.y, recycleDistance, edge);
+        if (slot != 0xFFFF)
+        {
+            float x = 0.0f;
+            float z = 0.0f;
+            world.readPosition(slot, x, z);
+            person->position_set(x, z);
+            landscape.applyRoadElevation(person);
+            world.releaseGeneric(slot);
+            world.setHeading((uint16_t)(world.personBase + i),
+                             person->getDirectionX(), person->getDirectionZ());
+        }
+    }
+}
+
+// Fills entity-less generic world slots with distant cold items so the world
+// has traffic/pedestrian activity outside the FOV. Records are data-only:
+// they hold no entities and no asset pointers, so spawning them never
+// touches the refcounted shared models, outfit textures, or vehicle
+// textureSources. Promotion reuses the existing pools in place, which never
+// constructs or destroys either.
+void PicoGTA::tickColdSpawner()
+{
+    const float halfLimit = Landscape::WORLD_HALF - 4.0f;
+    const float innerRadius =
+        Landscape::CITY_FIELD_OF_VIEW * 0.5f + trafficSpawnRange;
+    if (frameClock < nextColdSpawnFrame)
+        return;
+    nextColdSpawnFrame = frameClock + 4;
+    if (world.genericOccupancy >= PICO_GTA_WORLD_GENERIC_MAX || !player)
+        return;
+
+    // Alternate subtypes; try a few road-grid positions per attempt and keep
+    // the first that is outside the FOV, inside the world, and road-valid.
+    // Parity alone is unbalanced over time (each spawn flips the parity), so
+    // derive it from the frame instead.
+    const uint8_t subtype = (uint8_t)(
+        ((frameClock >> 2) & 1) ? picogta::WORLD_SUBTYPE_VEHICLE
+                                : picogta::WORLD_SUBTYPE_PEDESTRIAN);
+    for (int attempt = 0; attempt < 4; ++attempt)
+    {
+        const int axis = (int)cityMap.nextRandom(2);
+        const int line = (int)cityMap.gridIndex(
+            axis == 0 ? player->position.x : player->position.y,
+            Landscape::ROAD_SPACING, CITY_GRID_LIMIT);
+        const float edge = halfLimit;
+        // Spawn on a parallel road line well away from the player so records
+        // do not pop into existence inside the visible area.
+        float along = player->position.y +
+                      (float)cityMap.nextRandom(2 * (int)halfLimit + 1) - halfLimit;
+        if (axis == 1)
+            along = player->position.x +
+                    (float)cityMap.nextRandom(2 * (int)halfLimit + 1) - halfLimit;
+        along = clampFloat(along, -edge, edge);
+        const float offset = absoluteFloat(along - (axis == 0 ? player->position.y
+                                                               : player->position.x));
+        if (offset < innerRadius)
+            continue;
+
+        RoadLocation location;
+        if (subtype == picogta::WORLD_SUBTYPE_PEDESTRIAN)
+        {
+            const float side = cityMap.nextRandom(2) == 0
+                                   ? -Landscape::SIDEWALK_OFFSET
+                                   : Landscape::SIDEWALK_OFFSET;
+            const int dir = cityMap.nextRandom(2) == 0 ? 1 : -1;
+            if (!landscape.sampleRoad(axis, line, along, side, location))
+                continue;
+            world.spawnGeneric(subtype, location.x, location.z,
+                               location.tangentX * dir, location.tangentZ * dir);
+        }
+        else
+        {
+            const int dir = cityMap.nextRandom(2) == 0 ? 1 : -1;
+            const float lane = trafficLaneOffset(axis, dir);
+            if (!landscape.sampleRoad(axis, line, along, lane, location))
+                continue;
+            world.spawnGeneric(subtype, location.x, location.z,
+                               location.tangentX * dir, location.tangentZ * dir);
+        }
+        return;
+    }
+}
+
 void PicoGTA::updateTraffic(Vehicle *car)
 {
     if (!car || !player)
@@ -2258,9 +2439,18 @@ void PicoGTA::drawBackground(Draw *canvas)
     const int height = (int)size.y;
     const int horizon = (int)(height * 0.52f);
     const int roofBand = scaleY(canvas, 2.0f);
-    drawFillRect(canvas, 0, 0, width, horizon, Landscape::COLOR_SKY);
-    drawFillRect(canvas, 0, horizon, width, height - horizon, Landscape::COLOR_GROUND);
-    drawFillRect(canvas, 0, horizon - roofBand, width, roofBand, Landscape::COLOR_ROOF);
+    uint16_t sky = Landscape::COLOR_SKY;
+    float darkness = 0.0f;
+    if (gameTime)
+    {
+        sky = gameTime->getSkyColor();
+        darkness = gameTime->getDarkness();
+    }
+    drawFillRect(canvas, 0, 0, width, horizon, sky);
+    drawFillRect(canvas, 0, horizon, width, height - horizon,
+                 picogtaBlendRGB565(Landscape::COLOR_GROUND, Landscape::COLOR_BLACK, darkness * 0.55f));
+    drawFillRect(canvas, 0, horizon - roofBand, width, roofBand,
+                 picogtaBlendRGB565(Landscape::COLOR_ROOF, Landscape::COLOR_BLACK, darkness * 0.35f));
 }
 
 // Project a convex footprint onto the ground. Clip in camera space before
@@ -2402,7 +2592,8 @@ void PicoGTA::drawPlayerShadow(Draw *canvas, const Camera &camera, const Vector 
     const float ground = fminf(player->position.z, Landscape::ROAD_HEIGHT);
     const float castX = -light.x / light.y, castZ = -light.z / light.y;
     const Vector screen = canvas->getDisplaySize();
-    const int width = (int)screen.x, height = (int)screen.y;
+    const size_t width = static_cast<size_t>(screen.x);
+    const size_t height = static_cast<size_t>(screen.y);
     const float vertical = (camera.height - ground) * height;
     const float near = 0.1f;
     // Merge the projected mesh edges into a single silhouette before blending.

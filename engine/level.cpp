@@ -464,6 +464,11 @@ void Level::entity_remove(Entity *entity)
     cam_last_valid = false;
 }
 
+Draw *Level::getDraw() const
+{
+    return gameRef ? gameRef->draw : nullptr;
+}
+
 Entity *Level::getEntity(int index) const
 {
     if (index < 0 || index >= entity_count)

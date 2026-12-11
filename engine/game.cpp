@@ -35,7 +35,8 @@ Game::Game(
         levels[i] = nullptr;
     }
     this->draw = draw;
-    this->draw->setFont();
+    if (this->draw)
+        this->draw->setFont();
 }
 
 Game::~Game()
@@ -53,6 +54,7 @@ Game::~Game()
         ENGINE_MEM_DELETE camera;
         camera = nullptr;
     }
+    draw = nullptr;
 }
 
 void Game::clamp(float &value, float min, float max)
@@ -196,7 +198,8 @@ void Game::stop()
     this->current_level = nullptr;
 
     // Clear the screen.
-    this->draw->fillScreen(bg_color);
+    if (this->draw)
+        this->draw->fillScreen(bg_color);
 }
 
 void Game::update()

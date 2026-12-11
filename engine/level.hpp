@@ -42,9 +42,11 @@ public:
     Entity **collision_list(Entity *entity, int &count) const;
     void entity_add(Entity *entity);
     void entity_remove(Entity *entity);
+    Draw *getDraw() const;
     Entity *getEntity(int index) const;
     int getEntityCount() const { return entity_count; }
     const Vector &getLightDirection() const { return lightDirection; }
+    Game *getGame() const { return gameRef; }
     uint16_t getShadowColor() const { return shadowColor; }
     bool has_collided(Entity *entity) const;
     bool isClearAllowed() const noexcept { return clearAllowed; }
@@ -76,7 +78,7 @@ private:
     bool projectBillboard(const Camera &cam, const Vector &epos, float world_height,
                           int16_t &out_x, int16_t &out_y, uint16_t &out_w, uint16_t &out_h);
     int clipTexturedPolygon(TexturedVertex *&input, int input_count,
-                           TexturedVertex *&output, const Vector &normal, float offset);
+                            TexturedVertex *&output, const Vector &normal, float offset);
     void drawProjectedTriangle(Draw *draw, const Vector vertices[3], const Vector &screen, uint16_t color, bool wireframe, bool clamp, uint8_t alpha = 255);
     void drawProjectedTexturedTriangle(Draw *draw, const Vector vertices[3], const float uv[6], const Vector &screen,
                                        const uint16_t *texture, uint16_t texture_width, uint16_t texture_height,

@@ -762,19 +762,6 @@ mp_obj_t lcd_mp_clear(mp_obj_t self_in, mp_obj_t color)
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(lcd_mp_clear_obj, lcd_mp_clear);
 
-enum
-{
-    CLEAR_POSITION,
-    CLEAR_SIZE,
-    CLEAR_COLOR,
-    CLEAR_NUM_ARGS,
-};
-static const mp_arg_t lcd_mp_clear_args[] = {
-    {MP_QSTR_position, MP_ARG_OBJ, {.u_obj = MP_OBJ_NULL}}, // position (Vector) - optional, defaults to (0, 0)
-    {MP_QSTR_size, MP_ARG_OBJ, {.u_obj = MP_OBJ_NULL}},     // size (Vector) - optional, defaults to the full display
-    {MP_QSTR_color, MP_ARG_OBJ, {.u_obj = MP_OBJ_NULL}},    // color (int) - optional, defaults to background
-};
-
 mp_obj_t lcd_mp_clear_vector(size_t n_args, const mp_obj_t *args, mp_map_t *kw_args)
 {
     lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
@@ -783,22 +770,14 @@ mp_obj_t lcd_mp_clear_vector(size_t n_args, const mp_obj_t *args, mp_map_t *kw_a
         mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
     }
 
-    size_t n_kw = kw_args->used;
-    mp_arg_check_num(n_args, n_kw, 1, CLEAR_NUM_ARGS + 1, true);
-
-    mp_arg_val_t vals[CLEAR_NUM_ARGS];
-    mp_arg_parse_all_kw_array(n_args - 1, n_kw, args + 1, CLEAR_NUM_ARGS, lcd_mp_clear_args, vals);
-
-    // clear defaults to the background color, matching erase
-    uint16_t color = (vals[CLEAR_COLOR].u_obj == MP_OBJ_NULL) ? self->_background : lcd_obj_to_int(vals[CLEAR_COLOR].u_obj);
-
-    vector_mp_obj_t *position = vector_mp_get(vals[CLEAR_POSITION].u_obj);
-    vector_mp_obj_t *size = vector_mp_get(vals[CLEAR_SIZE].u_obj);
+    vector_mp_obj_t *position = n_args >= 2 ? vector_mp_get(args[1]) : NULL;
+    vector_mp_obj_t *size = n_args >= 3 ? vector_mp_get(args[2]) : NULL;
 
     uint16_t pos_x = (position) ? (uint16_t)position->x : 0;
     uint16_t pos_y = (position) ? (uint16_t)position->y : 0;
     uint16_t width = (size) ? (uint16_t)size->x : self->width;
     uint16_t height = (size) ? (uint16_t)size->y : self->height;
+    uint16_t color = (n_args >= 4) ? lcd_obj_to_int(args[3]) : self->_background;
 
     // Covering the whole display is a full framebuffer clear
     if (pos_x == 0 && pos_y == 0 && width >= self->width && height >= self->height)

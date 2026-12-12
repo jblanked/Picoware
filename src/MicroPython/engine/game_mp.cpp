@@ -146,10 +146,9 @@ mp_obj_t game_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw,
     // optional: foreground_color (int), background_color (int), camera_context (Camera), start (function), stop (function), update (function), draw (Draw)
     mp_arg_check_num(n_args, n_kw, 2, 9, false);
 
-    mp_obj_t native_size = mp_obj_cast_to_native_base(args[1], MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_size == MP_OBJ_NULL)
+    vector_mp_obj_t *size_vec = static_cast<vector_mp_obj_t *>(vector_mp_get(args[1]));
+    if (!size_vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for size"));
-    vector_mp_obj_t *size_vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_size));
     Vector size(size_vec->x, size_vec->y, size_vec->z, size_vec->integer);
 
     // Parse optional colors
@@ -518,10 +517,9 @@ mp_obj_t game_mp_set_position(mp_obj_t self_in, mp_obj_t position_obj)
     if (!self || self->freed)
         return mp_const_none;
     Game *ctx = game_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(position_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(position_obj));
+    if (!vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
     ctx->old_pos.x = ctx->pos.x;
     ctx->old_pos.y = ctx->pos.y;
     ctx->old_pos.z = ctx->pos.z;
@@ -541,10 +539,9 @@ mp_obj_t game_mp_set_size(mp_obj_t self_in, mp_obj_t size_obj)
     if (!self || self->freed)
         return mp_const_none;
     Game *ctx = game_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(size_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(size_obj));
+    if (!vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
     ctx->size.x = vec->x;
     ctx->size.y = vec->y;
     ctx->size.z = vec->z;

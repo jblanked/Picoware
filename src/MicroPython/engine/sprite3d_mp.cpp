@@ -344,10 +344,9 @@ mp_obj_t sprite3d_mp_initialize_as_house(size_t n_args, const mp_obj_t *args)
     // Arguments: self, pos, width, height, rotation, color (optional)
     sprite3d_mp_obj_t *self = static_cast<sprite3d_mp_obj_t *>(MP_OBJ_TO_PTR(args[0]));
     Sprite3D *ctx = sprite3d_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(args[1], MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
+    vector_mp_obj_t *pos_vec = static_cast<vector_mp_obj_t *>(vector_mp_get(args[1]));
+    if (!pos_vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for position"));
-    vector_mp_obj_t *pos_vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
     Vector pos(pos_vec->x, pos_vec->y, pos_vec->z, pos_vec->integer);
     float width = mp_obj_get_float(args[2]);
     float height = mp_obj_get_float(args[3]);
@@ -362,10 +361,9 @@ mp_obj_t sprite3d_mp_initialize_as_humanoid(size_t n_args, const mp_obj_t *args)
     // Arguments: self, pos, height, rotation, color (optional)
     sprite3d_mp_obj_t *self = static_cast<sprite3d_mp_obj_t *>(MP_OBJ_TO_PTR(args[0]));
     Sprite3D *ctx = sprite3d_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(args[1], MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
+    vector_mp_obj_t *pos_vec = static_cast<vector_mp_obj_t *>(vector_mp_get(args[1]));
+    if (!pos_vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for position"));
-    vector_mp_obj_t *pos_vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
     Vector pos(pos_vec->x, pos_vec->y, pos_vec->z, pos_vec->integer);
     float height = mp_obj_get_float(args[2]);
     float rotation = mp_obj_get_float(args[3]);
@@ -379,10 +377,9 @@ mp_obj_t sprite3d_mp_initialize_as_pillar(size_t n_args, const mp_obj_t *args)
     // Arguments: self, pos, height, radius, color (optional)
     sprite3d_mp_obj_t *self = static_cast<sprite3d_mp_obj_t *>(MP_OBJ_TO_PTR(args[0]));
     Sprite3D *ctx = sprite3d_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(args[1], MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
+    vector_mp_obj_t *pos_vec = static_cast<vector_mp_obj_t *>(vector_mp_get(args[1]));
+    if (!pos_vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for position"));
-    vector_mp_obj_t *pos_vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
     Vector pos(pos_vec->x, pos_vec->y, pos_vec->z, pos_vec->integer);
     float height = mp_obj_get_float(args[2]);
     float radius = mp_obj_get_float(args[3]);
@@ -396,10 +393,9 @@ mp_obj_t sprite3d_mp_initialize_as_tree(size_t n_args, const mp_obj_t *args)
     // Arguments: self, pos, height, color (optional)
     sprite3d_mp_obj_t *self = static_cast<sprite3d_mp_obj_t *>(MP_OBJ_TO_PTR(args[0]));
     Sprite3D *ctx = sprite3d_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(args[1], MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
+    vector_mp_obj_t *pos_vec = static_cast<vector_mp_obj_t *>(vector_mp_get(args[1]));
+    if (!pos_vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for position"));
-    vector_mp_obj_t *pos_vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
     Vector pos(pos_vec->x, pos_vec->y, pos_vec->z, pos_vec->integer);
     float height = mp_obj_get_float(args[2]);
     uint16_t color = n_args > 3 ? static_cast<uint16_t>(mp_obj_get_int(args[3])) : 0x0000;
@@ -420,10 +416,9 @@ mp_obj_t sprite3d_mp_set_position(mp_obj_t self_in, mp_obj_t position_obj)
 {
     sprite3d_mp_obj_t *self = static_cast<sprite3d_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     Sprite3D *ctx = sprite3d_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(position_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(position_obj));
+    if (!vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for position"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
     ctx->setPosition(Vector(vec->x, vec->y, vec->z, vec->integer));
     self->position_obj = position_obj;
     return mp_const_none;
@@ -438,8 +433,9 @@ mp_obj_t sprite3d_mp_position_set(size_t n_args, const mp_obj_t *args)
     float y = n_args > 2 ? mp_obj_get_float(args[2]) : ctx->getPosition().y;
     float z = n_args > 3 ? mp_obj_get_float(args[3]) : ctx->getPosition().z;
     ctx->positionSet(x, y, z);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(self->position_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(self->position_obj));
+    if (!vec)
+        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for position"));
     vec->x = x;
     vec->y = y;
     vec->z = z;

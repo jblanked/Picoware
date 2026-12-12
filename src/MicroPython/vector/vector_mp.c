@@ -3,6 +3,12 @@
 
 const mp_obj_type_t vector_mp_type;
 
+vector_mp_obj_t *vector_mp_get(mp_obj_t obj)
+{
+    mp_obj_t native_vec = mp_obj_cast_to_native_base(obj, MP_OBJ_FROM_PTR(&vector_mp_type));
+    return native_vec == MP_OBJ_NULL ? NULL : MP_OBJ_TO_PTR(native_vec);
+}
+
 mp_obj_t vector_mp_init(float x, float y, float z, bool integer)
 {
     vector_mp_obj_t *vector_obj = mp_obj_malloc(vector_mp_obj_t, &vector_mp_type);

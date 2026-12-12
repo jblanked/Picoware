@@ -318,16 +318,14 @@ mp_obj_t entity_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
     name_buf[name_len] = '\0';
 
     // Parse position and size from Vector MP objects (handles Python subclass wrappers)
-    mp_obj_t native_pos = mp_obj_cast_to_native_base(args[2], MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_pos == MP_OBJ_NULL)
+    vector_mp_obj_t *pos_vec = static_cast<vector_mp_obj_t *>(vector_mp_get(args[2]));
+    if (!pos_vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for position"));
-    vector_mp_obj_t *pos_vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_pos));
     Vector position(pos_vec->x, pos_vec->y, pos_vec->z, pos_vec->integer);
     self->position_obj = args[2];
-    mp_obj_t native_size = mp_obj_cast_to_native_base(args[3], MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_size == MP_OBJ_NULL)
+    vector_mp_obj_t *size_vec = static_cast<vector_mp_obj_t *>(vector_mp_get(args[3]));
+    if (!size_vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for size"));
-    vector_mp_obj_t *size_vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_size));
     Vector size(size_vec->x, size_vec->y, size_vec->z, size_vec->integer);
     self->size_obj = args[3];
     // Parse optional args
@@ -819,10 +817,9 @@ mp_obj_t entity_mp_set_position(mp_obj_t self_in, mp_obj_t position_obj)
 {
     entity_mp_obj_t *self = static_cast<entity_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     Entity *ctx = entity_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(position_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
-        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(position_obj));
+    if (!vec)
+        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for position"));
     ctx->position_set(vec->x, vec->y, vec->z, vec->integer);
     self->position_obj = position_obj;
     return mp_const_none;
@@ -844,10 +841,9 @@ mp_obj_t entity_mp_position_set(size_t n_args, const mp_obj_t *args)
     // get our position_obj and update its properties
     if (self->position_obj != MP_OBJ_NULL)
     {
-        mp_obj_t native_vec = mp_obj_cast_to_native_base(self->position_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-        if (native_vec != MP_OBJ_NULL)
+        vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(self->position_obj));
+        if (vec)
         {
-            vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
             vec->x = ctx->position.x;
             vec->y = ctx->position.y;
             vec->z = ctx->position.z;
@@ -862,10 +858,9 @@ mp_obj_t entity_mp_set_old_position(mp_obj_t self_in, mp_obj_t old_position_obj)
 {
     entity_mp_obj_t *self = static_cast<entity_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     Entity *ctx = entity_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(old_position_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
-        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(old_position_obj));
+    if (!vec)
+        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for old position"));
     ctx->old_position.x = vec->x;
     ctx->old_position.y = vec->y;
     ctx->old_position.z = vec->z;
@@ -879,10 +874,9 @@ mp_obj_t entity_mp_set_size(mp_obj_t self_in, mp_obj_t size_obj)
 {
     entity_mp_obj_t *self = static_cast<entity_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     Entity *ctx = entity_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(size_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
-        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(size_obj));
+    if (!vec)
+        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for size"));
     ctx->size.x = vec->x;
     ctx->size.y = vec->y;
     ctx->size.z = vec->z;
@@ -932,10 +926,9 @@ mp_obj_t entity_mp_set_direction(mp_obj_t self_in, mp_obj_t direction_obj)
 {
     entity_mp_obj_t *self = static_cast<entity_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     Entity *ctx = entity_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(direction_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
-        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(direction_obj));
+    if (!vec)
+        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for direction"));
     ctx->direction.x = vec->x;
     ctx->direction.y = vec->y;
     ctx->direction.z = vec->z;
@@ -963,15 +956,13 @@ mp_obj_t entity_mp_direction_set(size_t n_args, const mp_obj_t *args)
     // get our direction_obj and update its properties
     if (self->direction_obj != MP_OBJ_NULL)
     {
-        mp_obj_t native_vec = mp_obj_cast_to_native_base(self->direction_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-        if (native_vec != MP_OBJ_NULL)
-        {
-            vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
-            vec->x = ctx->direction.x;
-            vec->y = ctx->direction.y;
-            vec->z = ctx->direction.z;
-            vec->integer = ctx->direction.integer;
-        }
+        vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(self->direction_obj));
+        if (!vec)
+            mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for direction"));
+        vec->x = ctx->direction.x;
+        vec->y = ctx->direction.y;
+        vec->z = ctx->direction.z;
+        vec->integer = ctx->direction.integer;
     }
     return mp_const_none;
 }
@@ -981,10 +972,9 @@ mp_obj_t entity_mp_set_plane(mp_obj_t self_in, mp_obj_t plane_obj)
 {
     entity_mp_obj_t *self = static_cast<entity_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     Entity *ctx = entity_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(plane_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
-        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(plane_obj));
+    if (!vec)
+        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for plane"));
     ctx->plane.x = vec->x;
     ctx->plane.y = vec->y;
     ctx->plane.z = vec->z;
@@ -1012,15 +1002,13 @@ mp_obj_t entity_mp_plane_set(size_t n_args, const mp_obj_t *args)
     // get our plane_obj and update its properties
     if (self->plane_obj != MP_OBJ_NULL)
     {
-        mp_obj_t native_vec = mp_obj_cast_to_native_base(self->plane_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-        if (native_vec != MP_OBJ_NULL)
-        {
-            vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
-            vec->x = ctx->plane.x;
-            vec->y = ctx->plane.y;
-            vec->z = ctx->plane.z;
-            vec->integer = ctx->plane.integer;
-        }
+        vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(self->plane_obj));
+        if (!vec)
+            mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for plane"));
+        vec->x = ctx->plane.x;
+        vec->y = ctx->plane.y;
+        vec->z = ctx->plane.z;
+        vec->integer = ctx->plane.integer;
     }
     return mp_const_none;
 }
@@ -1039,10 +1027,9 @@ mp_obj_t entity_mp_set_start_position(mp_obj_t self_in, mp_obj_t start_position_
 {
     entity_mp_obj_t *self = static_cast<entity_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     Entity *ctx = entity_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(start_position_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(start_position_obj));
+    if (!vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
     ctx->start_position.x = vec->x;
     ctx->start_position.y = vec->y;
     ctx->start_position.z = vec->z;
@@ -1056,10 +1043,9 @@ mp_obj_t entity_mp_set_end_position(mp_obj_t self_in, mp_obj_t end_position_obj)
 {
     entity_mp_obj_t *self = static_cast<entity_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     Entity *ctx = entity_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(end_position_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(end_position_obj));
+    if (!vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
     ctx->end_position.x = vec->x;
     ctx->end_position.y = vec->y;
     ctx->end_position.z = vec->z;

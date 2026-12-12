@@ -197,10 +197,9 @@ mp_obj_t triangle3d_mp_is_facing_camera(mp_obj_t self_in, mp_obj_t camera_pos_ve
 {
     triangle3d_mp_obj_t *self = static_cast<triangle3d_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     Triangle3D *ctx = triangle3d_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(camera_pos_vector, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(camera_pos_vector));
+    if (!vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
     return mp_obj_new_bool(ctx->isFacingCamera(Vector(vec->x, vec->y, vec->z, vec->integer)));
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(triangle3d_mp_is_facing_camera_obj, triangle3d_mp_is_facing_camera);

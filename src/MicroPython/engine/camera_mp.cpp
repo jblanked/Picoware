@@ -57,10 +57,9 @@ mp_obj_t camera_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
     self->plane_obj = MP_OBJ_NULL;
     if (n_args > 0)
     {
-        mp_obj_t native_vec = mp_obj_cast_to_native_base(args[0], MP_OBJ_FROM_PTR(&vector_mp_type));
-        if (native_vec == MP_OBJ_NULL)
+        vector_mp_obj_t *position = static_cast<vector_mp_obj_t *>(vector_mp_get(args[0]));
+        if (!position)
             mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for position"));
-        vector_mp_obj_t *position = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
         ctx->position.x = position->x;
         ctx->position.y = position->y;
         ctx->position.z = position->z;
@@ -69,10 +68,9 @@ mp_obj_t camera_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
     }
     if (n_args > 1)
     {
-        mp_obj_t native_vec = mp_obj_cast_to_native_base(args[1], MP_OBJ_FROM_PTR(&vector_mp_type));
-        if (native_vec == MP_OBJ_NULL)
+        vector_mp_obj_t *direction = static_cast<vector_mp_obj_t *>(vector_mp_get(args[1]));
+        if (!direction)
             mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for direction"));
-        vector_mp_obj_t *direction = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
         ctx->direction.x = direction->x;
         ctx->direction.y = direction->y;
         ctx->direction.z = direction->z;
@@ -81,10 +79,9 @@ mp_obj_t camera_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
     }
     if (n_args > 2)
     {
-        mp_obj_t native_vec = mp_obj_cast_to_native_base(args[2], MP_OBJ_FROM_PTR(&vector_mp_type));
-        if (native_vec == MP_OBJ_NULL)
+        vector_mp_obj_t *plane = static_cast<vector_mp_obj_t *>(vector_mp_get(args[2]));
+        if (!plane)
             mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for plane"));
-        vector_mp_obj_t *plane = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
         ctx->plane.x = plane->x;
         ctx->plane.y = plane->y;
         ctx->plane.z = plane->z;
@@ -197,10 +194,9 @@ mp_obj_t camera_mp_set_position(mp_obj_t self_in, mp_obj_t position_obj)
         return mp_const_none;
     }
     Camera *ctx = camera_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(position_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
-        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(position_obj));
+    if (!vec)
+        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for position"));
     ctx->position.x = vec->x;
     ctx->position.y = vec->y;
     ctx->position.z = vec->z;
@@ -218,10 +214,9 @@ mp_obj_t camera_mp_set_direction(mp_obj_t self_in, mp_obj_t direction_obj)
         return mp_const_none;
     }
     Camera *ctx = camera_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(direction_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
-        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(direction_obj));
+    if (!vec)
+        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for direction"));
     ctx->direction.x = vec->x;
     ctx->direction.y = vec->y;
     ctx->direction.z = vec->z;
@@ -239,10 +234,9 @@ mp_obj_t camera_mp_set_plane(mp_obj_t self_in, mp_obj_t plane_obj)
         return mp_const_none;
     }
     Camera *ctx = camera_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(plane_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
-        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(plane_obj));
+    if (!vec)
+        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for plane"));
     ctx->plane.x = vec->x;
     ctx->plane.y = vec->y;
     ctx->plane.z = vec->z;

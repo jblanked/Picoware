@@ -29,10 +29,9 @@ mp_obj_t image_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw
     self->size_obj = MP_OBJ_NULL;
 
     // Extract constructor arguments (handles Python subclass wrappers)
-    mp_obj_t native_size = mp_obj_cast_to_native_base(args[0], MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_size == MP_OBJ_NULL)
+    vector_mp_obj_t *size_vec = static_cast<vector_mp_obj_t *>(vector_mp_get(args[0]));
+    if (!size_vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for size"));
-    vector_mp_obj_t *size_vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_size));
     Vector size(size_vec->x, size_vec->y, size_vec->z, size_vec->integer);
     self->size_obj = vector_mp_init(size_vec->x, size_vec->y, size_vec->z, size_vec->integer);
     bool is_8bit = mp_obj_is_true(args[1]);
@@ -158,10 +157,9 @@ mp_obj_t image_mp_set_size(mp_obj_t self_in, mp_obj_t size_obj)
     Image *ctx = image_get_context(self);
     if (ctx->hasMask())
         mp_raise_ValueError(MP_ERROR_TEXT("masked image size is fixed"));
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(size_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
-        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *size_vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
+    vector_mp_obj_t *size_vec = static_cast<vector_mp_obj_t *>(vector_mp_get(size_obj));
+    if (!size_vec)
+        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for size"));
     ctx->size.x = size_vec->x;
     ctx->size.y = size_vec->y;
     ctx->size.z = size_vec->z;

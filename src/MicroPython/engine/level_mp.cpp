@@ -85,10 +85,9 @@ mp_obj_t level_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw
     name_buf[name_len] = '\0';
 
     // Parse size
-    mp_obj_t native_size = mp_obj_cast_to_native_base(args[1], MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_size == MP_OBJ_NULL)
+    vector_mp_obj_t *size_vec = static_cast<vector_mp_obj_t *>(vector_mp_get(args[1]));
+    if (!size_vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for size"));
-    vector_mp_obj_t *size_vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_size));
     Vector size(size_vec->x, size_vec->y, size_vec->z, size_vec->integer);
     self->size_obj = args[1];
 
@@ -274,10 +273,9 @@ mp_obj_t level_mp_set_size(mp_obj_t self_in, mp_obj_t size_obj)
 {
     level_mp_obj_t *self = static_cast<level_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     Level *ctx = level_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(size_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(size_obj));
+    if (!vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
     ctx->size.x = vec->x;
     ctx->size.y = vec->y;
     ctx->size.z = vec->z;
@@ -347,10 +345,9 @@ mp_obj_t level_mp_render_3d_sprite(size_t n_args, const mp_obj_t *args)
     Sprite3D *sprite = nullptr;
     Vector player_pos;
     {
-        mp_obj_t native_vec = mp_obj_cast_to_native_base(args[2], MP_OBJ_FROM_PTR(&vector_mp_type));
-        if (native_vec == MP_OBJ_NULL)
+        vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(args[2]));
+        if (!vec)
             mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-        vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
         player_pos.x = vec->x;
         player_pos.y = vec->y;
         player_pos.z = vec->z;
@@ -358,10 +355,9 @@ mp_obj_t level_mp_render_3d_sprite(size_t n_args, const mp_obj_t *args)
     }
     Vector player_dir;
     {
-        mp_obj_t native_vec = mp_obj_cast_to_native_base(args[3], MP_OBJ_FROM_PTR(&vector_mp_type));
-        if (native_vec == MP_OBJ_NULL)
+        vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(args[3]));
+        if (!vec)
             mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-        vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
         player_dir.x = vec->x;
         player_dir.y = vec->y;
         player_dir.z = vec->z;

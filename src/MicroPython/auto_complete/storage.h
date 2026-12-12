@@ -25,6 +25,12 @@ static inline size_t storage_read(const char *file_path, char *buffer, size_t bu
 #include "../sd/fat32.h"
 #endif
 
+#include "../log/log_mp.h"
+
+#ifndef PRINT
+#define PRINT(...) LOG_MESSAGE(__VA_ARGS__)
+#endif
+
     static inline size_t storage_read(const char *file_path, char *buffer, size_t buffer_size)
     {
         if (!fat32_is_mounted())
@@ -32,7 +38,7 @@ static inline size_t storage_read(const char *file_path, char *buffer, size_t bu
             fat32_error_t err = fat32_mount();
             if (err != FAT32_OK)
             {
-                printf("Failed to mount SD card: %s\n", fat32_error_string(err));
+                PRINT("Failed to mount SD card: %s\n", fat32_error_string(err));
                 return 0;
             }
         }
@@ -40,7 +46,7 @@ static inline size_t storage_read(const char *file_path, char *buffer, size_t bu
         fat32_error_t err = fat32_open(&file, file_path);
         if (err != FAT32_OK)
         {
-            printf("Failed to open file for reading: %s\n", fat32_error_string(err));
+            PRINT("Failed to open file for reading: %s\n", fat32_error_string(err));
             return 0;
         }
         size_t bytes_read = 0;

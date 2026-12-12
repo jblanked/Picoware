@@ -3,12 +3,18 @@
 static bool initialized = false;
 static const float conversion_factor = 3.3f / (1 << 12) * 2;
 
+#include "../log/log_mp.h"
+
+#ifndef PRINT
+#define PRINT(...) LOG_MESSAGE(__VA_ARGS__)
+#endif
+
 // get battery percentage based on voltage
 uint8_t battery_get_percentage()
 {
     if (!initialized)
     {
-        printf("Battery not initialized. Call battery_init() first.\n");
+        PRINT("Battery not initialized. Call battery_init() first.\n");
         return 0;
     }
     int voltage = battery_get_voltage();
@@ -25,7 +31,7 @@ int battery_get_voltage()
 {
     if (!initialized)
     {
-        printf("Battery not initialized. Call battery_init() first.\n");
+        PRINT("Battery not initialized. Call battery_init() first.\n");
         return 0;
     }
     uint16_t result = adc_read();
@@ -49,7 +55,7 @@ uint16_t battery_read(void)
 {
     if (!initialized)
     {
-        printf("Battery not initialized. Call battery_init() first.\n");
+        PRINT("Battery not initialized. Call battery_init() first.\n");
         return 0;
     }
     return adc_read();

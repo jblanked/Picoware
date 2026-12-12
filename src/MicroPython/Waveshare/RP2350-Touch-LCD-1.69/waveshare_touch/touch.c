@@ -1,4 +1,9 @@
 #include "touch.h"
+#include "../../../log/log_mp.h"
+
+#ifndef PRINT
+#define PRINT(...) LOG_MESSAGE(__VA_ARGS__)
+#endif
 
 static bool initialized = false;
 static volatile bool touch_irq_flag = false;
@@ -126,7 +131,7 @@ bool touch_init(void)
 
     if (touch_read(TOUCH_CHIP_ID) != 0xB5) // who am I
     {
-        printf("Error: CST816 Not Detected.\r\n");
+        PRINT("Error: CST816 Not Detected.\r\n");
         return false;
     }
 

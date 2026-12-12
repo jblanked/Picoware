@@ -1,5 +1,10 @@
 #include "touch.h"
 #include "py/mphal.h"
+#include "../../../log/log_mp.h"
+
+#ifndef PRINT
+#define PRINT(...) LOG_MESSAGE(__VA_ARGS__)
+#endif
 
 static bool initialized = false;
 static int last_time = 0;
@@ -54,7 +59,7 @@ bool touch_init(uint8_t mode)
 
     if (touch_read(TOUCH_CHIP_ID) != 0xB5) // who am I
     {
-        printf("Error: CST816T Not Detected.\r\n");
+        PRINT("Error: CST816T Not Detected.\r\n");
         return false;
     }
 

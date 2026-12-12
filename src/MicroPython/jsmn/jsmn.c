@@ -516,9 +516,9 @@ char *get_json_value(const char *key, const char *json_data)
     {
         JSMN_LOG_INFO("JSMM.H", "JSON data is NULL");
     }
-    char warning[128];
-    snprintf(warning, sizeof(warning), "Failed to find the key \"%s\" in the JSON.", key);
-    JSMN_LOG_INFO("JSMM.H", warning);
+    // char warning[128];
+    // snprintf(warning, sizeof(warning), "Failed to find the key \"%s\" in the JSON.", key);
+    // JSMN_LOG_INFO("JSMM.H", warning);
     return NULL; // Return NULL if something goes wrong
 }
 

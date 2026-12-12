@@ -532,6 +532,7 @@ void PicoGTA::endGame()
 {
     shouldExit = true;
     isGameRunning = false;
+    HTTP_WEBSOCKET_STOP();
 }
 
 bool PicoGTA::initDraw()
@@ -1047,8 +1048,6 @@ void PicoGTA::update()
         resetInput();
         return;
     }
-
-    updateMultiplayer();
 
     tickWorld();
 
@@ -3842,7 +3841,7 @@ void PicoGTA::pollMultiplayerHttp()
     serverError[0] = '\0';
     getServerError(response, serverError, sizeof(serverError));
     if (hasResponse)
-        printf("Server response: %s\n", response);
+        ENGINE_LOG_INFO("Server response: %s\n", response);
 
     if (action == REQUEST_REMOVE)
     {

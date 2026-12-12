@@ -5,8 +5,6 @@
 #include "pico-game-engine/engine/level.hpp"
 #include "pico-game-engine/engine/entity.hpp"
 
-static Draw *g_draw_ctx = nullptr;
-
 static inline Level *level_get_context(level_mp_obj_t *self)
 {
     return static_cast<Level *>(self->context);
@@ -16,7 +14,7 @@ void level_mp_print(const mp_print_t *print, mp_obj_t self_in, mp_print_kind_t k
 {
     (void)kind;
     level_mp_obj_t *self = static_cast<level_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (self->freed)
+    if (!self || self->freed)
         return;
     Level *ctx = level_get_context(self);
     mp_print_str(print, "Level(");
@@ -101,9 +99,6 @@ mp_obj_t level_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw
     game_mp_obj_t *game_mp = static_cast<game_mp_obj_t *>(MP_OBJ_TO_PTR(native_game));
     Game *game_ctx = static_cast<Game *>(game_mp->context);
 
-    if (g_draw_ctx == nullptr)
-        g_draw_ctx = game_ctx->draw;
-
     // pointers to start and stop functions (optional)
     self->start = mp_const_none;
     self->stop = mp_const_none;
@@ -126,7 +121,9 @@ mp_obj_t level_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw
         }
     }
     // Create the C++ Level — all state lives in this single context
-    self->context = new Level(name_buf, size, game_ctx, start_func, stop_func);
+    self->context = ENGINE_MEM_NEW Level(name_buf, size, game_ctx, start_func, stop_func);
+    if (!self->context)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Failed to allocate Level"));
 
     return MP_OBJ_FROM_PTR(self);
 }
@@ -136,32 +133,15 @@ mp_obj_t level_mp_del(mp_obj_t self_in)
     level_mp_obj_t *self = static_cast<level_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     if (!self)
         return mp_const_none;
-    if (self->freed)
-    {
-        return mp_const_none;
-    }
     Level *ctx = level_get_context(self);
     if (ctx)
-    {
-        // Free the name buffer we allocated in make_new
-        if (ctx->name != NULL)
-        {
-            m_free(const_cast<char *>(ctx->name));
-            ctx->name = NULL;
-        }
-        delete ctx;
-    }
+        ctx->name = NULL;
+    ctx = nullptr;
     self->context = nullptr;
     self->freed = true;
     self->start = mp_const_none;
     self->stop = mp_const_none;
     self->size_obj = MP_OBJ_NULL;
-    if (g_draw_ctx)
-    {
-        // just set to null
-        // game deletes this
-        g_draw_ctx = nullptr;
-    }
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(level_mp_del_obj, level_mp_del);
@@ -169,10 +149,6 @@ static MP_DEFINE_CONST_FUN_OBJ_1(level_mp_del_obj, level_mp_del);
 void level_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
 {
     level_mp_obj_t *self = static_cast<level_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (self->freed)
-    {
-        return;
-    }
     if (destination[0] == MP_OBJ_NULL)
     {
         // Load attributes
@@ -364,10 +340,6 @@ static MP_DEFINE_CONST_FUN_OBJ_2(level_mp_get_entity_obj, level_mp_get_entity);
 
 mp_obj_t level_mp_render_3d_sprite(size_t n_args, const mp_obj_t *args)
 {
-    if (g_draw_ctx == nullptr)
-    {
-        mp_raise_ValueError(MP_ERROR_TEXT("Draw context is null"));
-    }
     // Arguments: self, path (char *) or Sprite3D, player_pos (Vector), player_dir (Vector), view_height, clamp (bool - optional/false), wireframe (bool - optional/false), drawShadow (bool - optional/false)
     level_mp_obj_t *self = static_cast<level_mp_obj_t *>(MP_OBJ_TO_PTR(args[0]));
     Level *ctx = level_get_context(self);
@@ -414,7 +386,7 @@ mp_obj_t level_mp_render_3d_sprite(size_t n_args, const mp_obj_t *args)
     if (mp_obj_is_str(args[1]))
     {
         path = mp_obj_str_get_str(args[1]);
-        ctx->render3DSprite(path, g_draw_ctx, player_pos, player_dir, view_height, clamp, wireframe, drawShadow);
+        ctx->render3DSprite(path, ctx->getDraw(), player_pos, player_dir, view_height, clamp, wireframe, drawShadow);
     }
     else
     {
@@ -425,7 +397,7 @@ mp_obj_t level_mp_render_3d_sprite(size_t n_args, const mp_obj_t *args)
         if (wrapper->freed || !wrapper->context)
             mp_raise_ValueError(MP_ERROR_TEXT("expected live Sprite3D"));
         sprite = static_cast<Sprite3D *>(wrapper->context);
-        ctx->render3DSprite(sprite, g_draw_ctx, player_pos, player_dir, view_height, clamp, drawShadow);
+        ctx->render3DSprite(sprite, ctx->getDraw(), player_pos, player_dir, view_height, clamp, drawShadow);
     }
     return mp_const_none;
 }

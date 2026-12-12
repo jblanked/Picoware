@@ -4,6 +4,7 @@
 #include "image_mp.h"
 #include "billboard_mp.h"
 #include "pico-game-engine/engine/entity.hpp"
+#include "memory.h"
 #include ENGINE_LOG_INCLUDE
 
 static inline Entity *entity_get_context(entity_mp_obj_t *self)
@@ -417,12 +418,15 @@ mp_obj_t entity_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
     }
 
     // Create the C++ Entity
-    self->context = new Entity(
+    self->context = ENGINE_MEM_NEW Entity(
         name_buf, entity_type, position, size,
         sprite_data, sprite_left_data, sprite_right_data,
         start_func, stop_func, update_func,
         render_func, collision_func,
         is_8bit, s3d_type, s3d_color);
+
+    if (!self->context)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("unable to allocate Entity"));
 
     Entity *ctx = entity_get_context(self);
     self->old_position_obj = vector_mp_init(ctx->old_position.x, ctx->old_position.y, ctx->old_position.z, ctx->old_position.integer);
@@ -440,20 +444,10 @@ mp_obj_t entity_mp_del(mp_obj_t self_in)
     entity_mp_obj_t *self = static_cast<entity_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     if (!self)
         return mp_const_none;
-    if (self->freed)
-    {
-        return mp_const_none;
-    }
     Entity *ctx = entity_get_context(self);
     if (ctx)
-    {
-        if (ctx->name != NULL)
-        {
-            m_free(const_cast<char *>(ctx->name));
-            ctx->name = NULL;
-        }
-        delete ctx;
-    }
+        ctx->name = NULL;
+    ctx = nullptr;
     self->context = nullptr;
     self->start = mp_const_none;
     self->stop = mp_const_none;
@@ -478,10 +472,6 @@ static MP_DEFINE_CONST_FUN_OBJ_1(entity_mp_del_obj, entity_mp_del);
 void entity_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
 {
     entity_mp_obj_t *self = static_cast<entity_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (self->freed)
-    {
-        return;
-    }
     if (destination[0] == MP_OBJ_NULL)
     {
         // Load attributes

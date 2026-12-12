@@ -48,7 +48,9 @@ mp_obj_t camera_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
     camera_mp_obj_t *self = mp_obj_malloc_with_finaliser(camera_mp_obj_t, &camera_mp_type);
     self->base.type = &camera_mp_type;
     //
-    self->context = new Camera();
+    self->context = ENGINE_MEM_NEW Camera();
+    if (!self->context)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("unable to allocate Camera"));
     Camera *ctx = camera_get_context(self);
     self->position_obj = MP_OBJ_NULL;
     self->direction_obj = MP_OBJ_NULL;
@@ -108,11 +110,10 @@ mp_obj_t camera_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
 mp_obj_t camera_mp_del(mp_obj_t self_in)
 {
     camera_mp_obj_t *self = static_cast<camera_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (!self || self->freed)
+    if (!self)
         return mp_const_none;
     Camera *ctx = camera_get_context(self);
-    if (ctx)
-        delete ctx;
+    ctx = nullptr;
     self->context = nullptr;
     self->freed = true;
     self->position_obj = MP_OBJ_NULL;
@@ -125,10 +126,6 @@ static MP_DEFINE_CONST_FUN_OBJ_1(camera_mp_del_obj, camera_mp_del);
 void camera_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
 {
     camera_mp_obj_t *self = static_cast<camera_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (self->freed)
-    {
-        return;
-    }
     if (destination[0] == MP_OBJ_NULL)
     {
         Camera *ctx = camera_get_context(self);

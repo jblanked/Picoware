@@ -72,30 +72,33 @@ mp_obj_t image_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw
     Image *ctx = nullptr;
     if (has_psram_address && has_psram_mask_address)
     {
-        ctx = new Image(size, (uint32_t)mp_obj_get_int(args[5]), (uint32_t)mp_obj_get_int(args[6]));
+        ctx = ENGINE_MEM_NEW Image(size, (uint32_t)mp_obj_get_int(args[5]), (uint32_t)mp_obj_get_int(args[6]));
     }
     else if (has_psram_address)
     {
-        ctx = new Image(size, is_8bit, (uint32_t)mp_obj_get_int(args[5]));
+        ctx = ENGINE_MEM_NEW Image(size, is_8bit, (uint32_t)mp_obj_get_int(args[5]));
     }
     else
     {
-        ctx = new Image(size, is_8bit);
+        ctx = ENGINE_MEM_NEW Image(size, is_8bit);
     }
 
     if (!has_psram_address && has_data && !ctx->setData(data_info.buf, data_info.len))
     {
-        delete ctx;
+        ENGINE_MEM_DELETE ctx;
+        ctx = nullptr;
         mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("unable to copy image pixels"));
     }
     if (!has_psram_address && path[0] != '\0' && !ctx->setPath(path))
     {
-        delete ctx;
+        ENGINE_MEM_DELETE ctx;
+        ctx = nullptr;
         mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("unable to copy image path"));
     }
     if (!has_psram_mask_address && has_mask && !ctx->setMask(static_cast<const uint8_t *>(mask_info.buf), mask_info.len))
     {
-        delete ctx;
+        ENGINE_MEM_DELETE ctx;
+        ctx = nullptr;
         mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("unable to copy image mask"));
     }
 
@@ -109,13 +112,8 @@ mp_obj_t image_mp_del(mp_obj_t self_in)
     image_mp_obj_t *self = static_cast<image_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     if (!self)
         return mp_const_none;
-    if (self->freed)
-    {
-        return mp_const_none;
-    }
     Image *ctx = image_get_context(self);
-    if (ctx)
-        delete ctx;
+    ctx = nullptr;
     self->context = nullptr;
     self->freed = true;
     self->size_obj = MP_OBJ_NULL;
@@ -126,10 +124,6 @@ static MP_DEFINE_CONST_FUN_OBJ_1(image_mp_del_obj, image_mp_del);
 void image_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
 {
     image_mp_obj_t *self = static_cast<image_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (self->freed)
-    {
-        return;
-    }
     if (destination[0] == MP_OBJ_NULL)
     {
         // Load attributes

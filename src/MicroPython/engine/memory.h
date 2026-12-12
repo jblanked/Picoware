@@ -37,7 +37,15 @@ extern "C"
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmismatched-new-delete"
 
-inline void *operator new(std::size_t size)
+// The RP2 SDK also defines global new/delete using the C heap. Keep both
+// sides of engine allocations on the MicroPython heap even in size builds.
+#if defined(PICO_RP2040) || defined(PICO_RP2350)
+#define ENGINE_ALLOC_INLINE inline MP_ALWAYSINLINE
+#else
+#define ENGINE_ALLOC_INLINE inline
+#endif
+
+ENGINE_ALLOC_INLINE void *operator new(std::size_t size)
 {
     if (mp_allocator_ready())
     {
@@ -46,7 +54,7 @@ inline void *operator new(std::size_t size)
     return std::malloc(size);
 }
 
-inline void *operator new[](std::size_t size)
+ENGINE_ALLOC_INLINE void *operator new[](std::size_t size)
 {
     if (mp_allocator_ready())
     {
@@ -55,7 +63,7 @@ inline void *operator new[](std::size_t size)
     return std::malloc(size);
 }
 
-inline void operator delete(void *p) noexcept
+ENGINE_ALLOC_INLINE void operator delete(void *p) noexcept
 {
     if (p)
     {
@@ -70,7 +78,7 @@ inline void operator delete(void *p) noexcept
     }
 }
 
-inline void operator delete[](void *p) noexcept
+ENGINE_ALLOC_INLINE void operator delete[](void *p) noexcept
 {
     if (p)
     {
@@ -85,7 +93,7 @@ inline void operator delete[](void *p) noexcept
     }
 }
 
-inline void operator delete(void *p, std::size_t) noexcept
+ENGINE_ALLOC_INLINE void operator delete(void *p, std::size_t) noexcept
 {
     if (p)
     {
@@ -100,7 +108,7 @@ inline void operator delete(void *p, std::size_t) noexcept
     }
 }
 
-inline void operator delete[](void *p, std::size_t) noexcept
+ENGINE_ALLOC_INLINE void operator delete[](void *p, std::size_t) noexcept
 {
     if (p)
     {
@@ -114,5 +122,7 @@ inline void operator delete[](void *p, std::size_t) noexcept
         }
     }
 }
+
+#undef ENGINE_ALLOC_INLINE
 #pragma GCC diagnostic pop
 #endif

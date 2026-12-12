@@ -21,7 +21,8 @@ extern "C"
     typedef struct
     {
         mp_obj_base_t base;
-        void *context; // Game* in C++
+        void *context;  // Game* in C++
+        void *draw_ctx; // Draw* in C++
         bool freed;
         mp_obj_t start;
         mp_obj_t stop;

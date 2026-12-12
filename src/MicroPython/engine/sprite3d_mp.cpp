@@ -10,7 +10,9 @@ mp_obj_t sprite3d_mp_init(void *context, bool psramAllowed)
 {
     sprite3d_mp_obj_t *sprite3d = mp_obj_malloc_with_finaliser(sprite3d_mp_obj_t, &sprite3d_mp_type);
     sprite3d->base.type = &sprite3d_mp_type;
-    sprite3d->context = context ? context : new Sprite3D(psramAllowed);
+    sprite3d->context = context ? context : ENGINE_MEM_NEW Sprite3D(psramAllowed);
+    if (!sprite3d->context)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("unable to allocate Sprite3D"));
     sprite3d->freed = false;
     Sprite3D *ctx = sprite3d_get_context(sprite3d);
     Vector pos = ctx->getPosition();
@@ -59,13 +61,8 @@ mp_obj_t sprite3d_mp_del(mp_obj_t self_in)
     sprite3d_mp_obj_t *self = static_cast<sprite3d_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     if (!self)
         return mp_const_none;
-    if (self->freed)
-    {
-        return mp_const_none;
-    }
     Sprite3D *ctx = sprite3d_get_context(self);
-    if (ctx)
-        delete ctx;
+    ctx = nullptr;
     self->context = nullptr;
     self->freed = true;
     self->position_obj = MP_OBJ_NULL;
@@ -167,7 +164,7 @@ mp_obj_t sprite3d_mp_get_triangle(mp_obj_t self_in, mp_obj_t index_obj)
 {
     sprite3d_mp_obj_t *self = static_cast<sprite3d_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     Sprite3D *ctx = sprite3d_get_context(self);
-    Triangle3D *triangle = new Triangle3D();
+    Triangle3D *triangle = m_new_obj_maybe(Triangle3D);
     if (!triangle)
         mp_raise_ValueError(MP_ERROR_TEXT("failed to allocate triangle"));
     mp_int_t index = mp_obj_get_int(index_obj);

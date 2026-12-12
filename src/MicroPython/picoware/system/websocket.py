@@ -609,7 +609,7 @@ class WebSocketAsync:
                 except Exception:
                     pass
                 self._ws = None
-            self.__close_thread()
+        self.__close_thread()
 
     def connect(self, passive: bool = False) -> bool:
         """Start the WebSocket connection in a separate thread.

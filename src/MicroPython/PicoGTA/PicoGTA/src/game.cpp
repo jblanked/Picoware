@@ -2590,8 +2590,8 @@ void PicoGTA::drawPlayerShadow(Draw *canvas, const Camera &camera, const Vector 
     const float ground = fminf(player->position.z, Landscape::ROAD_HEIGHT);
     const float castX = -light.x / light.y, castZ = -light.z / light.y;
     const Vector screen = canvas->getDisplaySize();
-    const size_t width = static_cast<size_t>(screen.x);
-    const size_t height = static_cast<size_t>(screen.y);
+    const int width = static_cast<int>(screen.x);
+    const int height = static_cast<int>(screen.y);
     const float vertical = (camera.height - ground) * height;
     const float near = 0.1f;
     // Merge the projected mesh edges into a single silhouette before blending.
@@ -3841,7 +3841,7 @@ void PicoGTA::pollMultiplayerHttp()
     serverError[0] = '\0';
     getServerError(response, serverError, sizeof(serverError));
     if (hasResponse)
-        ENGINE_LOG_INFO("Server response: %s\n", response);
+        ENGINE_LOG_INFO("Server response: %.200s\n", response);
 
     if (action == REQUEST_REMOVE)
     {

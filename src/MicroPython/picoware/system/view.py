@@ -71,7 +71,7 @@ class View(view.View):
                     self.active = True
                     return True
             except Exception as e:
-                self.__alert("Error starting view: %s" % str(e), view_manager)
+                self.__alert(e, view_manager)
                 self.active = False
                 return False
         return False
@@ -86,7 +86,7 @@ class View(view.View):
             try:
                 self._stop(view_manager)
             except Exception as e:
-                self.__alert("Error stopping view: %s" % str(e), view_manager)
+                self.__alert(e, view_manager)
         self.active = False
 
     def __run(self, view_manager):
@@ -99,6 +99,6 @@ class View(view.View):
             try:
                 self._run(view_manager)
             except Exception as e:
-                self.__alert("Error running view: %s" % str(e), view_manager)
+                self.__alert(e, view_manager)
                 self.active = False
                 view_manager.back()

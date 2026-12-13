@@ -1,0 +1,35 @@
+{
+  "app_name": "Picoware Zero",
+  "package_name": "picoware_zero",
+  "version": "2.7.0",
+  "description": "Picoware Zero application for the M5Stack Linux handheld.",
+  "store": {
+    "summary": "Picoware Zero shell that hosts the full Picoware simulator.",
+    "description": "Picoware Zero platform application built on the CardputerZero template: the native LVGL shell launches the Picoware runtime, renders simulator frames on a canvas and forwards the keyboard, with screenshot capture, themes and a key help popup.",
+    "categories": [
+      "System Tools",
+      "Development"
+    ],
+    "screenshots": [
+      "screenshot/app-simulator-dark-darwin.png",
+      "screenshot/app-simulator-light-darwin.png"
+    ],
+    "icon": "assets/images/picoware.png",
+    "license": "MIT",
+    "source_repo": "https://github.com/jblanked/Picoware",
+    "author": {
+      "github": "jblanked",
+      "display_name": "JBlanked"
+    },
+    "share_code": "PCZW",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": true,
+      "additional_hardware": false,
+      "background_service": true,
+      "external_display": false
+    }
+  }
+}

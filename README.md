@@ -64,6 +64,7 @@ Open-source custom firmware for PicoCalc, Cardputer ADV, Flipper Zero, POOM, and
 - [Waveshare ESP32-C6 2.06inch Touch Watch](https://www.waveshare.com/esp32-c6-touch-amoled-2.06.htm)
 - [PicoDuo](https://github.com/jblanked/PicoDuo)
 - [POOM](https://poom.stellar-iot.com)
+- [M5Stack Cardputer Zero](https://github.com/jblanked/Picoware/tree/main/guides/CardputerZero.md)
 
 ### Related Videos
 - JBlanked (PicoCalc Playlist): [https://www.youtube.com/playlist?list=PLSRet1BCVgXhDNONa1T-1OIDoSibsF_ey](https://www.youtube.com/playlist?list=PLSRet1BCVgXhDNONa1T-1OIDoSibsF_ey)

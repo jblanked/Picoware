@@ -20,6 +20,7 @@ BOARD_WAVESHARE_C6_2_06 = 18
 BOARD_CROWPANEL_WATCH_2_01 = 19
 BOARD_WAVESHARE_C5_3_5 = 20
 BOARD_PICOCALC_ESP32_P4 = 21
+BOARD_CARDPUTER_ZERO = 22
 
 _BOARD_NAMES = (
     "PicoCalc - Pico",
@@ -44,6 +45,7 @@ _BOARD_NAMES = (
     "CrowPanel Watch 2.01",
     "Waveshare C5 3.5",
     "PicoCalc - ESP32-P4",
+    "Cardputer Zero",
 )
 
 _DISPLAY_SIZES = (
@@ -69,10 +71,12 @@ _DISPLAY_SIZES = (
     (240, 296),
     (320, 480),
     (320, 320),
+    (320, 170),
 )
 
 try:
     import sim_runtime
+
     _name = str(sim_runtime.board).lower().replace("_", "-")
 except Exception:
     _name = "picocalc-pico2w"
@@ -85,11 +89,23 @@ elif _name in ("picocalc-esp32-p4", "picocalc-esp32p4"):
     BOARD_ID = BOARD_PICOCALC_ESP32_P4
 elif _name == "picocalc-pico2":
     BOARD_ID = BOARD_PICOCALC_PICO_2
-elif _name in ("waveshare-1.28-rp2350", "waveshare-1-28-rp2350", "waveshare-128-rp2350"):
+elif _name in (
+    "waveshare-1.28-rp2350",
+    "waveshare-1-28-rp2350",
+    "waveshare-128-rp2350",
+):
     BOARD_ID = BOARD_WAVESHARE_1_28_RP2350
-elif _name in ("waveshare-1.43-rp2350", "waveshare-1-43-rp2350", "waveshare-143-rp2350"):
+elif _name in (
+    "waveshare-1.43-rp2350",
+    "waveshare-1-43-rp2350",
+    "waveshare-143-rp2350",
+):
     BOARD_ID = BOARD_WAVESHARE_1_43_RP2350
-elif _name in ("waveshare-3.49-rp2350", "waveshare-3-49-rp2350", "waveshare-349-rp2350"):
+elif _name in (
+    "waveshare-3.49-rp2350",
+    "waveshare-3-49-rp2350",
+    "waveshare-349-rp2350",
+):
     BOARD_ID = BOARD_WAVESHARE_3_49_RP2350
 elif _name in ("picocalc-pimoroni-2w", "pimoroni-2w"):
     BOARD_ID = BOARD_PICOCALC_PIMORONI_2W
@@ -97,7 +113,14 @@ elif _name in ("crowpanel-10.1", "crowpanel-10-1", "crowpanel"):
     BOARD_ID = BOARD_CROWPANEL_10_1
 elif _name in ("cardputer", "cardputer-original"):
     BOARD_ID = BOARD_CARDPUTER
-elif _name in ("waveshare-2.06-esp32s3", "waveshare-2-06-esp32s3", "waveshare-206-esp32s3", "waveshare-2.06"):
+elif _name in ("cardputer-zero", "cardputer_zero"):
+    BOARD_ID = BOARD_CARDPUTER_ZERO
+elif _name in (
+    "waveshare-2.06-esp32s3",
+    "waveshare-2-06-esp32s3",
+    "waveshare-206-esp32s3",
+    "waveshare-2.06",
+):
     BOARD_ID = BOARD_WAVESHARE_2_06
 elif _name in ("waveshare-c6-2.06", "waveshare-c6-2-06"):
     BOARD_ID = BOARD_WAVESHARE_C6_2_06
@@ -115,23 +138,164 @@ elif _name in ("desktop", "unix"):
     BOARD_ID = BOARD_DESKTOP
 elif _name in ("flipper-zero", "flipper"):
     BOARD_ID = BOARD_FLIPPER_ZERO
-elif _name in ("waveshare-1.69-rp2350", "waveshare-1-69-rp2350", "waveshare-169-rp2350"):
+elif _name in (
+    "waveshare-1.69-rp2350",
+    "waveshare-1-69-rp2350",
+    "waveshare-169-rp2350",
+):
     BOARD_ID = BOARD_WAVESHARE_1_69_RP2350
 else:
     BOARD_ID = BOARD_PICOCALC_PICO_2W
 
-BOARD_HAS_PSRAM = 1 if BOARD_ID in (BOARD_PICOCALC_ESP32_P4, BOARD_PICOCALC_PICO_2, BOARD_PICOCALC_PICO_2W, BOARD_PICOCALC_PIMORONI_2W, BOARD_POOM) else 0
-BOARD_HAS_SD = 0 if BOARD_ID in (BOARD_WAVESHARE_1_28_RP2350, BOARD_WAVESHARE_1_69_RP2350, BOARD_CROWPANEL_10_1, BOARD_WAVESHARE_C6_2_06) else 1
-BOARD_HAS_TOUCH = 1 if BOARD_ID in (BOARD_WAVESHARE_1_28_RP2350, BOARD_WAVESHARE_1_43_RP2350, BOARD_WAVESHARE_1_69_RP2350, BOARD_WAVESHARE_3_49_RP2350, BOARD_CROWPANEL_10_1, BOARD_WAVESHARE_2_06, BOARD_WAVESHARE_C6_2_06, BOARD_PANCAKE, BOARD_WAVESHARE_C5_3_5, BOARD_V8) else 0
-BOARD_HAS_WIFI = 1 if BOARD_ID in (BOARD_PICOCALC_ESP32_P4, BOARD_PICOCALC_PICOW, BOARD_PICOCALC_PICO_2W, BOARD_PICOCALC_PIMORONI_2W, BOARD_CARDPUTER, BOARD_WAVESHARE_2_06, BOARD_WAVESHARE_C6_2_06, BOARD_PANCAKE, BOARD_WAVESHARE_C5_3_5, BOARD_V8, BOARD_FLIPPER_ZERO, BOARD_DESKTOP, BOARD_PICO_DUO, BOARD_POOM) else 0
-BOARD_HAS_AUDIO = 1 if BOARD_ID in (BOARD_PICOCALC_ESP32_P4, BOARD_PICOCALC_PICO, BOARD_PICOCALC_PICOW, BOARD_PICOCALC_PICO_2, BOARD_PICOCALC_PICO_2W, BOARD_PICOCALC_PIMORONI_2W, BOARD_WAVESHARE_C5_3_5, BOARD_DESKTOP, BOARD_CARDPUTER, BOARD_POOM, BOARD_WAVESHARE_2_06, BOARD_WAVESHARE_C6_2_06) else 0
-BOARD_HAS_BLUETOOTH = 1 if BOARD_ID in (BOARD_PICOCALC_ESP32_P4, BOARD_PICOCALC_PICOW, BOARD_PICOCALC_PICO_2W, BOARD_PICOCALC_PIMORONI_2W, BOARD_CARDPUTER, BOARD_WAVESHARE_2_06, BOARD_WAVESHARE_C6_2_06, BOARD_PANCAKE, BOARD_WAVESHARE_C5_3_5, BOARD_V8, BOARD_FLIPPER_ZERO, BOARD_PICO_DUO, BOARD_POOM) else 0
+BOARD_HAS_PSRAM = (
+    1
+    if BOARD_ID
+    in (
+        BOARD_PICOCALC_ESP32_P4,
+        BOARD_PICOCALC_PICO_2,
+        BOARD_PICOCALC_PICO_2W,
+        BOARD_PICOCALC_PIMORONI_2W,
+        BOARD_POOM,
+    )
+    else 0
+)
+BOARD_HAS_SD = (
+    0
+    if BOARD_ID
+    in (
+        BOARD_WAVESHARE_1_28_RP2350,
+        BOARD_WAVESHARE_1_69_RP2350,
+        BOARD_CROWPANEL_10_1,
+        BOARD_WAVESHARE_C6_2_06,
+    )
+    else 1
+)
+BOARD_HAS_TOUCH = (
+    1
+    if BOARD_ID
+    in (
+        BOARD_WAVESHARE_1_28_RP2350,
+        BOARD_WAVESHARE_1_43_RP2350,
+        BOARD_WAVESHARE_1_69_RP2350,
+        BOARD_WAVESHARE_3_49_RP2350,
+        BOARD_CROWPANEL_10_1,
+        BOARD_WAVESHARE_2_06,
+        BOARD_WAVESHARE_C6_2_06,
+        BOARD_PANCAKE,
+        BOARD_WAVESHARE_C5_3_5,
+        BOARD_V8,
+    )
+    else 0
+)
+BOARD_HAS_WIFI = (
+    1
+    if BOARD_ID
+    in (
+        BOARD_PICOCALC_ESP32_P4,
+        BOARD_PICOCALC_PICOW,
+        BOARD_PICOCALC_PICO_2W,
+        BOARD_PICOCALC_PIMORONI_2W,
+        BOARD_CARDPUTER,
+        BOARD_WAVESHARE_2_06,
+        BOARD_WAVESHARE_C6_2_06,
+        BOARD_PANCAKE,
+        BOARD_WAVESHARE_C5_3_5,
+        BOARD_V8,
+        BOARD_FLIPPER_ZERO,
+        BOARD_DESKTOP,
+        BOARD_PICO_DUO,
+        BOARD_POOM,
+        BOARD_CARDPUTER_ZERO,
+    )
+    else 0
+)
+BOARD_HAS_AUDIO = (
+    1
+    if BOARD_ID
+    in (
+        BOARD_PICOCALC_ESP32_P4,
+        BOARD_PICOCALC_PICO,
+        BOARD_PICOCALC_PICOW,
+        BOARD_PICOCALC_PICO_2,
+        BOARD_PICOCALC_PICO_2W,
+        BOARD_PICOCALC_PIMORONI_2W,
+        BOARD_WAVESHARE_C5_3_5,
+        BOARD_DESKTOP,
+        BOARD_CARDPUTER,
+        BOARD_POOM,
+        BOARD_WAVESHARE_2_06,
+        BOARD_WAVESHARE_C6_2_06,
+        BOARD_CARDPUTER_ZERO,
+    )
+    else 0
+)
+BOARD_HAS_BLUETOOTH = (
+    1
+    if BOARD_ID
+    in (
+        BOARD_PICOCALC_ESP32_P4,
+        BOARD_PICOCALC_PICOW,
+        BOARD_PICOCALC_PICO_2W,
+        BOARD_PICOCALC_PIMORONI_2W,
+        BOARD_CARDPUTER,
+        BOARD_WAVESHARE_2_06,
+        BOARD_WAVESHARE_C6_2_06,
+        BOARD_PANCAKE,
+        BOARD_WAVESHARE_C5_3_5,
+        BOARD_V8,
+        BOARD_FLIPPER_ZERO,
+        BOARD_PICO_DUO,
+        BOARD_POOM,
+    )
+    else 0
+)
 BOARD_HAS_IR = 1 if BOARD_ID in (BOARD_CARDPUTER, BOARD_FLIPPER_ZERO, BOARD_POOM) else 0
 BOARD_HAS_IR_RX = 1 if BOARD_ID in (BOARD_FLIPPER_ZERO, BOARD_POOM) else 0
 BOARD_HAS_RP2040 = 1 if BOARD_ID in (BOARD_PICOCALC_PICO, BOARD_PICOCALC_PICOW) else 0
-BOARD_HAS_RP2350 = 1 if BOARD_ID in (BOARD_PICOCALC_PICO_2, BOARD_PICOCALC_PICO_2W, BOARD_WAVESHARE_1_28_RP2350, BOARD_WAVESHARE_1_43_RP2350, BOARD_WAVESHARE_1_69_RP2350, BOARD_WAVESHARE_3_49_RP2350, BOARD_PICOCALC_PIMORONI_2W, BOARD_PICO_DUO) else 0
-BOARD_HAS_ESP32 = 1 if BOARD_ID in (BOARD_PICOCALC_ESP32_P4, BOARD_CROWPANEL_10_1, BOARD_CARDPUTER, BOARD_WAVESHARE_2_06, BOARD_WAVESHARE_C6_2_06, BOARD_PANCAKE, BOARD_WAVESHARE_C5_3_5, BOARD_V8, BOARD_POOM) else 0
-BOARD_HAS_PICOCALC = 1 if BOARD_ID in (BOARD_PICOCALC_ESP32_P4, BOARD_PICOCALC_PICO, BOARD_PICOCALC_PICOW, BOARD_PICOCALC_PICO_2, BOARD_PICOCALC_PICO_2W, BOARD_PICOCALC_PIMORONI_2W) else 0
+BOARD_HAS_RP2350 = (
+    1
+    if BOARD_ID
+    in (
+        BOARD_PICOCALC_PICO_2,
+        BOARD_PICOCALC_PICO_2W,
+        BOARD_WAVESHARE_1_28_RP2350,
+        BOARD_WAVESHARE_1_43_RP2350,
+        BOARD_WAVESHARE_1_69_RP2350,
+        BOARD_WAVESHARE_3_49_RP2350,
+        BOARD_PICOCALC_PIMORONI_2W,
+        BOARD_PICO_DUO,
+    )
+    else 0
+)
+BOARD_HAS_ESP32 = (
+    1
+    if BOARD_ID
+    in (
+        BOARD_PICOCALC_ESP32_P4,
+        BOARD_CROWPANEL_10_1,
+        BOARD_CARDPUTER,
+        BOARD_WAVESHARE_2_06,
+        BOARD_WAVESHARE_C6_2_06,
+        BOARD_PANCAKE,
+        BOARD_WAVESHARE_C5_3_5,
+        BOARD_V8,
+        BOARD_POOM,
+    )
+    else 0
+)
+BOARD_HAS_PICOCALC = (
+    1
+    if BOARD_ID
+    in (
+        BOARD_PICOCALC_ESP32_P4,
+        BOARD_PICOCALC_PICO,
+        BOARD_PICOCALC_PICOW,
+        BOARD_PICOCALC_PICO_2,
+        BOARD_PICOCALC_PICO_2W,
+        BOARD_PICOCALC_PIMORONI_2W,
+    )
+    else 0
+)
 BOARD_HAS_KEYBOARD = 1 if BOARD_HAS_PICOCALC or BOARD_ID == BOARD_CARDPUTER else 0
 
 
@@ -157,6 +321,8 @@ def get_device_name():
         return "ESP32-C5"
     if BOARD_ID in (BOARD_CARDPUTER, BOARD_WAVESHARE_2_06):
         return "ESP32-S3"
+    if BOARD_ID == BOARD_CARDPUTER_ZERO:
+        return "Cardputer Zero Linux"
     if BOARD_ID == BOARD_PICOCALC_PIMORONI_2W:
         return "Pimoroni Pico Plus 2 W"
     if BOARD_ID in (BOARD_PICOCALC_PICOW, BOARD_PICOCALC_PICO_2W):
@@ -249,6 +415,7 @@ def has_wifi(board_id):
         BOARD_DESKTOP,
         BOARD_PICO_DUO,
         BOARD_POOM,
+        BOARD_CARDPUTER_ZERO,
     )
 
 
@@ -285,6 +452,7 @@ def has_audio(board_id):
         BOARD_CARDPUTER,
         BOARD_POOM,
         BOARD_WAVESHARE_2_06,
+        BOARD_CARDPUTER_ZERO,
         BOARD_WAVESHARE_C6_2_06,
     )
 

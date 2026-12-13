@@ -33,6 +33,7 @@ Source: https://github.com/jblanked/Picoware
 #define BOARD_CROWPANEL_WATCH_2_01 19
 #define BOARD_WAVESHARE_C5_3_5 20
 #define BOARD_PICOCALC_ESP32_P4 21
+#define BOARD_CARDPUTER_ZERO 22
 
 #if defined(DESKTOP)
 #define BOARD_ID BOARD_DESKTOP
@@ -196,6 +197,15 @@ Source: https://github.com/jblanked/Picoware
 #define BOARD_HAS_WIFI 1      // has wifi
 #define BOARD_HAS_AUDIO 1     // has audio
 #define BOARD_HAS_BLUETOOTH 1 // has bluetooth
+#elif defined(CARDPUTER_ZERO)
+// Cardputer Zero (Linux aarch64)
+#define BOARD_ID BOARD_CARDPUTER_ZERO
+#define BOARD_HAS_PSRAM 0     // no psram
+#define BOARD_HAS_SD 1        // has sd card
+#define BOARD_HAS_TOUCH 0     // no touch
+#define BOARD_HAS_WIFI 1      // has wifi
+#define BOARD_HAS_AUDIO 1     // has audio
+#define BOARD_HAS_BLUETOOTH 0 // no bluetooth
 #elif defined CYW43_WL_GPIO_LED_PIN
 #define BOARD_HAS_PSRAM 1     // has psram
 #define BOARD_HAS_SD 1        // has sd card

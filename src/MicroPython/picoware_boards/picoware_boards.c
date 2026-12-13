@@ -62,6 +62,8 @@ mp_obj_t picoware_boards_get_current_name(void)
     return mp_obj_new_str("CrowPanel 10.1", strlen("CrowPanel 10.1"));
 #elif defined(PICOCALC_ESP32_P4)
     return mp_obj_new_str("PicoCalc - ESP32-P4", strlen("PicoCalc - ESP32-P4"));
+#elif defined(CARDPUTER_ZERO)
+    return mp_obj_new_str("Cardputer Zero", strlen("Cardputer Zero"));
 #elif defined(PIMORONI_PICO_PLUS2W_RP2350)
     // PicoCalc - Pimoroni 2 W
     return mp_obj_new_str("PicoCalc - Pimoroni", strlen("PicoCalc - Pimoroni"));
@@ -114,6 +116,8 @@ mp_obj_t picoware_boards_get_device_name(void)
     return mp_obj_new_str("ESP32-C6", strlen("ESP32-C6"));
 #elif defined(CARDPUTER) || defined(WAVESHARE_2_06)
     return mp_obj_new_str("ESP32-S3", strlen("ESP32-S3"));
+#elif defined(CARDPUTER_ZERO)
+    return mp_obj_new_str("Cardputer Zero Linux", strlen("Cardputer Zero Linux"));
 #elif defined(PICO_DUO)
     return mp_obj_new_str("Raspberry Pi Pico 2W", strlen("Raspberry Pi Pico 2W"));
 #elif defined(CYW43_WL_GPIO_LED_PIN)
@@ -205,6 +209,9 @@ mp_obj_t picoware_boards_get_name(mp_obj_t board_id_obj)
         snprintf(board_name, sizeof(board_name), "Desktop");
         break;
     case BOARD_PICO_DUO:
+    case BOARD_CARDPUTER_ZERO:
+        snprintf(board_name, sizeof(board_name), "Cardputer Zero");
+        break;
         snprintf(board_name, sizeof(board_name), "PicoDuo");
         break;
     default:
@@ -285,6 +292,10 @@ mp_obj_t picoware_boards_get_display_size(mp_obj_t board_id_obj)
         height = 502;
         break;
     case BOARD_DESKTOP:
+    case BOARD_CARDPUTER_ZERO:
+        width = 320;
+        height = 170;
+        break;
         width = 320;
         height = 320;
         break;

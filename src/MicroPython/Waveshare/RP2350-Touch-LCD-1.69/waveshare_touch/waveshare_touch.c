@@ -99,7 +99,6 @@ const mp_obj_module_t waveshare_touch_user_cmodule = {
 MP_REGISTER_MODULE(MP_QSTR_waveshare_touch, waveshare_touch_user_cmodule);
 
 static bool touch_input_pressed = false;
-static TouchVector last_touch_point = {0, 0};
 
 static int touch_input_map_point(uint16_t x, uint16_t y)
 {

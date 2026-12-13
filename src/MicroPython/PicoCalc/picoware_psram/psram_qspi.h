@@ -132,6 +132,13 @@ extern "C"
     // Low-level PIO write/read functions
     // =============================================================================
 
+    // Inline DMA busy-wait
+    __force_inline static void psram_qspi_dma_wait(uint channel)
+    {
+        while (dma_hw->ch[channel].ctrl_trig & DMA_CH0_CTRL_TRIG_BUSY_BITS)
+            tight_loop_contents();
+    }
+
     /**
      * @brief Write data to PIO TX FIFO using DMA (blocking)
      */
@@ -143,7 +150,7 @@ extern "C"
 
 #if defined(PSRAM_QSPI_USE_DMA)
         dma_channel_transfer_from_buffer_now(qspi->write_dma_chan, src, len);
-        dma_channel_wait_for_finish_blocking(qspi->write_dma_chan);
+        psram_qspi_dma_wait(qspi->write_dma_chan);
 #else
     io_rw_8 *txfifo = (io_rw_8 *)&qspi->pio->txf[qspi->sm];
     for (size_t i = 0; i < len; i++)
@@ -173,10 +180,10 @@ extern "C"
         {
             dma_channel_transfer_to_buffer_now(qspi->read_dma_chan, dst, dst_len);
         }
-        dma_channel_wait_for_finish_blocking(qspi->write_dma_chan);
+        psram_qspi_dma_wait(qspi->write_dma_chan);
         if (dst_len > 0)
         {
-            dma_channel_wait_for_finish_blocking(qspi->read_dma_chan);
+            psram_qspi_dma_wait(qspi->read_dma_chan);
         }
 #else
     // CPU-driven fallback

@@ -1,0 +1,17 @@
+#pragma once
+
+// left dpad
+#define PICO_DUO_BUTTON_LPAD_UP 17
+#define PICO_DUO_BUTTON_LPAD_DOWN 18
+#define PICO_DUO_BUTTON_LPAD_LEFT 16
+#define PICO_DUO_BUTTON_LPAD_RIGHT 15
+
+// middle
+#define PICO_DUO_BUTTON_A 13
+#define PICO_DUO_BUTTON_B 12
+
+// right dpad
+#define PICO_DUO_BUTTON_RPAD_UP 4
+#define PICO_DUO_BUTTON_RPAD_DOWN 7
+#define PICO_DUO_BUTTON_RPAD_LEFT 8
+#define PICO_DUO_BUTTON_RPAD_RIGHT 2

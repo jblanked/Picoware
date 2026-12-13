@@ -116,6 +116,7 @@ mkdir -p "$micropython_dir"/modules/PicoDuo
 # copy picoware modules file to micropython modules directory
 cp "$picoware_dir"/src/MicroPython/PicoDuo/picoware_modules.cmake "$micropython_dir"/modules/PicoDuo/picoware_modules.cmake
 cp -r "$picoware_dir"/src/MicroPython/PicoDuo/lcd "$micropython_dir"/modules/PicoDuo/lcd
+cp -r "$picoware_dir"/src/MicroPython/PicoDuo/uart_simple "$micropython_dir"/modules/PicoDuo/uart_simple
 
 # copy picoware_boards module
 cp -r "$picoware_dir"/src/MicroPython/picoware_boards "$micropython_dir"/modules/picoware_boards

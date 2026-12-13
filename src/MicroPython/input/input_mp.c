@@ -117,6 +117,7 @@ void input_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
     {
         switch (attribute)
         {
+        case MP_QSTR_was_capitalized:
         case MP_QSTR__was_capitalized:
             destination[0] = mp_obj_new_bool(self->was_capitalized);
             break;
@@ -137,6 +138,7 @@ void input_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
         switch (attribute)
         {
         case MP_QSTR_was_capitalized:
+        case MP_QSTR__was_capitalized:
             self->was_capitalized = mp_obj_is_true(destination[0]);
             destination[0] = MP_OBJ_NULL;
             break;

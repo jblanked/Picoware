@@ -88,7 +88,7 @@
 #define INPUT_MP_READ flipper_input_mp_read
 #elif defined(PICO_DUO)
 #define INPUT_MP_INCLUDE "input.h"
-#define INPUT_MP_DEINIT input_noop_deinit
-#define INPUT_MP_INIT input_noop_init
-#define INPUT_MP_READ input_noop_read
+#define INPUT_MP_DEINIT pico_duo_input_mp_deinit
+#define INPUT_MP_INIT pico_duo_input_mp_init
+#define INPUT_MP_READ pico_duo_input_mp_read
 #endif

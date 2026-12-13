@@ -24,12 +24,6 @@ idf_tools_dir="${IDF_TOOLS_PATH:-$HOME/.espressif}"
 
 cardputer_src_dir="$picoware_dir/src/MicroPython/Cardputer"
 output_dir="${CARDPUTER_OUTPUT_DIR:-$picoware_dir/builds/MicroPython}"
-export CARDPUTER_VARIANT="${CARDPUTER_VARIANT:-adv}"
-case "$CARDPUTER_VARIANT" in
-    adv) artifact_name="Picoware-Cardputer"; variant_cflags="" ;;
-    original) artifact_name="Picoware-Cardputer-Original"; variant_cflags="-DCARDPUTER_ORIGINAL" ;;
-    *) echo "ERROR: CARDPUTER_VARIANT must be adv or original"; exit 1 ;;
-esac
 build_dir="$micropython_dir/build-ESP32_GENERIC_S3"
 
 require_dir() {
@@ -98,12 +92,6 @@ if [ ! -d "$mspi_include_dir" ]; then
 fi
 
 mkdir -p "$output_dir"
-
-echo "Cleaning previous Cardputer outputs and build directory..."
-rm -f "$output_dir"/${artifact_name}.bin
-rm -f "$output_dir"/${artifact_name}-bootloader.bin
-rm -f "$output_dir"/${artifact_name}-partition-table.bin
-rm -rf "$build_dir"
 
 echo "Cleaning staged MicroPython modules..."
 for module_path in \
@@ -300,67 +288,92 @@ fi
 # shellcheck source=/dev/null
 source "$esp_idf_dir/export.sh"
 
-echo "Starting Cardputer firmware build..."
+echo "Starting Cardputer firmware builds (adv, then original)..."
 cd "$micropython_dir"
 
-# Keep ESP-IDF warnings from failing the build, keep legacy I2C API checks permissive,
-# and force the Cardputer board define for preprocess-only qstr generation paths.
-export EXTRA_CFLAGS="-Wno-maybe-uninitialized -Wno-error=maybe-uninitialized -DCONFIG_I2C_SKIP_LEGACY_CONFLICT_CHECK=1 -DCARDPUTER -DPBUF_POOL_SIZE=10 -DESP32 $variant_cflags"
+build_variant() {
+    local variant="$1"
+    local artifact_name variant_cflags
 
-make BOARD=ESP32_GENERIC_S3 \
-    USER_C_MODULES="$micropython_dir/modules/cardputer/micropython.cmake" \
-    clean
+    case "$variant" in
+        adv) artifact_name="Picoware-Cardputer"; variant_cflags="" ;;
+        original) artifact_name="Picoware-Cardputer-Original"; variant_cflags="-DCARDPUTER_ORIGINAL" ;;
+        *) echo "ERROR: unknown variant: $variant"; return 1 ;;
+    esac
 
-effective_sdkconfig="$build_dir/sdkconfig"
-if ! grep -q '^CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y$' "$micropython_dir/boards/ESP32_GENERIC_S3/sdkconfig.board" \
-    || ! grep -q '^CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"$' "$micropython_dir/boards/ESP32_GENERIC_S3/sdkconfig.board"; then
-    echo "ERROR: Cardputer sdkconfig defaults are missing expected flash/partition settings."
-    echo "Expected CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y and CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"partitions.csv\" in $micropython_dir/boards/ESP32_GENERIC_S3/sdkconfig.board"
-    exit 1
-fi
+    echo "Cleaning previous $variant outputs and build directory..."
+    rm -f "$output_dir/${artifact_name}.bin"
+    rm -f "$output_dir/${artifact_name}-bootloader.bin"
+    rm -f "$output_dir/${artifact_name}-partition-table.bin"
+    rm -rf "$build_dir"
 
-if [ -f "$effective_sdkconfig" ]; then
-    if ! grep -q '^CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y$' "$effective_sdkconfig" \
-        || ! grep -q '^CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"$' "$effective_sdkconfig"; then
-        echo "ERROR: Cardputer flash/partition overrides were not applied."
-        echo "Expected CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y and CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"partitions.csv\" in $effective_sdkconfig"
-        echo "Current effective values:"
-        grep -E 'CONFIG_ESPTOOLPY_FLASHSIZE|CONFIG_PARTITION_TABLE_CUSTOM_FILENAME|CONFIG_PARTITION_TABLE_FILENAME|CONFIG_SPIRAM_USE_MALLOC' "$effective_sdkconfig" || true
-        exit 1
+    # Keep ESP-IDF warnings from failing the build, keep legacy I2C API checks permissive,
+    # and force the Cardputer board define for preprocess-only qstr generation paths.
+    export EXTRA_CFLAGS="-Wno-maybe-uninitialized -Wno-error=maybe-uninitialized -DCONFIG_I2C_SKIP_LEGACY_CONFLICT_CHECK=1 -DCARDPUTER -DPBUF_POOL_SIZE=10 -DESP32 $variant_cflags"
+
+    echo "Building $artifact_name ($variant)..."
+    make BOARD=ESP32_GENERIC_S3 \
+        USER_C_MODULES="$micropython_dir/modules/cardputer/micropython.cmake" \
+        clean
+
+    effective_sdkconfig="$build_dir/sdkconfig"
+    if ! grep -q '^CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y$' "$micropython_dir/boards/ESP32_GENERIC_S3/sdkconfig.board" \
+        || ! grep -q '^CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"$' "$micropython_dir/boards/ESP32_GENERIC_S3/sdkconfig.board"; then
+        echo "ERROR: Cardputer sdkconfig defaults are missing expected flash/partition settings."
+        echo "Expected CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y and CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"partitions.csv\" in $micropython_dir/boards/ESP32_GENERIC_S3/sdkconfig.board"
+        return 1
     fi
-else
-    echo "Generated sdkconfig not present after clean; validation will rely on build output."
-fi
 
-make -j"${PICOWARE_BUILD_JOBS:-4}" BOARD=ESP32_GENERIC_S3 \
-    USER_C_MODULES="$micropython_dir/modules/cardputer/micropython.cmake"
+    if [ -f "$effective_sdkconfig" ]; then
+        if ! grep -q '^CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y$' "$effective_sdkconfig" \
+            || ! grep -q '^CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"$' "$effective_sdkconfig"; then
+            echo "ERROR: Cardputer flash/partition overrides were not applied."
+            echo "Expected CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y and CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"partitions.csv\" in $effective_sdkconfig"
+            echo "Current effective values:"
+            grep -E 'CONFIG_ESPTOOLPY_FLASHSIZE|CONFIG_PARTITION_TABLE_CUSTOM_FILENAME|CONFIG_PARTITION_TABLE_FILENAME|CONFIG_SPIRAM_USE_MALLOC' "$effective_sdkconfig" || true
+            return 1
+        fi
+    else
+        echo "Generated sdkconfig not present after clean; validation will rely on build output."
+    fi
 
-app_bin="$build_dir/micropython.bin"
-require_file "$app_bin"
-app_size_bytes="$(wc -c < "$app_bin" | tr -d '[:space:]')"
-if [ "$app_size_bytes" -ge "$factory_partition_size" ]; then
-    printf 'ERROR: firmware binary (%d bytes) does not fit factory partition (%d bytes).\n' "$app_size_bytes" "$factory_partition_size"
-    exit 1
-fi
+    make -j"${PICOWARE_BUILD_JOBS:-4}" BOARD=ESP32_GENERIC_S3 \
+        USER_C_MODULES="$micropython_dir/modules/cardputer/micropython.cmake"
 
-printf 'Firmware size check: %d / %d bytes used in factory app partition.\n' "$app_size_bytes" "$factory_partition_size"
+    app_bin="$build_dir/micropython.bin"
+    require_file "$app_bin"
+    app_size_bytes="$(wc -c < "$app_bin" | tr -d '[:space:]')"
+    if [ "$app_size_bytes" -ge "$factory_partition_size" ]; then
+        printf 'ERROR: firmware binary (%d bytes) does not fit factory partition (%d bytes).\n' "$app_size_bytes" "$factory_partition_size"
+        return 1
+    fi
 
-cp "$build_dir/micropython.bin" "$output_dir/${artifact_name}.bin"
+    printf 'Firmware size check: %d / %d bytes used in factory app partition.\n' "$app_size_bytes" "$factory_partition_size"
 
-if [ -f "$build_dir/bootloader/bootloader.bin" ]; then
-    cp "$build_dir/bootloader/bootloader.bin" "$output_dir/${artifact_name}-bootloader.bin"
-fi
+    cp "$build_dir/micropython.bin" "$output_dir/${artifact_name}.bin"
 
-if [ -f "$build_dir/partition_table/partition-table.bin" ]; then
-    cp "$build_dir/partition_table/partition-table.bin" "$output_dir/${artifact_name}-partition-table.bin"
-fi
+    if [ -f "$build_dir/bootloader/bootloader.bin" ]; then
+        cp "$build_dir/bootloader/bootloader.bin" "$output_dir/${artifact_name}-bootloader.bin"
+    fi
 
-echo "Cardputer build complete."
+    if [ -f "$build_dir/partition_table/partition-table.bin" ]; then
+        cp "$build_dir/partition_table/partition-table.bin" "$output_dir/${artifact_name}-partition-table.bin"
+    fi
+
+    echo "$artifact_name build complete."
+}
+
+build_variant adv
+build_variant original
+
+echo "Cardputer builds complete."
 echo "Artifacts:"
-echo "  $output_dir/${artifact_name}.bin"
-if [ -f "$output_dir/${artifact_name}-bootloader.bin" ]; then
-    echo "  $output_dir/${artifact_name}-bootloader.bin"
-fi
-if [ -f "$output_dir/${artifact_name}-partition-table.bin" ]; then
-    echo "  $output_dir/${artifact_name}-partition-table.bin"
-fi
+for artifact_name in Picoware-Cardputer Picoware-Cardputer-Original; do
+    echo "  $output_dir/${artifact_name}.bin"
+    if [ -f "$output_dir/${artifact_name}-bootloader.bin" ]; then
+        echo "  $output_dir/${artifact_name}-bootloader.bin"
+    fi
+    if [ -f "$output_dir/${artifact_name}-partition-table.bin" ]; then
+        echo "  $output_dir/${artifact_name}-partition-table.bin"
+    fi
+done

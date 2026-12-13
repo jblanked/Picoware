@@ -38,4 +38,3 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../websocket/micropython.cmake)
 
 # Game modules
 include(${CMAKE_CURRENT_LIST_DIR}/../../ghouls/micropython.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/../../PicoGTA/micropython.cmake)

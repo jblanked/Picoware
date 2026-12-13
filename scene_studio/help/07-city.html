@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Open the PicoGTA map or build a block</title></head>
+<body>
+<h1>Open the PicoGTA map or build a block</h1>
+<p>Use the <b>City</b> menu for levels that follow PicoGTA’s street grid. The layout spans X/Z −420 to +420. Major grid lines are 84 world units apart. A road segment connects two neighboring intersections, and a block can contain up to 20 building lots.</p>
+<h2>Open the full PicoGTA map</h2>
+<ol>
+<li>Choose <b>City → Open full PicoGTA map…</b>. On first use, select PicoGTA’s <b>src/assets</b> folder when prompted. If you have unsaved edits in your current scene, the editor offers to save them.</li>
+<li>Choose <b>2D Layout</b> in the view selector to see all 100 blocks. Zoom in with the wheel to select a building or road. Press <b>F6</b> to walk through the city from the player start near the center.</li>
+<li>Choose <b>File → Save as…</b> to keep the map as a <b>.picoscene</b>. Reopen that file to continue editing with its embedded models.</li>
+</ol>
+<p><img src="images/full-map.png" alt="The editor layout showing the full ten-by-ten PicoGTA street grid and its building lots"></p>
+<p>The editor recreates the static street and building layout from PicoGTA’s generation rules. Its 220 roads and 1,719 buildings leave room for 2,157 additional objects. Traffic, pedestrians, missions and runtime color variants belong to the game. A C++ export creates all placed objects when the level starts; the desktop authoring limit is separate from available device memory.</p>
+<h2>Generate a first block</h2>
+<ol>
+<li>Choose <b>City → Import PicoGTA models…</b> and select PicoGTA’s <b>src/assets</b> directory. The generator uses the named building and road models from that directory.</li>
+<li>In an empty scene, choose <b>City → Generate PicoGTA block…</b>. Set column and row to <b>0</b> and confirm. The editor frames the block.</li>
+<li>Generate a neighbor at column <b>1</b>, row <b>0</b>. The blocks share their border street. Some lots remain empty where hill banks need clearance.</li>
+<li>Choose <b>File → Save as…</b> to save the neighborhood as a <b>.picoscene</b>. Reopen it with <b>File → Open…</b> and press <b>F6</b> to walk through it.</li>
+</ol>
+<h2>Lay a single hill road</h2>
+<ol>
+<li>In a clear part of the grid, choose <b>City → Add road segment…</b>. Pick an unused intersection, for example column <b>−2</b>, row <b>0</b> in a fresh scene.</li>
+<li>Choose <b>Along Z</b> and <b>Hill</b>, then confirm. The dashed center line on the layout follows the segment toward the next intersection.</li>
+<li>Right-click the road and choose <b>Placement</b> to change its profile or address. Place the player start near the road and press Play to walk up the grade.</li>
+</ol>
+<h2>Place one building</h2>
+<ol>
+<li>Choose <b>City → Add building lot…</b>. Set a block column and row from −5 through 4.</li>
+<li>Choose a free lot from 1 to 20, choose a building model, and confirm. The grid placement sets the building’s dimensions and street-facing orientation.</li>
+<li>If the address is occupied or overlaps a hill bank, choose another lot. To move a grid building later, use <b>Edit grid placement…</b>.</li>
+</ol>
+<p>For a freely positioned road prop, search <b>road-flat</b> in the asset library. A straight follows Z at 0° and X at 90° at scale 1. Import all four hill section files together to make the combined hill available. The scene limit of 4,096 objects includes roads, buildings and free props.</p>
+<p>C++ exports preserve grid addresses in <code>gridObjects</code>. Use <code>pico_studio::sampleRoad(placement, progress, laneOffset, sample)</code> to query the position, elevation and grade along a segment. Progress runs from 0 to 1.</p>
+</body></html>

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Build a first-person 3D exploration game</title></head>
+<body>
+<h1>Build a first-person 3D exploration game</h1>
+<p>Beacon Run is a two-room game. Find the brass key, open the locked door and activate a glowing beacon to finish. Both rooms and all three rules can be edited.</p>
+<h2>Play through the starter</h2>
+<ol>
+<li>Choose <b>Project → New 3D Exploration Game…</b> and name a new folder, for example <b>BeaconRun</b>. Press <b>F5</b> to play in the 3D view or <b>F6</b> to play in a separate window.</li>
+<li>Press <b>E</b> at the wooden door. “Find the brass key.” appears. Turn left with the left arrow and walk forward with <b>W</b> until the key disappears. Listen for the pickup chime and check for <b>Brass Key</b> in the corner.</li>
+<li>Return to the door. Press <b>E</b> when <b>E: Open</b> appears. In the next room, walk toward the pulsing diamond. When <b>E: Finish</b> appears, press <b>E</b>.</li>
+<li>The completion message stays on screen. Press <b>Enter</b> to play again. You start back in the first room with an empty inventory, a fresh key and a locked door.</li>
+</ol>
+<p><img src="images/exploration-beacon.png" width="360" alt="Desktop Play in the second room with the glowing exit beacon and Finish prompt"></p>
+<h2>Make another object the exit</h2>
+<ol>
+<li>Stop Play. Choose <b>File → Open…</b> and open <b>scenes/second.picoscene</b> inside your project. Select <b>exit-beacon</b> and click <b>Edit event…</b> to inspect its rule. The beacon is an animated billboard. You can move and scale it like other props.</li>
+<li>To make the player walk into the beacon, change <b>When</b> to <b>Player touches object</b>. Leave <b>Finish game</b> checked and enter “Beacon recovered!” in <b>Show message</b>. Toggle <b>Play chime</b> to choose whether successful contact makes a sound. Click <b>OK</b> and save.</li>
+<li>Press <b>F5</b> from this room and walk into the beacon. Your message appears immediately. To put the same behavior on a different prop, select it, click <b>Add event…</b> and choose <b>Level exit</b> under <b>Start from</b>. A rule can require an inventory item before it finishes the game.</li>
+</ol>
+<p><img src="images/exploration-event.png" width="360" alt="Object event dialog showing the exit's message, Finish game action and Play chime"></p>
+<h2>Position the first-person camera and obstacles</h2>
+<ol>
+<li>Select <b>Player start</b> in the scene list. Move its arrow in the layout to choose the starting position. Leave enough space between the start and nearby walls.</li>
+<li>Use <b>Y (height)</b> in Transform to set the camera's eye height above the ground. Try <b>1.0</b> for a lower viewpoint. Change <b>Rotation Y</b> to face a landmark, then press <b>F5</b> to check what the player sees.</li>
+<li>Stop Play, place a <b>crate</b> from the Asset Library, then walk into it. Solid props block movement. An object with a touch event lets the player enter its contact area.</li>
+</ol>
+<h2>Build and restart on PicoCalc</h2>
+<ol>
+<li>Save your changes, then choose <b>Build → Build PicoCalc App…</b>. Save <b>Game_BeaconRun.py</b> and copy it to <b>picoware/apps/games/</b> on the SD card. The app includes the project's opening scene, linked room, rules and beacon frames.</li>
+<li>Open <b>Applications → Games → Game_BeaconRun</b>. Use <b>Left/Right</b> to turn, <b>Up/Down</b> to walk, and <b>Center</b> at the door and beacon.</li>
+<li>Release and press <b>Center</b> again on the completion screen to restart. Press <b>Back</b> to leave the app.</li>
+</ol>
+<p><img src="images/exploration-picocalc.png" width="320" alt="PicoCalc framebuffer with the animated exit beacon behind the edge of the table and the Center: Finish prompt"></p>
+<p>For more on conditions, door destinations and inventory, see <a href="10-events.html">Author events and player feedback</a>.</p>
+</body></html>

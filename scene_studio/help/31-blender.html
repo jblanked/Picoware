@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Edit a model in Blender and send it to Studio</title></head>
+<body>
+<h1>Edit a model in Blender</h1>
+<p>Studio opens a separate Blender 5.0 or newer session with the Picoware bridge. Your current Blender window stays open. You can use this workflow without installing an add-on.</p>
+<h2>Set the Blender executable</h2>
+<ol>
+<li>Choose <b>Options → Editor Settings… → Blender</b>. With the field empty, Studio looks for Blender automatically. The detected path appears below the field.</li>
+<li>To choose a different installation, click <b>Browse…</b> beside <b>Blender executable</b>. Choose <b>blender</b> on Linux, <b>Blender.app</b> on macOS or <b>blender.exe</b> on Windows.</li>
+<li>Click <b>OK</b>. Studio remembers this choice across projects. Clear the field and click <b>Apply</b> to restore automatic detection.</li>
+</ol>
+<p><img src="images/settings-blender.png" width="490" alt="Editor Settings with the Blender executable field, Browse button and automatically detected path"></p>
+<h2>Make a taller crate</h2>
+<ol>
+<li>Select a placed crate and click the orange <b>Edit in Blender…</b> icon beside <b>Asset Editor</b> on the <b>Design</b> toolbar. You can also select a model in the Asset Library and click <b>Edit in Blender…</b> there.</li>
+<li>In Blender’s 3D Viewport press <b>S</b>, <b>Z</b>, <b>2</b>, then <b>Enter</b>. Keep the crate selected. The right sidebar opens to the <b>Studio</b> tab. If hidden, hover over the viewport, press <b>N</b> and choose <b>Studio</b>.</li>
+<li>In Blender’s <b>Studio</b> sidebar, check <b>Close after send</b> if you want this Blender session to quit automatically. Click <b>Send to Studio</b>. You can also press <b>F3</b> and search for the command.</li>
+<li>Return to Studio. The Asset Editor shows a taller crate. Choose <b>Edit → Undo</b> to compare it with the original and <b>Edit → Redo</b> to restore your change.</li>
+<li>Name it <b>Tall crate</b> and click <b>Save to Library</b>. Tall crate appears beside the original when you search for crate. The copy inherits the category.</li>
+</ol>
+<p><img src="images/blender-crate.png" width="640" alt="Blender with a selected crate and the Studio tab open in the right sidebar showing Send to Studio and Close after send"></p>
+<p><b>Close after send</b> starts off. Studio remembers your choice after a successful send. Only this Blender session closes, and only after Studio accepts the mesh. Cancelling or a failed transfer leaves it open. Save a separate <b>.blend</b> file first if you need your Blender work. Studio receives only the selected meshes and supported data.</p>
+<p>From the Asset Editor, click the orange <b>Edit in Blender…</b> icon beside <b>Export…</b> to send the current draft. On return, <a href="24-asset-editor.html">choose which copies to update</a> before saving.</p>
+<h2 id="cancel">Cancel a Blender edit</h2>
+<ol>
+<li>Select a crate and choose <b>Edit in Blender…</b>. In the Asset Editor, the docked <b>Blender</b> tab below the canvas changes from <b>Starting Blender…</b> to <b>Waiting for Send to Studio…</b>. The draft stays read-only while you work in Blender.</li>
+<li>In Studio, click <b>Cancel</b> on that tab or press <b>Esc</b>. The tab disappears and you can edit the unchanged crate again. Blender stays open. Save any work you want to keep there as a <b>.blend</b> file.</li>
+</ol>
+<p><img src="images/blender-wait.png" width="640" alt="Asset Editor with the crate and the Blender tab docked below the canvas, with Cancel on the right"></p>
+<h2>If Blender does not open</h2>
+<ol>
+<li>Dismiss the error or click <b>Cancel</b> if Studio is still waiting. Your Studio draft stays intact.</li>
+<li>Choose <a href="15-workspace.html#log"><b>Help → View Log…</b></a>. Look for <b>Blender executable</b> and the next lines. <b>Blender bridge opened</b> means the bridge loaded. A warning can show why startup failed.</li>
+<li>Check the logged path against <b>Options → Editor Settings… → Blender</b> in the scene editor. Try <b>Edit in Blender…</b> again. You should see the selected model and <b>Send to Studio</b>.</li>
+</ol>
+<h2>Bake a billboard without opening a Blender window</h2>
+<ol>
+<li>Open a model in the Asset Editor. Choose <b>Animation</b> and set <b>Pixels</b> to 32. Enable <b>All poses</b> to include the animation.</li>
+<li>Click <a href="27-billboards.html#blender">Bake in Blender…</a> beside <b>Bake in Studio</b> on the <b>Animation</b> toolbar. After rendering, the frames appear in <b>Billboard</b>. Use <b>Play</b> to preview multiple poses.</li>
+</ol>
+<h2 id="uv">Edit a UV map without a texture</h2>
+<ol>
+<li>In the Asset Editor, open a white box and choose <b>File → Edit in Blender…</b>.</li>
+<li>In Blender enter Edit Mode, select all faces and choose <b>U → Cube Projection</b>. Return to Object Mode and choose <b>Send to Studio</b>.</li>
+<li>In Studio choose <b>Texture</b>. The UV outlines appear on the checkerboard. Choose <b>Import image…</b> to apply the image with the Blender mapping.</li>
+</ol>
+<p>When sending multiple meshes with UVs, give every selected mesh an active UV map. To transfer an image from a separate Blender project, see <a href="01-assets.html#atlas">Bake Texture Atlas</a>.</p>
+<h2>When Edit in Blender is unavailable</h2>
+<ol>
+<li>Open an animated model in the Asset Editor. Hover over the disabled <b>Edit in Blender…</b> icon. The tooltip explains that the bridge edits static meshes. The same restriction applies to the scene and Asset Library.</li>
+<li>To keep the animation, choose <b>Animation → Bake in Blender…</b> to render a billboard. To edit a static copy instead, use <b>File → Save Project…</b> to preserve the original, then choose <b>Clear parts and poses</b> in the <b>Animation</b> tools. The orange edit icon becomes available.</li>
+</ol>
+<h2>What returns from Edit in Blender</h2>
+<ul>
+<li>Send selected meshes with a combined total of 1–2,048 triangles. Studio receives transformed geometry with modifiers applied. It rebuilds quad pairs from the triangles.</li>
+<li>For untextured models, use flat material colors. For textured models, keep the imported face materials and an active UV map. Studio keeps the original RGB565 image and reads your changed UVs. Use <a href="25-textures.html">Texture</a> in Studio to paint the image.</li>
+<li>Use a static mesh. Save an editable project before choosing <b>Animation → Clear parts and poses</b> on a copy. Use <a href="27-billboards.html">Billboard</a> to edit a sprite sheet.</li>
+</ul>
+</body></html>

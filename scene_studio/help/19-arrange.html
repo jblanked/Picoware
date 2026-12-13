@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Align, distribute, transform and isolate objects in 2D Layout</title></head>
+<body>
+<h1>Align, distribute, transform and isolate objects in 2D Layout</h1>
+<p>Find <b>Arrange</b> and <b>Visibility</b> in the <b>Edit</b> menu or under <b>Select</b> in the Design toolbar. The same selection appears in 2D Layout and the 3D editing views.</p>
+<h2>Space three crates evenly</h2>
+<ol>
+<li>Choose <b>2D Layout</b>. Place three crates at different X positions and slightly different Z positions. Choose <b>Select → Box Select</b> and drag around all three.</li>
+<li>Choose <b>Move</b> and click the crate whose Z position you want to keep. Its arrows mark the active crate. Choose <b>Edit → Arrange → Align Z to Active</b>. The three origins now form a horizontal row.</li>
+<li>Choose <b>Edit → Arrange → Distribute along X</b>. The outside crates stay put and the middle crate moves halfway between them. Press <b>F</b> with the map focused to frame the row.</li>
+</ol>
+<p><img src="images/arrange-crates.png" width="590" alt="Three selected crates evenly spaced across the map with the rightmost crate active"></p>
+<p>For a vertical column, use <b>Align X to Active</b> followed by <b>Distribute along Z</b>. Spacing is measured between origins. Alignment takes at least two free props and distribution takes at least three. If a command is dimmed, check the selection count and exclude city roads and lots. These commands use exact positions even with Snap on.</p>
+<h2>Arrange the selection from the pie menu</h2>
+<ol>
+<li>Select three free props in either scene view. Right-click the one to use as the reference. It becomes active and the <b>Multiple objects</b> pie opens.</li>
+<li>Choose <b>Align → Align Z to Active</b>. Right-click one of the selected props again and choose <b>Distribute → Distribute along X</b>. You should see an evenly spaced row.</li>
+<li>Choose <b>Isolate</b> to hide other objects. Right-click empty space and choose <b>More… → Visibility → Show All</b> to bring them back.</li>
+</ol>
+<p><img src="images/group-pie.png" alt="Multiple objects pie highlighting Align for three selected props"></p>
+<p><b>Hide</b> and <b>Lock</b> can also be assigned to slices in <a href="17-pie-menus.html">Pie Menu Editor…</a>. Use <b>Show All</b> and <b>Unlock All</b> on the <b>Empty canvas</b> wheel to reverse them.</p>
+<h2>Rotate and scale the entire row</h2>
+<ol>
+<li>With all three crates selected, choose <b>Edit → Arrange → Transform Group…</b>.</li>
+<li>Set <b>Rotation Y</b> to <b>90°</b> and <b>Scale factor</b> to <b>1.25</b>. Click <b>OK</b>. The row turns clockwise into a column. The middle crate stays in place. All crates and the distances between them grow by 25%.</li>
+<li>Choose <b>Edit → Undo</b> once. The original size, orientation and spacing return together.</li>
+</ol>
+<p><img src="images/transform-group.png" alt="Transform Group settings for a 90 degree turn and a scale factor of 1.25"></p>
+<p>The pivot is the average of the selected origins. The scale factor also changes height differences around the average height. Leave it at 1 for rotation alone. If a prop would exceed a scene or scale limit, the dialog explains the problem and keeps the group unchanged. The ordinary <a href="04-transforms.html">Rotate and Scale handles</a> still edit the active prop.</p>
+<p>For <b>Align Y to Active</b>, <b>Distribute along Y</b> and group rotations around X and Z, see <a href="20-arrange-3d.html">Arrange props in 3D View and Quad</a>.</p>
+<h2>Hide distractions and lock finished work</h2>
+<ol>
+<li>Select the crates. Choose <b>Edit → Visibility → Isolate Selection</b>. Other objects disappear from the editing views. Choose <b>Show All</b> in the same menu to bring them back.</li>
+<li>Select a prop that covers your work and choose <b>Hide Selection</b>. Its row in <b>Scene Objects</b> reads <b>Hidden</b>. Choose <b>Show All</b> when you need it again.</li>
+<li>Select the finished row and choose <b>Lock Selection</b>. The crates remain visible, their rows read <b>Locked</b>, and a box selection skips them. Choose <b>Unlock All</b> to edit them again.</li>
+</ol>
+<p>Visibility and locks last for the editing session. They leave Undo history, saved files and game content unchanged. Hidden props still appear and can block movement in Play. <b>Show All</b> keeps locks in place.</p>
+</body></html>

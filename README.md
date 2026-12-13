@@ -6,6 +6,7 @@ Open-source custom firmware for PicoCalc, Cardputer ADV, Flipper Zero, POOM, and
 ### Features
 - [Desktop Companion App](./app/README.md) with USB Video Stream and App Store
 - [Desktop Simulator](./guides/Simulator.md) (runs Picoware on Mac/Linux with SDL2 and native Picoware C modules)
+- [Pico Scene Studio](./guides/SceneStudio.md) (create and package 2D and 3D games on Linux, macOS and Windows)
 - On-Device Code Editor (PicoIDE)
 - On-Device REPL
 - On-Device App Store for installing community built apps and scripts

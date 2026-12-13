@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Customize pie menus</title></head>
+<body>
+<h1>Customize pie menus</h1>
+<p>Choose <b>Options → Pie Menu Editor…</b> to change which commands appear around the pointer. The preview shows the positions you will see in the editor. Each menu has its own layout. Saved custom layouts keep their slices after an update. To try the current defaults, choose a menu, click <b>Restore Defaults</b> and click <b>OK</b>.</p>
+<h2>Put Rotate at the top of the object menu</h2>
+<ol>
+<li>Choose <b>Scene object</b> in the Menu list. In the default layout, Move is at the top and Rotate is one slice clockwise.</li>
+<li>Drag the Rotate slice onto the Move slice. The two commands trade places. To put <b>Hide</b> in the former Rotate position, drag <b>Hide</b> from the command list onto that slice.</li>
+<li>Click <b>OK</b>. Right-click a free prop in the 3D view or 2D Layout. Click the top slice to activate the rotation gizmo.</li>
+</ol>
+<p><img src="images/pie-editor.png" width="550" alt="Pie Menu Editor with the Scale target filled, the existing Rotate slice outlined and Swap Slices available"></p>
+<h2>Put Check rules on the scene node wheel</h2>
+<ol>
+<li>Choose <b>Scene node</b> in <b>Menu</b>. Click the <b>Frame</b> slice, select <b>Check rules</b> under <b>Commands</b>, then click <b>Add Slice</b> and <b>OK</b>.</li>
+<li>Open <b>Gameplay → Node Editor</b> and choose <b>Scene rules</b>. If the graph is empty, click <b>+ Add Rule</b>.</li>
+<li>Right-click a node header. <b>Check rules</b> now appears clockwise from <b>Frame</b>. Choose it to see the result below the graph.</li>
+</ol>
+<p>Use <b>Empty graph</b> for the background of the scene graph and <b>Object node</b> for a prop’s graph. On the default object wheel, <b>Start from…</b> opens <a href="23-node-editor.html#presets">Object presets</a>. If you customized this wheel, choose <b>Object node</b> in the Pie Menu Editor and add <b>Start from…</b> with <b>Add Slice</b>. See <a href="23-node-editor.html#pies">Use the Node Editor pies</a>. In the scene views, <a href="02-navigation.html#start">Player start</a> and <a href="19-arrange.html">Multiple objects</a> have their own wheels.</p>
+<h2 id="flow">Customize the Game Flow pies</h2>
+<ol>
+<li>Choose <b>Game Flow canvas</b> or <b>Game Flow node</b> in <b>Options → Pie Menu Editor…</b>. On the node wheel, <b>Edit Node</b> takes the selected node’s name, such as <b>Edit Logo</b> or <b>Open Level</b>.</li>
+<li>Add a <b>Save Flow</b> slice and click <b>OK</b>. Open <a href="34-game-flow.html#pie">Game Flow</a> in a project and move a node.</li>
+<li>Right-click the matching canvas or node header. Choose <b>Save Flow</b>. After a valid graph saves, its asterisk disappears.</li>
+</ol>
+<p><img src="images/flow-canvas-pie.png" width="244" alt="Default Game Flow canvas wheel showing Add Node, Title Menu Setup, Scenes, Frame All, Check and Play Game"></p>
+<h2>Add a brush command without replacing a brush</h2>
+<ol>
+<li>Open <b>Pie Menu Editor…</b> and choose <b>Tile brushes</b>. Click the slice that should come before the new command.</li>
+<li>Select <b>Game and sprites…</b> in the command list, then click <b>Add Slice</b>. A new slice appears clockwise from the selected one. <b>Add Slice</b> is available for an unused command while the wheel has fewer than eight slices. Click <b>OK</b>.</li>
+<li>Open Gem Trail. Click the tile map and press <b>Shift+F10</b> or the <b>Menu</b> key, or hold <b>Shift</b> and right-click. Choose <b>Game and sprites…</b> to open the sprite editor.</li>
+</ol>
+<p>You can also customize the <b>Empty canvas</b> pie for a right-click on open space and the <b>City placement</b> pie for a right-click on a grid-addressed road or lot. Each wheel supports two to eight distinct commands, up to the number available for that context. An unavailable command keeps its position until you can use it again.</p>
+<h2>Open the Asset Editor from a prop</h2>
+<ol>
+<li>In the <b>Pie Menu Editor</b>, choose <b>Scene object</b> and replace a slice with <b>Edit Asset…</b>. Click <b>OK</b>.</li>
+<li>Right-click a free prop and click <b>Edit Asset…</b>. Its editable copy opens in the <a href="24-asset-editor.html">Asset Editor</a>. The default scene wheel also offers <b>More… → Edit Asset…</b>.</li>
+<li>Right-click and release without dragging to open the model wheel. Right-drag to orbit the model. Customize that wheel separately under <b>Asset model</b>.</li>
+</ol>
+<h2>Choose or cancel a command</h2>
+<ol>
+<li>Right-click a prop to open its wheel. Near a window edge, the wheel shifts to fit. Click a labeled slice to run it, even if it is under your pointer when the wheel opens. Click the center or press Esc to cancel.</li>
+<li>With several props selected, check the count on <b>Duplicate</b> or <b>Remove</b> before choosing it. For example, <b>Remove 3 objects</b> affects all three. <b>Edit → Undo</b> restores them.</li>
+<li>Use the arrows or Tab to focus an available command, then press Enter or Space to run it. Esc closes the wheel. Each slice exposes its name, availability and focus to accessibility tools.</li>
+</ol>
+<h2>Use the keyboard or undo a layout change</h2>
+<ol>
+<li>Tab to the preview and use the arrow keys to select a slice. Hold <b>Ctrl</b> and press an arrow to swap it with its neighbor. To replace it, select an unused command in the list and activate <b>Assign to Slice</b>. If the chosen command is elsewhere on the wheel, a dashed outline marks its current slice. Click <b>Swap Slices</b> to exchange it with the filled selection.</li>
+<li><b>Remove Slice</b> takes the selected command off the wheel. <b>Restore Defaults</b> restores only the menu currently displayed.</li>
+<li>Click <b>OK</b> to save your layouts for other projects and future sessions, or <b>Cancel</b> to discard all changes made since you opened the editor.</li>
+</ol>
+<h2>Place an asset at the cursor</h2>
+<ol>
+<li>Right-click the spot on open ground where you want the asset in 3D View or 2D Layout. Choose <b>Add Asset</b>. The editor remembers the original click.</li>
+<li>Choose <b>All assets</b> and type <b>crate</b> in the <a href="01-assets.html">Asset Library</a>. Changing filters keeps the ground position. Double-click the result or click <b>Add at cursor</b>. The crate appears at the saved ground position with height Y = 0. Grid snapping applies if enabled.</li>
+<li>To place another crate somewhere else, right-click the new spot and repeat. Closing the library clears the saved position. Dragging an asset uses the drop location.</li>
+</ol>
+<p><img src="images/add-at-cursor.png" alt="Asset Library filtered to crate with Add at cursor ready"></p>
+<p>Front and Left use the view’s editing plane for depth and set height to zero. If you click sky or outside the world, drag an asset into the view or right-click a valid ground point.</p>
+</body></html>

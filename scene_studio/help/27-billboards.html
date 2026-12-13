@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Draw, edit and bake animated PWBB billboards</title></head>
+<body>
+<h1>Bake a billboard from a model</h1>
+<p>A billboard shows a camera-facing image of a model. Each pose has a set of views. Walking around the object selects a view. Playback changes the pose.</p>
+<h2>Preview and replace a placed tree</h2>
+<ol>
+<li>Place a <b>tree</b>, select it and choose <b>Design → Asset Editor → Animation</b>. Choose <b>Sway</b>, axis Z and strength 12 in <b>Tools</b>. Click <b>Apply motion</b>. For a tree with a moving crown, try <a href="26-animation.html">Animate a tree</a>.</li>
+<li>In <b>Inspector</b>, choose 32 <b>Pixels</b>, 8 <b>Views</b>, <b>Front</b> +X and <b>Elevation °</b> 15. Enable <b>All poses</b> and <b>Outline</b>. Disable <b>Pixel palette</b> for full RGB332 color. The bottom of the window shows 73,752 bytes for eight poses.</li>
+<li>Click <b>Bake in Studio</b>. The <b>Billboard</b> tab shows the tree against a checkerboard. Use <b>Previous</b> and <b>Next</b> in <b>Tools</b> to change direction. The arrows below the image change poses. Click <b>Play</b> to animate the current view.</li>
+<li>Choose <b>Apply to this object</b> and click <b>Save Billboard</b>. The tree in your scene becomes a billboard. Press <b>Play</b> and walk around it to check the views. Stop and use <b>Undo</b> to restore the original model.</li>
+</ol>
+<p><img src="images/asset-billboard.png" width="640" alt="The baked tree on a checkerboard, with Apply to this object selected and eight directions and poses"></p>
+<p>The default <b>Save as new asset</b> keeps the scene unchanged. <b>Apply to all matching objects</b> replaces unlocked free copies in the current scene. Position, scale, heading and events stay with each prop. Billboards use only Y rotation. The library keeps a model with a <b>source</b> suffix for later edits.</p>
+<h2 id="blender">Bake in Blender</h2>
+<ol>
+<li>Check <a href="31-blender.html">Options → Editor Settings… → Blender</a>. Open the model’s <b>Animation</b> tab. Set <b>Pixels</b> to 32 and <b>Views</b> to 4. Enable <b>All poses</b> or leave it clear for the current pose only.</li>
+<li>Click <b>Bake in Blender…</b> beside <b>Bake in Studio</b> on the <b>Animation</b> toolbar. The bake settings stay in <b>Inspector</b>. A separate background process renders the frames. <b>Cancel</b> keeps the previous draft.</li>
+<li>Review the result in <b>Billboard</b> and click <b>Save Billboard</b> or choose <b>File → Save Billboard and Return to Scene</b>. Blender accepts up to 64 pixels and 45° elevation. For larger frames or higher angles, choose <b>Bake in Studio</b>.</li>
+</ol>
+<h2>Review a changed animation</h2>
+<ol>
+<li>After baking, return to <b>Animation</b> and change <b>FPS</b>. The status bar warns that the source changed. Saving the pair or exporting the billboard asks how to handle the previous frames.</li>
+<li>Choose <b>Review bake</b> and bake again for the new timing. Replacing the frames also replaces painted edits. Choose <b>Keep existing frames</b> to preserve the previous result, or <b>Cancel</b> to continue editing.</li>
+</ol>
+<h2>Paint a transparent sprite</h2>
+<ol>
+<li>Open <b>Billboard</b>, choose 16 <b>Pixels per side</b> and 1 under <b>Directions</b>. Click <b>New Billboard</b>. The empty canvas becomes a transparent frame. The color button in <b>Tools</b> shows the RGB332 value that will be painted. You can also choose <b>Edit Asset…</b> on an existing billboard in the library.</li>
+<li>Paint with <b>Pencil</b> or choose <b>Import image…</b> for a transparent PNG. Right-drag clears pixels. The checkerboard marks transparent areas. Individual frames can be empty, but the complete billboard needs at least one visible pixel before saving or exporting.</li>
+<li>Click <b>Duplicate pose</b>, add a bright pixel and press <b>Play</b>. The pixel blinks. Playback needs at least two poses. <b>Next</b> and <b>Previous</b> need multiple directions. <b>Paste</b> becomes available after you copy a frame. Use <b>Copy</b>, <b>Paste</b> and <b>Mirror frame</b> from <b>Inspector</b> or the <b>Frame</b> menu under <b>Image</b> to reuse a frame in another direction.</li>
+<li>Set <b>Height</b> in world units, <b>View zero °</b> for facing, <b>FPS</b> and <b>Loop</b>. Choose <b>File → Export…</b> for a PWBB v1 <b>.bin</b>. Keep the matching <b>.bin.json</b> for facing calibration.</li>
+</ol>
+<p>PWBB stores RGB332 pixels and a one-bit mask. Use 1, 4 or 8 directions, 1–8 poses, and 8, 16, 32, 64, 96 or 128 pixels per side. Larger frames use more memory. Use <a href="30-compatibility.html">Check PicoCalc Compatibility</a> to review the room estimate. On slow displays the game advances one pose per redraw so a short loop stays visible. The Picoware Sprite3D Editor’s project settings accept 8 or 16 pixels for capture. Studio remembers a larger setting separately and supplies 16 for that editor.</p>
+</body></html>

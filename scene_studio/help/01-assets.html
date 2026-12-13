@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Place, import and delete library assets</title>
+</head>
+<body>
+<h1>Place, import and delete library assets</h1>
+<h2>Find a model and keep it in Favorites</h2>
+<ol>
+<li>Choose <b>Design → Add Asset</b>. Change <b>All assets</b> to <b>Models</b> and type <b>house</b> in <b>Search assets</b>. An exact name match is selected first. The list shows a preview and triangle count for each match. The counter shows matches out of the full library.</li>
+<li>Select the house and click the star (<b>Add to Favorites</b>). Clear the text and choose <b>Favorites</b>. The house stays in this list across sessions. Click its star again to remove it from Favorites.</li>
+<li>Choose <b>All assets</b> to browse again. Try <b>built-in crate</b> to match both words. Press Enter in the search field to focus the results. Use the arrow keys to select a result and press Enter to place it at the location shown by the add button.</li>
+</ol>
+<p>Choose <b>Terrain</b> to see walkable landscapes saved with <a href="33-terrain.html">Save Terrain to Library…</a>. Drag one into a 3D room or choose <b>Place and Edit…</b> to add a copy and open the Terrain panel. Each copy keeps its own sculpting and paint. The Asset Editor lists regular models and billboards. Use <b>Bake Chunk to Library…</b> for a mesh you can send to Blender.</p>
+<p>Choose <b>Textured models</b> for meshes with a skin or <b>Billboards</b> for sprites. <b>Custom</b> includes imports and assets saved from the Asset Editor. Hover over a preview for texture size or billboard details. Saving or importing selects the new entry and clears filters.</p>
+<h2 id="menu">Right-click an asset</h2>
+<ol>
+<li>Choose <b>Design → Add Asset</b>, search for <b>crate</b> and right-click its preview. Choose <b>Duplicate…</b>, enter <b>Garden crate</b> and click <b>Duplicate</b>. The new copy is selected and inherits the original category.</li>
+<li>Right-click <b>Garden crate</b> and choose <b>Add to scene</b>. Right-click it again and choose <b>Select in Scene (1)</b>. The view frames the crate. The number counts unlocked, visible copies in this scene.</li>
+<li>Choose <b>Rename in Library…</b> to change the local label. Placed objects and source files keep their names. Search by either name. <b>Copy Name</b> copies the library label and <b>Asset Details…</b> shows the original name and asset information.</li>
+</ol>
+<p><img src="images/library-menu.png" width="502" alt="Garden crate context menu with scene, edit, duplicate, rename, favorite, category and delete commands"></p>
+<p>Right-click an entry or empty space and choose <a href="32-generator.html">Generate Asset…</a> to create a tree, rock or building. Right-click empty list space for <b>New Asset…</b> and <b>Import assets…</b>. In <b>File → Open Library Asset…</b> inside the Asset Editor, right-click a result to <b>Open</b> it or manage the same library. Library changes take effect even if you cancel the Open dialog.</p>
+<h2 id="delete">Delete from Library</h2>
+<ol>
+<li>Right-click a custom copy and choose <b>Delete from Library…</b>, or focus the list and press <b>Delete</b>. Check the name in the confirmation. <b>Cancel</b> is the default. Press <b>Esc</b> to keep the asset.</li>
+<li>Click <b>Delete</b> to remove the library entry, its favorite and its category assignment. The copy disappears from the list. Existing scene objects, saved scenes and original import files stay intact.</li>
+</ol>
+<p><img src="images/library-confirm.png" alt="Delete Garden crate confirmation with Cancel selected by default"></p>
+<p>Built-in assets cannot be deleted or renamed. Scene Undo cannot restore a deleted library entry. To add it again, import the original file or open a placed copy in <b>Asset Editor</b> and choose <b>Save as new asset</b> and <b>Save to Library</b>.</p>
+<h2 id="categories">Organize assets into categories</h2>
+<ol>
+<li>Choose <b>All assets</b>, clear the search and change <b>All categories</b> to <b>Buildings</b>. Select <b>house</b>. You can combine categories with <b>Favorites</b> and the type filters.</li>
+<li>Click <b>Set category…</b> (the tag icon beside the category filter), type <b>Village</b> and click <b>OK</b>. The filter follows the house into Village. Choose <b>All categories</b> and search for <b>village house</b> to find it by both words.</li>
+<li>Clear the search. Select the house again and choose <b>Set category…</b>. Select <b>Buildings</b> to move it back, or <b>Uncategorized</b> to remove its category. Empty categories disappear from the list.</li>
+</ol>
+<p>Each asset has one local category across projects. New imports start in <b>Uncategorized</b>. Saved copies inherit their source category. Your choices also appear in <b>File → Open Library Asset…</b> in the Asset Editor. Scene files and exported games keep the same asset data.</p>
+<h2>Use the compact library</h2>
+<ol>
+<li>Choose <b>Design → Add Asset</b> in a narrow window. Search for <b>crate</b>. The count beside the search field shows how many entries match.</li>
+<li>Scroll the results. Below the list, hover over the icons for <b>New Asset…</b>, <b>Edit Asset…</b>, <b>Edit in Blender…</b> and <b>Import assets…</b>. Click <b>Add to scene</b> at the bottom. The selected crate appears at the origin.</li>
+</ol>
+<h2>Create a prop in the scene editor</h2>
+<ol>
+<li>Click <b>New Asset…</b> in <b>Asset Library</b>. The Asset Editor opens with a box.</li>
+<li>Enter <b>Garden pot</b> in the name field, choose a color and select <b>Cylinder</b>. Click <b>Replace</b>.</li>
+<li>Click <b>Save to Library</b>. Garden pot appears selected in the library. Drag it onto the ground.</li>
+</ol>
+<p>Choose <a href="31-blender.html">Edit in Blender…</a> for a model. Choose <b>Edit Asset…</b> for a library item or <b>Design → Asset Editor</b> for a selected prop. See <a href="24-asset-editor.html">Edit one or several copies</a>.</p>
+<h2>Place a prop where you want it</h2>
+<ol>
+<li>Click <b>Add Asset</b> to open the floating library. Drag it by its name if it covers your drop location. Enter a name such as <b>house</b>. If the library says <b>No assets match your search</b>, click <b>Clear search</b>. This clears the text, type and category filters.</li>
+<li>Drag a result onto the layout to place its origin at ground height. In 3D, drop over a visible surface to place its origin there. Front and side views use the view’s editing plane over empty space.</li>
+<li>Choose <b>Move</b> to adjust it. With the toolbar library, double-click an item or click <b>Add to scene</b> to place it at the world origin. To place it at a specific ground position, use <a href="17-pie-menus.html">Add Asset from the pie menu</a>.</li>
+</ol>
+<p><img src="images/library.png" width="640" alt="Design toolbar with Asset Editor and the Asset Library filtered to house, in Buildings, with Set category and Edit in Blender"></p>
+<p><small>The highlighted star marks the house as a favorite. Drag its preview into the view to choose its position.</small></p>
+<h2>Import a textured mesh</h2>
+<ol>
+<li>Keep the mesh (<b>.sprite3d</b>), UV map (<b>.uv</b>), and texture (<b>.rgb565</b>) together with their original names.</li>
+<li>Click <b>Import assets…</b> and select the mesh. The importer looks for matching skins. To import a particular skin, select that texture instead.</li>
+<li>Drag the new library entry into the scene. If you see face colors where you expected a texture, check the companion files and import again.</li>
+</ol>
+<p>Supported textures are 64 × 64, 128 × 64 or 128 × 128 RGB565 pixels. Keep a Sprite3D project’s matching <b>.sprite3d.editor</b> file next to the mesh to restore quads, pivots, parts and poses. A <b>.bin</b> with a PWBB header opens as a billboard. Other <b>.bin</b> files must contain complete 40-byte mesh records. The desktop editor accepts meshes with up to 2,048 triangles. Imported assets remain in the local library. A saved scene embeds the assets it uses.</p>
+<h2 id="atlas">Import a Blender texture atlas</h2>
+<ol>
+<li>In the Picoware Blender exporter, enable <b>Bake Texture Atlas</b>. Choose 64 × 64 or 128 × 128 for <b>Atlas Size</b> and export <b>Box.sprite3d</b>.</li>
+<li>Keep <b>Box.sprite3d.uv</b>, <b>Box.sprite3d.rgb565</b> and <b>Box.sprite3d.json</b> beside the mesh with their original names. Choose <b>Import assets…</b> and select <b>Box.sprite3d</b>.</li>
+<li>Find Box under <b>Textured models</b>. If Studio reports a missing file or mismatched checksum, export the complete set again.</li>
+</ol>
+<p>For textured meshes, Studio writes these Blender companions alongside the shorter <b>Box.uv</b> and <b>Box.rgb565</b> game files. Selecting the mesh reads the checked Blender bundle when present. Select a short texture filename to import that skin directly.</p>
+<h2>Bring in an animated billboard</h2>
+<ol>
+<li>Choose <b>Import assets…</b> and select a PWBB v1 <b>.bin</b> file. For a Blender export, keep its matching <b>.bin.json</b> beside it. A folder containing a single billboard can also use <b>metadata.json</b>. Older Picoware Blender exports with a <b>.colliders</b> file and no facing metadata use the default −Y front (90°). Studio flags that assumption.</li>
+<li>Search for <b>billboard</b> and drag the thumbnail into the layout. Use <b>Rotation Y</b> in the inspector to adjust its facing direction.</li>
+<li>Click <b>Play</b> and walk around it to check its directional views and animation. For a custom front on an older export, open <b>Edit Asset… → Billboard</b>, adjust <b>View zero °</b> and save the corrected copy. For example, use 0 for +X with no view angle.</li>
+<li>Choose <b>File → Save</b>. Import the same billboard with a different facing calibration in another scene. When you reopen the first scene, the billboard should still face the original direction.</li>
+</ol>
+<p>To change an existing free prop’s appearance, right-click it and choose <b>More… → Replace sprite</b>. Its transform stays in place. For grid-addressed roads and lots, see <a href="07-city.html">Build a PicoGTA block</a>.</p>
+</body>
+</html>

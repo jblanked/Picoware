@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Asset Editor • Create a model and edit placed objects</title></head>
+<body>
+<h1>Model a prop in the scene editor</h1>
+<p>Choose <b>Design → Asset Editor</b> beside <b>Add Asset</b>. A single selected free prop opens as a copy. With no prop selected you start with a box. You can also use <b>New Asset…</b> or <b>Edit Asset…</b> in the <a href="01-assets.html">Asset Library</a>.</p>
+<p>Choose <a href="32-generator.html">File → Generate Asset…</a> to start with a procedural tree, rock or building. Choose <b>Bake to Mesh</b> to switch to the modeling tools below.</p>
+<h2>Use Blender for a model edit</h2>
+<ol>
+<li>Open a crate and click the orange <b>Edit in Blender…</b> icon beside <b>Export…</b>, or choose <a href="31-blender.html">File → Edit in Blender…</a>. A copy opens in Blender. Studio shows a <a href="31-blender.html#cancel">docked Blender tab</a> below the canvas while you edit.</li>
+<li>Scale the selected model. In Blender’s right sidebar choose <b>Studio</b>. Optionally enable <b>Close after send</b>, then click <b>Send to Studio</b>. The changed crate appears in <b>Model</b>. Review it before clicking <b>Save to Library</b>.</li>
+</ol>
+<h2>Arrange the Asset Editor</h2>
+<ol>
+<li>Choose <b>Model</b>. The camera list sits to the left of the task tabs. Choose <b>Move</b> under <b>Modify</b>. The highlighted button and the menu above the canvas show the active tool.</li>
+<li>Drag <b>Tools</b> by its title or choose <b>Dock → Dock Left</b>. Collapse <b>Inspector</b> to see more of the model. Click the menu above the canvas and choose <b>Inspector</b> to expand it again.</li>
+<li>Switch to <b>Texture</b>. The toolbar now shows <b>Paint</b> and <b>Image</b>. Your dock stays in place. Choose <b>Panels → Restore Default Layout</b> to return both panels to the canvas.</li>
+</ol>
+<p>Use <b>Panels</b> to reopen a closed panel. The Asset Editor remembers its layout separately from the <a href="15-workspace.html">scene workspace</a>. <b>Help → Asset Editor Guide</b> or <b>F1</b> opens this page inside the editor. Press <b>Esc</b> to close the guide and return to your draft.</p>
+<p>The seven shortcuts at the top are <b>New</b>, <b>Open Library Asset…</b>, <b>Save Project…</b>, <b>Export…</b>, <b>Edit in Blender…</b>, <b>Undo</b> and <b>Redo</b>. In a narrow window some commands show only their icons. Hover for the command name.</p>
+<h2 id="orbit">Orbit around a model</h2>
+<ol>
+<li>Open a crate in <b>Model</b> and choose <b>Perspective</b>. Right-drag across the canvas or hold <b>Shift</b> and middle-drag. The crate turns in view around a green dot. Its geometry and selection stay unchanged. A right-click without dragging opens the <a href="17-pie-menus.html">model wheel</a>.</li>
+<li>To use the left button, choose <b>Orbit</b> at the left of the bottom bar, then drag. Choose <b>Pan</b> to slide the view. Press <b>Esc</b> or click the active button again to resume editing.</li>
+<li>Middle-drag to pan or roll the wheel over a detail to zoom toward it. Hold <b>Ctrl + Shift</b> and middle-drag up to zoom in or down to zoom out. Choose <b>Frame Selection</b> or press <b>F</b> to orbit around a selected part. <b>Fit</b> or a middle-button double-click brings the whole model back into view.</li>
+</ol>
+<p><img src="images/asset-orbit.png" width="640" alt="The Orbit button highlighted below the crate and the green pivot showing where the view rotates"></p>
+<p>Drag the round orientation gizmo to orbit, or click an axis to look along it. Orbiting from an aligned view such as <b>Top</b> or <b>Back</b> switches to <b>Orthographic</b>. In <b>Quad View</b>, an orbit drag in any pane rotates the bottom-right perspective view. The other three panes keep their fixed axes.</p>
+<p>Use <b>Display</b> for shading, <b>Show Grid</b>, <b>Orientation</b>, <b>Normals</b>, <b>Edge lengths</b> and <b>Backface culling</b>. With <b>Vertices</b> selected, turn on <b>Vertex info</b> and pick a vertex to see its X, Y and Z coordinates.</p>
+<h2>Change one of two crates</h2>
+<ol>
+<li>Place two crates. Select the first and click <b>Asset Editor</b>. Give the copy a name such as <b>Marker</b>.</li>
+<li>To start with a fresh box, choose <b>Box</b> and click <b>Replace</b>. Choose <b>Quads</b>, click one side, pick an orange swatch in <b>Tools</b> and click <b>Paint faces</b> under <b>Modify</b>.</li>
+<li>Select <b>Apply to this object</b>, then choose <b>File → Save to Library and Return to Scene</b>. The <b>Save to Library</b> toolbar button and <b>Ctrl+Shift+S</b> do the same thing. You return to the scene. The first crate has an orange side. The other crate keeps its original appearance. The scene’s <b>Undo</b> restores the first crate too.</li>
+</ol>
+<p><img src="images/asset-model.png" width="640" alt="Asset Editor with a painted quad, Move gizmo and Apply to this object selected"></p>
+<p><b>Apply to all matching objects</b> changes unlocked free props using the same asset in the current scene. Position, scale, rotation and events stay with each prop. <b>Save as new asset</b> keeps the scene unchanged. Arena rivals and city placements keep their special identities. To turn a selected model into a billboard, choose <a href="27-billboards.html">Animation → Bake in Studio</a>, then <b>Apply to this object</b> and <b>Save Billboard</b>.</p>
+<h2>Build and reshape a model</h2>
+<ol>
+<li>Choose a primitive and <b>Size</b>. <b>Replace</b> starts over. <b>Add</b> appends geometry at the X, Y, Z values in <b>Inspector</b>. Height is Y.</li>
+<li>Choose <b>Islands</b> for connected geometry, or <b>Quads</b>, <b>Triangles</b>, <b>Edges</b> or <b>Vertices</b>. Shift-click adds or removes components. Use <b>Isolate selection</b> to see a part on its own and <b>Show all faces</b> before changing topology.</li>
+<li>Choose <b>Move</b>, <b>Rotate</b> or <b>Scale</b> to drag a handle or enter values and click <b>Apply transform</b>. <b>Linked vertices</b> keeps neighboring faces joined. <b>Set pivot from XYZ</b> changes the rotation and scale center.</li>
+<li>Select a flat quad. Under <b>Modify</b>, choose <b>Mesh tools → Extrude</b>. In <b>Tools</b>, set <b>Amount</b> to 0.1 and click <b>Apply tool</b>. The face moves out and new side faces connect it to the model.</li>
+</ol>
+<p>The magnet under <b>Modify</b> opens <b>Snapping</b>. Choose a distance to move in steps when dragging an axis. Rotation rings snap to 15° increments. Choose <b>Off</b> to move freely. The neighboring <b>Mesh tools</b> menu also offers <b>Selection</b> and <b>Pivot</b> commands.</p>
+<p>For <b>Bevel</b> pick one shared edge. <b>Fill Hole</b> needs one boundary loop and <b>Bridge</b> needs two with equal edge counts. For <b>Union</b>, <b>Difference</b> or <b>Intersection</b>, select one closed solid. The remaining faces form the second solid. Difference subtracts the second from the first. <b>Decimate</b> uses Amount as the percentage to keep and stops if further collapses are unsafe. <b>Cleanup</b> removes duplicate and degenerate faces.</p>
+<p>Choose <b>File → New</b> for a fresh box or <b>File → Open Library Asset…</b> to search the same previews and Favorites as in the scene. Select an entry and click <b>Open</b> to load a copy. Right-click a result to <a href="01-assets.html#menu">manage library entries</a>. <b>Delete from Library…</b> always asks for confirmation and keeps the current draft. Use <b>Edit → Undo</b> and <b>Edit → Redo</b> while editing. <b>Return to Scene</b> leaves without applying the draft. <a href="06-files.html">File → Save Project…</a> writes editable source. Continue with <a href="25-textures.html">Texture</a> or <a href="26-animation.html">Animation</a>.</p>
+</body></html>

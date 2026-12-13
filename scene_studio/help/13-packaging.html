@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Package and share a game for PicoCalc</title></head>
+<body>
+<h1>Package and share a game for PicoCalc</h1>
+<p>Choose <b>Build → Package Game…</b> to make one ZIP you can send to a player. It includes the playable app and installation instructions. The supported target is a PicoCalc with a Pico 2 W running Picoware MicroPython.</p>
+<p>For your own USB-connected device, choose <b>Build → Install on PicoCalc…</b>. See <a href="14-usb-install.html">Install a game on PicoCalc over USB</a>.</p>
+<h2>Package Beacon Run</h2>
+<ol>
+<li>Open <b>BeaconRun.picoproject</b>, or choose <b>Project → New 3D Exploration Game…</b> and name the folder <b>BeaconRun</b>.</li>
+<li>Choose <b>Build → Package Game…</b>. Save the ZIP wherever you want to share it from. The package follows <a href="34-game-flow.html">Game Flow</a> or starts at the opening scene. It includes rooms connected by doors. Current edits in an open, reachable room are included. A standalone scene packages directly.</li>
+<li>When <b>Package ready</b> appears, check the scene list and the SD game name. Click <b>Open output folder</b> to find the ZIP. You can rename the ZIP before sending it. The app name inside stays the same.</li>
+</ol>
+<p>Check the SD name when your project name contains spaces, punctuation or accents. For example, <b>Moon Run</b> becomes <b>Game_Moon_Run_3120cbde00.py</b> and <b>Moon_Run</b> stays <b>Game_Moon_Run.py</b>. The suffix stays the same on later builds. An older copy under a previous name remains on the card.</p>
+<p><img src="images/package-success.png" width="520" alt="Build Output listing both Beacon Run rooms, the SD game filename, installation instructions and saved ZIP location"></p>
+<h2>Install the game you received</h2>
+<ol>
+<li>Unzip the archive on your computer. Open <b>README.txt</b> for the game name and controls. In this example the game is <b>picoware/apps/games/Game_BeaconRun.py</b>. Its room geometry, billboard frames and rules are inside that file.</li>
+<li>Open the PicoCalc SD card on your computer and copy <b>Game_BeaconRun.py</b> into its <b>picoware/apps/games/</b> folder. Create the folder if needed. Check before replacing a game. If <b>picoware/apps/Game_BeaconRun.py</b> also exists, move that older copy off the card. Picoware can load it first even when you choose Games.</li>
+<li>Return the card to the PicoCalc, start Picoware and open <b>Game_BeaconRun</b> under <b>Applications → Games</b>. Try the locked door, pick up the key and activate the beacon. Press <b>Center</b> again to restart, or <b>Back</b> to exit. Restart Picoware after replacing a loaded game.</li>
+</ol>
+<p>2D games use the same command. Package <b>GemTrail.picoproject</b> to get <b>Game_GemTrail.py</b> with the tile map and sprites embedded. Its README includes the collection game controls.</p>
+<h2>Fix a missing room</h2>
+<ol>
+<li>If the build fails, read the last line of <b>Build Output</b>. It identifies the source scene, the object number and asset name, and the destination it tried to load.</li>
+<li>In the example below, open <b>scenes/main.picoscene</b>, select the wooden door and click <b>Edit event…</b>. Set <b>Go to scene</b> to the intended room. If the file was moved accidentally, restore it at <b>scenes/second.picoscene</b> instead.</li>
+<li>Save the change, then run <b>Package Game…</b> again. <b>Package ready</b> and the output path confirm that the new archive was written.</li>
+</ol>
+<p><img src="images/package-error.png" width="520" alt="Failed build identifying object 8, its wooden-door asset and the missing second scene"></p>
+<p>If <b>Build Output</b> reports that Player start overlaps an object, <a href="05-play.html">clear the blocked destination</a> in the named scene. The build checks every reachable 3D room before writing a file.</p>
+<p>For a missing or unsupported asset, use the reported scene and object to restore or replace it, then rebuild. For an invalid 2D map, use the tile painter to connect the player start to every gem.</p>
+<p><b>Build → Build Output</b> reopens the most recent result for this editor session. For your own SD card, <b>Build → Build PicoCalc App…</b> still lets you save the playable Python file directly. See <a href="09-projects.html">Create a game project and build a PicoCalc app</a>.</p>
+</body></html>

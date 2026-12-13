@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Gameplay and Logic — Visual Rules, scripts and arena settings</title></head>
+<body>
+<h1>Edit gameplay with Visual Rules or Script</h1>
+<p>On the <a href="15-workspace.html">Gameplay toolbar tab</a>, choose <b>Visual Rules</b> for the table or <b>Script</b> for the text editor. <b>Project → Gameplay and Logic…</b> also opens the table. Both tabs edit the same rules for the current scene. They run from top to bottom in desktop Play and in the built PicoCalc app. Stop Play before changing a match.</p>
+<p>Choose <a href="23-node-editor.html">Gameplay → Node Editor</a> to connect triggers, conditions and actions and save reusable groups.</p>
+<h2>Change a shield bonus</h2>
+<ol>
+<li>Create <a href="21-new-game.html#arena">3D Arena Shooter</a>. Choose <b>Gameplay → Visual Rules</b>. Set <b>Enemy HP</b> to 4, <b>Player shield</b> to 12 and <b>Attack interval (ms)</b> to 3000. That gives each rival four health points and a three-second attack delay.</li>
+<li>In <b>Visual Rules</b>, find the first row. Its <b>When</b> is <b>out</b>, its <b>Condition</b> is <b>score</b> and its <b>Test value</b> is 2. Double-click <b>Action value</b> and change it to 3. Leave <b>Action</b> set to <b>heal</b>.</li>
+<li>Click <b>Check rules</b>, then <b>OK</b>. Choose <b>File → Save</b> and press <b>F5</b>. After the second rival is out, the player recovers up to three shield points. The shield cannot exceed 12.</li>
+</ol>
+<p><img src="images/gameplay-rules.png" width="620" alt="Visual Rules in Pulse Circuit showing the original shield bonus and arena settings"></p>
+<h2>Add a rule and edit its script</h2>
+<ol>
+<li>In <b>Visual Rules</b>, click <b>Add rule</b>. Keep <b>start</b>, <b>always</b> and <b>message</b>. Double-click <b>Action value</b> and enter <b>Go now</b>. Use <b>Move up</b> or <b>Move down</b> to change the order.</li>
+<li>Open <b>Script</b>. You should see <code>on start -&gt; message "Go now"</code>. In an arena, add the following line to try a short practice round.</li>
+</ol>
+<pre>on hit -&gt; finish "First contact"</pre>
+<ol start="3">
+<li>Click <b>Check rules</b>. Fix any indicated line before switching tabs. Return to <b>Visual Rules</b> to see the new row. Click <b>OK</b> and press <b>F5</b>. The message appears at the start and the first hit ends this practice round.</li>
+<li>To restore the match, select the <b>hit</b> row and click <b>Remove rule</b>. Click <b>OK</b>. Use <b>File → Save</b> to keep the result. <b>Cancel</b> discards the dialog changes. You can also undo a completed edit.</li>
+</ol>
+<p><img src="images/gameplay-script.png" width="620" alt="Script tab showing five checked rules including the First contact practice round"></p>
+<h2>Gameplay language</h2>
+<p>Write one rule per line in the built-in language. Use lowercase command names and double quotes around values with spaces. Omit the condition to run every time. Each rule has one action. Repeat a trigger for multiple actions.</p>
+<pre>on TRIGGER if TEST VALUE -&gt; ACTION VALUE</pre>
+<ul>
+<li><b>start</b> runs when play begins, on restart and on room entry. <b>pickup</b> runs after collecting a gem or receiving an item from a 3D object event.</li>
+<li>In tile games, <b>step</b> runs after a successful move, before a gem is collected. In 3D, <b>touch</b> and <b>interact</b> run after the corresponding <a href="10-events.html">object event</a> succeeds.</li>
+<li>In an arena, <b>hit</b> runs when you hit a rival, <b>out</b> when a rival runs out of HP, and <b>damage</b> when your shield takes a hit.</li>
+<li><b>has</b> and <b>lacks</b> test a named inventory item. <b>score</b> tests the exact number of gems collected or rivals out. <b>shield</b> tests the exact remaining shield in an arena.</li>
+<li><b>message</b> shows text. <b>give</b> and <b>take</b> add and remove named items. <b>heal</b> restores shield in an arena. <b>chime</b> plays a sound and takes no value. <b>finish</b> ends the round with your text and stops further rules for that trigger.</li>
+</ul>
+<p>In <a href="34-game-flow.html#levels">Game Flow</a>, <code>finish</code> uses Completed and <code>fail</code> uses Failed. Both take an ending message. Try <code>on step -&gt; fail "Try again"</code> on a tile map.</p>
+<h2 id="tiles">Try a short tile game</h2>
+<ol>
+<li>Open <b>2D Collection Game</b>. In <b>Gameplay → Script</b>, enter <code>on pickup if score 2 -&gt; finish "Two gems found"</code>.</li>
+<li>Click <b>OK</b> and press <b>F5</b>, then <b>Enter</b>. Collect two gems. The round ends with <b>Two gems found</b>. Press <b>Enter</b> to restart with an empty inventory.</li>
+</ol>
+</body></html>

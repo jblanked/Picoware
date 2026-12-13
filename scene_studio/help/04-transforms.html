@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Move, rotate, scale and snap</title>
+</head>
+<body>
+<h1>Move, rotate, scale and snap</h1>
+<p>X and Z run along the ground. Y is height. Select a free prop to show its handles in both views. The inspector lets you enter exact values at any time. A <a href="33-terrain.html">terrain object</a> supports movement, rotation around Y and separate scales on all three axes. Its base height ranges from 0 to 16.</p>
+<h2>Set the starting view direction</h2>
+<ol>
+<li>Select <b>Player start</b> in <b>Scene Objects</b> and choose <b>Rotate</b>. Use <b>2D Layout</b> or look down from above in <b>3D View</b>.</li>
+<li>Turn on <b>Snap → 1 unit</b> and drag the green ring. The arrow turns in 15° steps. Choose <b>Snap → Off</b> to turn freely.</li>
+<li>Press <b>F5</b> to check where you are looking. The start position is unchanged. See <a href="02-navigation.html#start">Place and rotate the Player start</a>.</li>
+</ol>
+<h2>Line up two crates</h2>
+<ol>
+<li>Select a crate and choose <b>Snap → 1 unit</b> in the top strip. The setting is shared across the views.</li>
+<li>Choose <b>Move</b> and drag the X or Z arrow. The moving coordinate lands on the world grid. <b>Ctrl-drag</b> the crate’s body to position a copy next to it.</li>
+<li>Compare the coordinates in the inspector. To position a crate between grid points, type the value directly or choose <b>Snap → Off</b> before dragging.</li>
+</ol>
+<p><img src="images/move.png" width="590" alt="Selected house in the 3D editor with colored X, Y and Z move handles"></p>
+<p><small>Grab a labeled arrow for a single world axis. Drag the body for free movement. In 3D, hold Shift before dragging the body to keep its height fixed.</small></p>
+<h2>Check a snapped move and a perspective drag</h2>
+<ol>
+<li>Choose <b>Quad View</b>. Select a crate and enter <b>0.13</b> for X in <b>Transform</b>. Choose <b>Snap → 1 unit</b>.</li>
+<li>Drag the crate straight down in <b>Top</b>. Z snaps to a whole unit and X stays at 0.13. In <b>Front</b>, drag straight up to change height.</li>
+<li>Choose <b>3D View</b> and <b>Snap → Off</b>. If the view is orthographic, choose <b>Display → Switch to Perspective</b>. Drag the blue Z arrow along its line. The arrow follows the pointer as the prop moves in depth.</li>
+</ol>
+<p>For separate scale grips in each pane and rotation around a shared pivot, see <a href="20-arrange-3d.html">Arrange props in 3D View and Quad</a>.</p>
+<h2>Keep a precise Z position while dragging</h2>
+<ol>
+<li>Choose <b>2D Layout</b> and <b>Snap → Off</b>. Select a crate and enter <b>1.23</b> in the <b>Z</b> field under Position.</li>
+<li>Choose <b>Move</b> and drag the body straight across the map. Release at the new X position. Z stays at 1.23. Use the red X arrow to constrain the drag if you need to move the pointer off the row.</li>
+</ol>
+<h2>Move a group by an exact amount</h2>
+<ol>
+<li>Select two free props and open <b>View → Transform</b>. The floating inspector shows how many can move.</li>
+<li>To shift both two units along X, add 2 to the displayed X coordinate and press Enter. Each prop moves by the same amount, even with snapping enabled. World bounds limit the group together.</li>
+<li>Read the name and list number above the rotation fields before rotating, scaling or resetting. Those commands affect that active object. Undo reverses the group move in one step.</li>
+</ol>
+<p><img src="images/group-transform.png" alt="Transform inspector for two movable props, with house number one named as the target for rotation, scale and reset"></p>
+<p>For a shared pivot or equal spacing, use <a href="19-arrange.html">Edit → Arrange → Transform Group… and the alignment commands</a>.</p>
+<h2>Turn a prop by a quarter turn</h2>
+<ol>
+<li>Select the prop and choose <b>Rotate</b>. The red, green and blue rings rotate around world X, Y and Z.</li>
+<li>Drag the green Y ring to turn the prop on the ground. With Snap on, axis rotations advance in 15° steps. For an exact heading, enter <b>90</b> in Rotation Y.</li>
+<li>To tilt a mesh freely, drag between the rings. Billboards use Y rotation for their facing direction.</li>
+</ol>
+<h2>Make a prop taller and reset it</h2>
+<ol>
+<li>Choose <b>Scale</b> and drag the green Y square. Scale handles follow the object’s local axes. The map has a separate Y grip.</li>
+<li>For uniform scaling, drag the gold center grip diagonally up-right. In the inspector, a scale of <b>1</b> on each axis gives the original dimensions.</li>
+<li>Choose <b>Transform → Reset → Scale</b> in the inspector to restore the original size while keeping the position and rotation.</li>
+</ol>
+<h2>Scale a tilted crate in 2D Layout</h2>
+<ol>
+<li>Select a crate and set <b>Rotation X</b> to <b>45°</b> in <b>Transform</b>. Press <b>F</b> with the map focused.</li>
+<li>Choose <b>Scale</b>. Drag the blue Z square downward. <b>Scale Z</b> increases while <b>Scale Y</b> stays unchanged. If two axes point the same way on screen, the map offsets a grip so you can reach both.</li>
+</ol>
+<p><img src="images/scale-tilted.png" width="590" alt="Tilted crate with separate green Y and blue Z grips, Scale Y at 1 and Scale Z at 2"></p>
+<p>Right-click a free object and choose <b>More…</b> to reach <b>Edit transform…</b> and <b>Reset transform</b>. Reset Position moves the object to the world origin, Reset Rotation sets all angles to zero, and All transforms resets position, rotation and scale together. Undo restores the previous edit.</p>
+</body>
+</html>

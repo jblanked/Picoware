@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Navigate and recover a view</title>
+</head>
+<body>
+<h1>Navigate and recover a view</h1>
+<h2>Navigate 3D View with Fusion controls</h2>
+<ol>
+<li>Open <a href="12-exploration.html">Beacon Run</a>. Middle-drag to pan. Hold <b>Shift</b> and middle-drag to orbit around the green pivot.</li>
+<li>Point at a detail. Roll the wheel toward you to zoom in or away to zoom out. For continuous zoom, hold <b>Ctrl + Shift</b> and middle-drag up or down.</li>
+<li>Double-click the middle button to fit the scene. The objects and Player start come back into view without changing the viewing angle.</li>
+</ol>
+<h2 id="start">Place and rotate the Player start in 3D</h2>
+<ol>
+<li>Choose <b>Move</b>. Click the gold arrow in <b>3D View</b> or select <b>Player start</b> in <b>Scene Objects</b>. The label appears above the marker. Press <b>F</b> in the view to center it.</li>
+<li>Orbit to look down into the room and drag the marker to clear floor. The marker also moves in <b>2D Layout</b>.</li>
+<li>Choose <b>Design → Rotate</b>. Drag the gold arrow toward the door or drag the green ring to turn it. The angle above the marker changes while the start stays in place. For an exact heading, enter <b>Rotation Y</b> in <b>Transform</b>.</li>
+<li>Press <b>F5</b>. Play opens facing the direction of the arrow and the marker disappears. Stop Play to edit it again. Use <b>Edit → Undo</b> to reverse a move.</li>
+</ol>
+<p><img src="images/player-start-3d.png" width="610" alt="Beacon Run with the gold Player start arrow, green rotation ring and a heading of minus 45 degrees"></p>
+<h2>Move the 3D view to a second monitor</h2>
+<ol>
+<li>Grab the <b>3D View</b> title bar and drag it out of the editor. You can also click the float button beside the title bar’s close button.</li>
+<li>Move and resize the floating window. Select a prop in <b>2D Layout</b> to see the same selection in 3D. The navigation overlay follows the floating view.</li>
+<li>Drag its title bar back over the editor and release over the highlighted docking area. Use <b>View → Restore Default Layout</b> to return to the scene browser and a single 3D canvas.</li>
+</ol>
+<p>2D Layout can also float as a viewport. Asset Library, Scene Objects and Transform open as <a href="15-workspace.html">movable canvas overlays</a>. Use <b>Detach window</b> in their headers to move one onto another monitor. Closing a panel hides it. Reopen it by name in <b>View</b>. The editor remembers your arrangement when you quit. When 2D Layout or 3D View floats separately, entering Quad View keeps a visible map open alongside it.</p>
+<h2>Frame and turn the start with the pie menu</h2>
+<ol>
+<li>In <b>3D View</b> or <b>2D Layout</b>, right-click the gold arrow and choose <b>Frame</b>. The view centers on <b>Player start</b> even if a prop was selected.</li>
+<li>Right-click the arrow again, choose <b>Rotate</b> and drag to turn. Choose <b>Reset Direction</b> from the same wheel to set <b>Rotation Y</b> to zero. The start stays in place. <b>Edit → Undo</b> restores its previous direction.</li>
+</ol>
+<p><img src="images/player-start-pie.png" alt="Player start pie with Rotate highlighted and Reset Direction at lower left"></p>
+<p>Right-click a prop and choose <b>Frame</b> to center it. With several objects selected, right-click one of them and choose <b>Frame</b> to fit the selection. Pause Play to use the 3D framing commands.</p>
+<h2>Find an object you lost</h2>
+<ol>
+<li>Select the object in the scene list. If several objects share a name, watch which footprint lights up in the layout.</li>
+<li>Click <b>Frame Selection</b> in the viewport toolbar. When the viewport already has keyboard focus, press <b>F</b>.</li>
+<li>For context, choose <b>Frame Scene</b> to fit the objects and player start. <b>Full Map</b> in 2D and <b>Frame World</b> in 3D show the editable bounds.</li>
+</ol>
+<p><img src="images/layout.png" width="590" alt="Starter village seen from above with one house highlighted and the player start shown as an arrow"></p>
+<p><small>The gold outline marks the selected house. The separate gold arrow marks the player start.</small></p>
+<h2>Inspect the far side of a building</h2>
+<ol>
+<li>Frame the building in 3D. Middle-drag to pan. Hold <b>Shift</b> while middle-dragging to orbit around the view center.</li>
+<li>Scroll over the detail you want to inspect. The wheel zooms toward the pointer. The toolbar’s zoom buttons zoom around the orbit center.</li>
+<li>For a walk-through while editing, right-drag to look, use <b>WASD</b> to fly, and <b>Q/E</b> to descend or rise. Hold <b>Shift</b> to fly faster. Drag with both left and right mouse buttons held to lift or lower the camera.</li>
+</ol>
+<h2>Lift the camera while keeping a selection</h2>
+<ol>
+<li>Select two props and switch to <b>Move</b>. In the free 3D view, hold both mouse buttons over a third prop before moving the pointer.</li>
+<li>Drag upward and release. The camera rises and the original pair stays selected. Middle-drag to pan or hold <b>Shift</b> and middle-drag to orbit. Each gesture includes the motion up to release.</li>
+<li>Right-drag to look around. A right-click without a drag opens the pie menu.</li>
+</ol>
+<p>In the layout, middle-drag anywhere or drag empty space with the Move tool to pan. Scroll to zoom around the pointer. Use <b>Show Grid</b> on the map or <b>Display → Show Grid</b> in 3D. Grid visibility and transform snapping are separate settings.</p>
+<p>Open <b>Display</b> in either the 2D Layout or 3D view to inspect triangle edges or simplify the shading. See <a href="18-display-modes.html">Switch between textured, solid and wireframe views</a>.</p>
+<h2>Check the height from another angle</h2>
+<ol>
+<li>Choose <b>View → Quad View</b>. Top, Left, Front, and 3D show the same selection.</li>
+<li>Middle-drag and scroll in a fixed pane to pan and zoom. Use Front or Left to compare object heights. Toggle Quad View again to return to the map and 3D layout.</li>
+<li>In the free 3D view, click a signed axis in the corner gizmo for a straight-on view. The projection command under <b>Display</b> or <b>Numpad 5</b> switches between Orthographic and Perspective.</li>
+</ol>
+<p><img src="images/quad.png" width="590" alt="The same selected house seen from Top, Left, Front and the free 3D camera"></p>
+<p><small>The selected house has transform handles in all four panes. Compare its footprint in Top with its height in Front.</small></p>
+<p>Use <b>Frame Selection</b> to fit selected props above the 3D navigation strip. To level props or space them vertically, follow <a href="20-arrange-3d.html">Arrange props in 3D View and Quad</a>.</p>
+<p>Orthographic keeps parallel edges parallel, which makes alignment easier. Perspective shows distance by making faraway objects smaller. <a href="05-play.html">Play</a> uses the player’s camera.</p>
+</body>
+</html>

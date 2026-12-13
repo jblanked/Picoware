@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Switch between textured, solid and wireframe views</title></head>
+<body>
+<h1>Switch between textured, solid and wireframe views</h1>
+<p>Open <b>Display</b> in the navigation strip at the bottom of the free 3D view. Under <b>Viewport shading</b>, choose how to inspect the scene. The same choice applies to Top, Left and Front in Quad View.</p>
+<p><img src="images/viewport-shading.png" width="590" alt="The same village from one camera, shown with authored colors, neutral solid shading, transparent triangle edges and visible edges over authored colors"></p>
+<ul>
+<li><b>Textured</b> shows the authored face colors, textures and billboard artwork. This is the default.</li>
+<li><b>Solid</b> uses neutral shading to reveal the orientation of mesh faces. Billboards retain their cutout silhouettes.</li>
+<li><b>Wireframe</b> (Drahtgitter) shows triangle edges through the scene. Selected objects have gold edges. A billboard shows the two triangles of its camera-facing card.</li>
+<li><b>Textured + Edges</b> draws visible triangle edges over the authored surfaces. Use this to see where a texture crosses a triangle boundary.</li>
+</ul>
+<h2>Inspect the roof of a house</h2>
+<ol>
+<li>Select a house in the starter village. Click the 3D view and press <b>F</b> to frame it. Choose <b>Display → Wireframe</b>. The roof and the walls behind it appear as triangles.</li>
+<li>Choose <b>Display → Textured + Edges</b> to see which triangles form the outside of the roof. Hold <b>Shift</b> and middle-drag to orbit around it. Click inside a face to select the nearest object, including in Wireframe. Use Scene Objects to select a prop behind it.</li>
+<li>Switch to <b>Solid</b> and press <b>Play</b>. The game shows its authored colors and textures. Click <b>Stop</b> to return to the solid editing view.</li>
+</ol>
+<p>The editor remembers the shading choice across projects and restarts. Shading is a workspace preference. The separate <b>Ground Shadows</b> control changes the scene’s saved shadow setting.</p>
+<h2>Choose the 3D renderer</h2>
+<p>The CPU and GPU renderers draw the same scene. CPU is the default. GPU (OpenGL) uses a desktop OpenGL 4.3 driver to draw surfaces, textures, and shadows and determine which object is under the pointer. The CPU still prepares geometry and the ground grid. Performance depends on your scene, view, and graphics driver.</p>
+<ol>
+<li>Open a scene and choose <b>Options → 3D Renderer → GPU (OpenGL)</b>. The current 3D view redraws immediately.</li>
+<li>Reopen <b>3D Renderer</b> and read the active renderer at the bottom. OpenGL shows the driver name. If initialization or rendering fails, the editor switches to CPU and shows the reason here.</li>
+<li>Orbit around a detailed area, click a prop, then try <b>CPU</b> from the same menu to compare responsiveness. Your choice is saved for future sessions and also applies to Quad View and desktop Play, including the separate Play window.</li>
+</ol>
+<p><img src="images/renderer-menu.png" width="370" alt="The 3D Renderer menu with GPU selected and the active OpenGL driver shown below the choices"></p>
+<h2>Choose a graphics card on Linux</h2>
+<ol>
+<li>Open <b>Options → Editor Settings… → Display</b>. Set <b>3D renderer</b> to <b>GPU (OpenGL)</b>.</li>
+<li>Open <b>Graphics card</b> and choose a detected GPU. Click <b>Apply</b>. Check the <b>Active renderer</b> line for the card drawing your scene.</li>
+<li>Choose <b>Automatic (system default)</b> and click <b>OK</b> to let the desktop choose again. The editor saves your selection across projects and restarts.</li>
+</ol>
+<p><img src="images/settings-display.png" width="490" alt="Display settings showing an RTX 3060 selected and confirmed by the active OpenGL driver"></p>
+<p>The list includes compatible OpenGL 4.3 devices exposed through EGL. Restart the editor after changing hardware to refresh the list. If the saved card becomes unavailable, rendering falls back to CPU. Choose Automatic or another available GPU and click Apply.</p>
+<h2>Inspect the 2D Layout</h2>
+<ol>
+<li>Choose <b>2D Layout</b> from the view selector. Open <b>Display</b> at the bottom of the map. <b>Footprints</b>, the default, shows each object's occupied area.</li>
+<li>Choose <b>Wireframe</b> to inspect the mesh triangles from above. Click a prop and drag its move handle. The selection, origin marker and gizmo follow the same map coordinates in every mode. For overlapping meshes, click inside a face to <a href="03-selection.html">pick the upper mesh</a>.</li>
+<li>Choose <b>Textured + Edges</b> to see which surfaces are on top, or <b>Solid</b> to inspect shapes without materials. Billboards keep their placement circles and selected heading marker. <b>Show Grid</b> toggles the map grid independently.</li>
+</ol>
+<p><img src="images/layout-wireframe.png" width="590" alt="The starter village from above, with mesh edges, the map grid and the View toolbar"></p>
+<p>In Split, use the main <b>View</b> tab for the two Display menus side by side. The editor remembers your map, 3D and tile display choices independently. For a sprite-based game see <a href="11-tile-games.html">the tile painter</a>.</p>
+</body></html>

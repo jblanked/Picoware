@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Install a game on PicoCalc over USB</title></head>
+<body>
+<h1>Install a game on PicoCalc over USB</h1>
+<p>Choose <b>Build → Install on PicoCalc…</b> to play the current build on your own device. You need a PicoCalc with a Pico 2 W running Picoware MicroPython, a writable SD card, and a USB data cable. The editor uses <b>mpremote</b> on your computer.</p>
+<h2>Install Gem Trail</h2>
+<ol>
+<li>Connect the PicoCalc and start Picoware normally. Finish any activity you want to keep on the device. Installation interrupts the running app and restarts Picoware.</li>
+<li>Open <b>GemTrail.picoproject</b> in the editor and choose <b>Build → Install on PicoCalc…</b>. With one matching USB port the transfer starts automatically. If a picker appears, choose your board by its port and USB serial number.</li>
+<li>Wait for <b>Installed and verified</b> in <b>Build Output</b>. The editor verifies <b>picoware/apps/games/Game_GemTrail.py</b> against the build's SHA-256 checksum. Once Picoware is back at the desktop, open <b>Game_GemTrail</b> under <b>Applications → Games</b>.</li>
+<li>Press <b>Center</b> to start and walk onto a gem. The score increases by one. Press <b>Back</b> to leave the app.</li>
+</ol>
+<p><img src="images/usb-install.png" width="520" alt="Build Output with a sample USB port, the verified game path and Applications → Games"></p>
+<p><img src="images/games-menu.png" width="320" alt="Picoware simulator with Game_GemTrail selected in Applications → Games"></p>
+<h2>Move an earlier installation to Games</h2>
+<ol>
+<li>If an older Studio build installed <b>Game_GemTrail.py</b> directly in <b>picoware/apps/</b>, choose <b>Build → Install on PicoCalc…</b>. Picoware searches that folder first, so an older copy can hide your update.</li>
+<li>In <b>Move game to Games?</b>, choose <b>Back Up and Install</b>. If a different copy already exists in Games, check the separate <b>Replace installed game?</b> prompt. Choose <b>Cancel</b> to leave both versions alone.</li>
+<li>After verifying the new game, Studio renames the older Apps copy to <b>Game_GemTrail.py.studio-previous</b>. Open <b>Applications → Games</b>. You should see <b>Game_GemTrail</b> there. If a backup with that name already exists, move the backup to your computer before retrying.</li>
+</ol>
+<p><img src="images/usb-move.png" alt="Move game to Games asks to back up the previous Apps copy, with Cancel selected by default"></p>
+<h2>Try an edit on the device</h2>
+<ol>
+<li>In the Gem Trail painter, open <b>Game and sprites…</b>, change the title, and click <b>OK</b>.</li>
+<li>Choose <b>Install on PicoCalc…</b> again. In <b>Replace installed game?</b>, check the filename. Choose <b>Cancel</b> to keep the existing game. An identical build needs no confirmation.</li>
+<li>To update your copy, run the command again and choose <b>Replace</b> for <b>Game_GemTrail.py</b>. After <b>Installed and verified</b> appears, open <b>Game_GemTrail</b> on the PicoCalc and check the new title. The app keeps its name when you update the same project.</li>
+<li>Use <b>File → Save</b> to keep the edit in your project. Installation includes current edits in reachable scenes. The device follows the project's Game Flow or starts at the opening scene.</li>
+</ol>
+<p><img src="images/usb-replace.png" alt="The editor asks whether to replace Game_GemTrail.py and selects Cancel by default"></p>
+<h2>If the install stops</h2>
+<ul>
+<li><b>mpremote missing.</b> Install it on the computer running the editor. If you use uv, run <code>uv tool install mpremote</code>. With pipx, run <code>pipx install mpremote</code>. Ensure the executable is on your PATH and reopen the editor after changing PATH.</li>
+<li><b>No USB serial port.</b> Use a data cable, boot Picoware normally, and try again. A board showing the BOOTSEL drive needs a normal reboot first.</li>
+<li><b>Port busy or access denied.</b> Disconnect Thonny, another serial console, or any running mpremote session from that port. Check your account's serial-port access and retry.</li>
+<li><b>SD card or checksum error.</b> Check the card and its free space. Reconnect and use the same install command. The new build is staged and verified before the editor replaces the installed file. A retry can recover a saved copy after an interrupted replacement.</li>
+</ul>
+<p>Reopen <b>Build → Build Output</b> to see the last result. For a ZIP you can send to someone else, follow <a href="13-packaging.html">Package and share a game for PicoCalc</a>.</p>
+</body></html>

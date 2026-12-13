@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Animate model parts and poses in the Asset Editor</title></head>
+<body>
+<h1>Animate a tree</h1>
+<ol>
+<li>Choose <b>Design → Asset Editor</b> and <b>File → New</b>. Pick brown, choose <b>Cylinder</b>, set <b>Size</b> to 0.38 and click <b>Replace</b>. Choose <b>Scale</b>, set Y to 3 and click <b>Apply transform</b>.</li>
+<li>Choose <b>Select</b> on the <b>Model</b> toolbar. Pick green, choose <b>Cone</b>, enter <b>Size</b> 1.65 and Y 0.8, then click <b>Add</b>. The new crown is selected.</li>
+<li>Open <b>Animation</b> and click <b>Create from selection</b>. Name the part <b>Crown</b> and click <b>Update part</b>.</li>
+<li>In <b>Tools</b>, scroll down to <b>Motion preset</b>. Choose <b>Sway</b>, axis Z and strength 12. Click <b>Apply motion</b> on the toolbar and <b>Play</b> below the canvas. The crown sways around its lower pivot while the trunk stays still. A single pose expands to eight.</li>
+<li>While the crown sways, type <b>Canopy</b> in the part name field. The new name stays in the field as poses change. Click <b>Update part</b> to apply the name and pause playback. The parts list now shows Canopy.</li>
+<li>With playback paused, use the arrows to step through poses. <b>Play</b> and <b>Pause</b> control the preview. <b>File → Save Project…</b> keeps the rest mesh, part assignments and poses. In the <b>Create</b> group on the <b>Animation</b> toolbar, choose <a href="27-billboards.html">Bake in Studio</a> or <a href="27-billboards.html#blender">Bake in Blender…</a> to use the motion in a game.</li>
+</ol>
+<p><img src="images/asset-animation.png" width="640" alt="A tree with a three-layer crown selected on pose 3 of 8 and billboard settings in Inspector"></p>
+<p>Right-drag on the preview to <a href="24-asset-editor.html#orbit">orbit</a> while the animation plays.</p>
+<p>For a layered crown like the screenshot, add two smaller cones above the first. In <b>Model</b>, use <b>Islands</b> and Shift-click to select all three cones before creating the part.</p>
+<h2>Adjust one pose</h2>
+<ol>
+<li>Choose the moving part and click <b>Duplicate</b> if there are fewer than eight poses.</li>
+<li>In <b>Pose transform</b>, change a Move, Rotate, Scale or Bend value. Step back to see the previous pose unchanged.</li>
+<li>Use <b>FPS</b> and <b>Loop</b> to preview the timing. To copy a mirrored motion between two non-root parts, set the axis, <b>To part #</b> and <b>Pose offset</b>, then choose <b>Mirror motion</b> under <b>Motion</b> on the toolbar.</li>
+</ol>
+<p>Use <b>Attach to</b> for parent motion. The project supports 16 parts including Model and eight poses. Complete topology changes first. <b>Clear parts and poses</b> removes the animation and unlocks those operations.</p>
+</body></html>

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Create a game project and build a PicoCalc app</title></head>
+<body>
+<h1>Create a game project and build a PicoCalc app</h1>
+<p>Choose <b>Project → New Game…</b> to <a href="21-new-game.html">browse all ten game presets</a> with previews, or use the direct command below.</p>
+<h2>Walk through your first room</h2>
+<ol>
+<li>Choose <b>Project → New One-Room Project…</b>. In the file chooser, navigate to the parent directory and type a new folder name, for example <b>OneRoom</b>. The editor creates that folder and opens a room with four walls, a crate and a table.</li>
+<li>Press <b>F6</b> to play in a separate window. Walk with <b>W/S</b> and turn with <b>Left/Right</b>. Walk backward until the wall stops you. Press <b>Esc</b> to return to editing.</li>
+<li>Click the crate and move it. Choose <b>File → Save</b>. To resume later, use <b>File → Open…</b> and select <b>OneRoom.picoproject</b>. The opening scene includes your moved crate.</li>
+</ol>
+<p><img src="images/one-room.png" alt="The starter room in desktop Play with a crate on the left and a table on the right"></p>
+<h2>Save a standalone copy of a room</h2>
+<ol>
+<li>Open <a href="12-exploration.html">Beacon Run</a>. Double-click <b>wooden-door #8</b> in <b>Scene Objects</b> to see its destination.</li>
+<li>Choose <b>File → Save as…</b> and save outside the project folder. The destination selector is disabled. The <a href="23-node-editor.html#objects">Node Editor</a> keeps the existing link visible and warns that the scene is standalone.</li>
+<li>In the graph, open <b>Go to scene</b> and choose <b>Stay here</b>. The destination disappears. Save the copy. The original project keeps its door link.</li>
+</ol>
+<h2>Check the table shadow</h2>
+<ol>
+<li>Open the starter room and turn on <b>Display → Ground Shadows</b> in the 3D view. Press <b>F6</b> and look at the floor under and beside the table. The tabletop and legs cast a shadow there.</li>
+<li>Press <b>Esc</b>. Select the crate, press <b>Ctrl+D</b> to duplicate it, and use the inspector to set the copy’s scale to <b>0.35</b> on all three axes. Set its position to <b>X 1.72, Y 1.04, Z 0.59</b> to put it on the starter table.</li>
+<li>Play again and walk around the table. Look for the small shadow beside the crate on the tabletop. In the editor, move the crate aside to see its shadow follow. To try the edited room on your PicoCalc, rebuild and copy the app as described below.</li>
+</ol>
+<p><img src="images/one-room-tabletop.png" alt="PicoCalc view of a small crate casting a shadow across the starter table"></p>
+<p>For a playable example with inventory, interaction prompts and travel between rooms, see <a href="10-events.html">Author events and player feedback</a>.</p>
+<h2>Make an existing scene the opening level</h2>
+<ol>
+<li>Open a scene you have already made and choose <b>Project → Create Project from Current Scene…</b>. Enter a new project folder name. The editor copies your current layout, including unsaved edits and the imported assets it uses, into <b>scenes/main.picoscene</b>.</li>
+<li>To make a second room in that project, use <b>File → Save as…</b> and save a copy as <b>scenes/second.picoscene</b>. Edit the copy and save it.</li>
+<li>Choose <b>Project → Choose Opening Scene…</b> and select <b>second.picoscene</b>. The project now opens and builds that room. Keep the <b>.picoproject</b> and its scene files together when moving the project.</li>
+</ol>
+<p><a href="29-project-browser.html">Project Browser</a> lists saved rooms. Use <a href="30-compatibility.html">Check PicoCalc Compatibility</a> to test your build before installation.</p>
+<h2>Install the game on a PicoCalc</h2>
+<p>Direct exports use the same <b>Game_</b> prefix as USB and ZIP builds. For example, entering <b>math.py</b> creates <b>Game_math.py</b> so Picoware can load your game separately from its math module. Check <b>Build Output</b> for the final filename.</p>
+<p>With the PicoCalc connected by USB, choose <b>Build → Install on PicoCalc…</b>. See <a href="14-usb-install.html">Install a game on PicoCalc over USB</a> for a complete example. To copy an app to a mounted SD card, use the steps below.</p>
+<p>For a shareable ZIP with installation instructions, follow <a href="13-packaging.html">Package and share a game for PicoCalc</a>.</p>
+<ol>
+<li>Choose <b>Build → Build PicoCalc App…</b>. Save the file as <b>Game_OneRoom.py</b>. A project builds its <a href="34-game-flow.html">Game Flow</a> or starts at the chosen opening scene. The build includes current edits to a reachable scene. A standalone scene builds directly.</li>
+<li>Copy <b>Game_OneRoom.py</b> to <b>picoware/apps/games/</b> on the PicoCalc SD card. You can also save directly into that folder on a mounted card. The app includes its geometry in the file and uses the native engine in Picoware MicroPython.</li>
+<li>On the PicoCalc, open <b>Applications → Games</b> and launch <b>Game_OneRoom</b>. Use <b>Up/Down</b> to walk, <b>Left/Right</b> to turn and <b>Back</b> to exit. To update the game, exit it, rebuild and replace its SD app file. Restart Picoware before opening the updated app so its loader reads the new code.</li>
+</ol>
+<p><img src="images/one-room-picoware.png" alt="The exported SD app running on the PicoCalc with shadows visible under the table"></p>
+<p>The PicoCalc player supports rooms with <a href="33-terrain.html">walkable terrain</a> or flat ground, face-colored meshes and animated PWBB billboards. Studio <a href="25-textures.html#picocalc">bakes textured props to face colors</a> automatically for PicoCalc. PicoGTA roads remain unsupported. Try the <a href="12-exploration.html">3D exploration starter</a> for a billboard exit. Device memory depends on the number and complexity of your meshes. For the existing C++ level export, see <a href="06-files.html">Save or export a scene</a>.</p>
+</body></html>

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Pico Scene Studio
+Comment=Create and play 2D and 3D games for Picoware
+Exec=pico-scene-studio %f
+Icon=pico-scene-studio
+Terminal=false
+Categories=Development;Graphics;

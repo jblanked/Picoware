@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Align to a height, distribute along Y and rotate groups in 3D</title></head>
+<body>
+<h1>Align to a height, distribute along Y and rotate groups in 3D</h1>
+<p>Choose <b>Quad View</b> to compare the same objects from four directions. <b>Top</b> shows the ground positions. <b>Left</b> and <b>Front</b> show height. The lower-right <b>3D</b> pane lets you orbit around the selection.</p>
+<h2>Set three crates at even heights</h2>
+<ol>
+<li>Place three crates. In <b>View → Transform</b>, set their X positions to −2, 0 and 2, their Z positions to 0 and their <b>Y (height)</b> values to 0, 1 and 4.</li>
+<li>In <b>Front</b>, use <b>Select → Box Select</b> to select all three. Choose <b>Edit → Arrange → Distribute along Y</b>. The lowest and highest crates stay put. The middle crate rises to 2.</li>
+<li>Choose <b>Move</b> and click the middle crate. Choose <b>Frame Selection</b> in the 3D toolbar. The four views frame the row. The arrows mark the active crate.</li>
+</ol>
+<p><img src="images/quad-heights.png" width="590" alt="Three crates with evenly spaced heights in Front and Left, a straight row in Top, and the same selection in 3D"></p>
+<p>Use <b>Edit → Visibility → Isolate Selection</b> to clear other objects from the editing views. Choose <b>Show All</b> to bring them back. See <a href="19-arrange.html">Arrange and Visibility</a> for locking, hiding and ground-plane alignment.</p>
+<h2>Level the row and tilt it as a group</h2>
+<ol>
+<li>Keep the middle crate active and all three selected. Choose <b>Edit → Arrange → Align Y to Active</b>. All three origins now sit at height 2.</li>
+<li>Open <b>Edit → Arrange → Transform Group…</b>. Set <b>Rotation Z</b> to <b>45°</b>. Leave the other angles at 0 and <b>Scale factor</b> at 1. Click <b>OK</b>.</li>
+<li>Look in <b>Front</b>. The row slopes up to the right. All crates turn together around the middle origin. <b>Edit → Undo</b> restores the level row in one step.</li>
+</ol>
+<p><img src="images/tilt-group.png" alt="Transform Group dialog with Rotation Z set to 45 degrees"></p>
+<p>The group rotates about the average of its origins. For combined rotations the editor applies <b>Rotation Z</b>, then <b>Rotation X</b>, then <b>Rotation Y</b> about world axes. The scale factor changes sizes and spacing together. Groups containing a billboard allow only Y rotation so the billboard stays upright. Exclude grid-addressed roads and lots before using Arrange.</p>
+<h2>Use all three scale grips in a fixed view</h2>
+<ol>
+<li>Select a single crate, choose <b>Edit → Visibility → Isolate Selection</b> and set <b>Rotation X</b> to <b>45°</b> in Transform and choose <b>Scale</b>.</li>
+<li>In <b>Top</b>, drag the blue Z square outward. <b>Scale Z</b> increases. The green Y grip remains separate. Compare the change in <b>Left</b>.</li>
+</ol>
+<p><img src="images/quad-scale.png" width="590" alt="A tilted crate with individual red X, green Y and blue Z squares in all four panes"></p>
+<p>When a local axis points straight at the camera or overlaps another axis, its square moves into a free direction on screen. Follow the letter on the grip. The gold center changes all three scales. See <a href="04-transforms.html">Move, rotate, scale and snap</a> for single-object controls.</p>
+</body></html>

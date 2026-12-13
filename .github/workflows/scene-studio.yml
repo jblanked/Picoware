@@ -1,0 +1,89 @@
+name: Scene Studio desktop packages
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/scene-studio.yml'
+      - 'scene_studio/**'
+      - 'tools/blender_picoware_ai/picoware-blender-1.6.0.zip'
+      - 'tools/blender_picoware_ai/picoware-blender-1.6.0/**'
+      - 'tools/run-scene-studio.*'
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    env:
+      STUDIO_DIR: scene_studio
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libarchive-dev zlib1g-dev libgl-dev libegl-dev squashfs-tools libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0
+      - name: macOS dependencies
+        if: runner.os == 'macOS'
+        run: |
+          brew install libarchive
+          echo "LibArchive_ROOT=$(brew --prefix libarchive)" >> "$GITHUB_ENV"
+      - name: Windows dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          vcpkg install libarchive:x64-windows zlib:x64-windows
+          "CMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" >> $env:GITHUB_ENV
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          modules: 'qtmultimedia'
+          cache: true
+      - name: Configure
+        run: cmake -S "${{ env.STUDIO_DIR }}" -B out -DCMAKE_BUILD_TYPE=Release -DSTUDIO_DEPLOY_QT=ON -DBUILD_TESTING=ON
+      - name: Build
+        run: cmake --build out --config Release --parallel 3
+      - name: Test editor and help
+        run: ctest --test-dir out -C Release --output-on-failure
+      - name: Linux AppImage
+        if: runner.os == 'Linux'
+        run: |
+          mkdir packages
+          curl -fsSL --retry 3 https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o runtime
+          QMAKE="$QT_ROOT_DIR/bin/qmake" sh "$STUDIO_DIR/packaging/appimage.sh" out packages/PicoSceneStudio-x86_64.AppImage runtime
+          APPIMAGE_EXTRACT_AND_RUN=1 packages/PicoSceneStudio-x86_64.AppImage --check-install
+      - name: macOS app
+        if: runner.os == 'macOS'
+        run: |
+          cmake --install out --config Release --prefix "$PWD/stage"
+          bundle=stage/pico-scene-studio.app
+          codesign --force --deep --sign - "$bundle"
+          QT_QPA_PLATFORM=cocoa "$bundle/Contents/MacOS/pico-scene-studio" --check-install
+          mkdir packages
+          ditto -c -k --keepParent "$bundle" packages/PicoSceneStudio-macOS.zip
+          shasum -a 256 packages/*.zip > packages/PicoSceneStudio-macOS.zip.sha256
+      - name: Windows portable app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cmake --install out --config Release --prefix "$PWD/stage"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = Resolve-Path stage/bin/pico-scene-studio.exe
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:QT_QPA_PLATFORM = "windows"
+          $check = Start-Process -FilePath $exe -ArgumentList '--check-install' -Wait -PassThru
+          if ($check.ExitCode) { exit $check.ExitCode }
+          New-Item -ItemType Directory packages
+          $zip = "packages/PicoSceneStudio-Windows-x64.zip"
+          Compress-Archive -Path stage/* -DestinationPath $zip
+          "$((Get-FileHash $zip).Hash)  $zip" | Set-Content "$zip.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PicoSceneStudio-${{ matrix.os }}
+          path: packages/
+          if-no-files-found: error

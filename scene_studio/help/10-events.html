@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Author events, interaction prompts and the inventory HUD</title></head>
+<body>
+<h1>Author events and player feedback</h1>
+<h2>Play the key and door example</h2>
+<ol>
+<li>Choose <b>Project → New Key and Door Project…</b> and name a new folder. It contains two editable scenes and a HUD indicator for the Brass Key.</li>
+<li>Press <b>F6</b>. At the wooden door press <b>E</b> when <b>E: Open</b> appears. The message “Find the brass key.” explains what to do next. Walk away and the prompt disappears.</li>
+<li>Turn left and walk into the brass key. The key disappears from the room and a pickup message appears briefly. The inventory indicator stays in the corner. Return to the door and press <b>E</b> to enter the second room. Its door leads back. The collected key stays with you until you stop the game.</li>
+<li>Press <b>Esc</b> to finish. Play again to start with an empty inventory. On the PicoCalc use <b>Left/Right</b> to turn, <b>Up/Down</b> to walk, <b>Center</b> to interact and <b>Back</b> to exit. See <a href="09-projects.html">Build a PicoCalc app</a> for installation.</li>
+</ol>
+<p><img src="images/key-hud.png" alt="Desktop Play showing the Brass Key indicator, pickup confirmation and E: Open prompt"></p>
+<h2>Give an object a rule</h2>
+<p>To edit the event alongside your scene, double-click a free prop in <b>Scene Objects</b>. The <a href="23-node-editor.html#objects">Node Editor</a> follows your selection. Use <b>Save Group</b> to reuse a pickup from <a href="23-node-editor.html#presets">Start from…</a> under <b>My Presets</b> or <b>Copy logic</b> and <b>Paste logic</b> for a quick copy. Renaming a unique pickup in <b>Give item</b> updates the objects that require it in this scene. Check the HUD and other rooms separately. The following steps show the same settings in the dialog.</p>
+<ol>
+<li>Select a free object in the map, scene list or 3D view. Choose <b>Gameplay → Add event…</b> or click <b>Add event…</b> in the Transform inspector. You can also open the selection overlay in the upper-left of the canvas or right-click the object and choose <b>More…</b>. Choose <b>Pickup</b> under <b>Start from</b> for a working example, or set <b>When</b> yourself.</li>
+<li>For a pickup, choose <b>Player touches object</b>. Enter an item name in <b>Give item</b> and a confirmation in <b>Show message</b>. Check <b>Remove this object</b> and click <b>OK</b>. During Play the pickup disappears and its item enters inventory.</li>
+<li>For a door, select another object and choose <b>Add event… → Start from → Locked door</b>. Set <b>If player has item</b> to the exact pickup name. Choose a saved project scene in <b>Go to scene</b> and type the hint in <b>Otherwise show</b>. <b>Interaction prompt</b> takes the verb, such as “Open”; the game supplies the button label.</li>
+<li>For a sign, choose <b>Player interacts</b>, enter “Read” in <b>Interaction prompt</b> and enter your text in <b>Show message</b>. Leave the item fields empty and the destination at <b>Stay here</b>. This works in a standalone scene too.</li>
+</ol>
+<p><img src="images/door-event.png" alt="Object event dialog with the Brass Key condition, second scene destination and locked-door message"></p>
+<p>If <b>Add event…</b> is dimmed, select a single free prop. Player start, grid placements and arena rivals cannot take object events. For rival settings, choose <a href="22-gameplay.html">Gameplay → Visual Rules</a>.</p>
+<p>Each free object can have one event. A touch event fires on entering the object's contact area. Interact targets the nearest eligible object within reach. <b>Run once</b> remembers a successful event when the player returns to the room. To delete a rule, choose <b>Edit event…</b>, set <b>When</b> to <b>No event</b>, and click <b>OK</b>. Save the scene to keep your changes.</p>
+<p>Use <b>Play chime</b> for audible feedback when a rule succeeds. Choose the <b>Level exit</b> preset for a finish trigger and a replay prompt. See <a href="12-exploration.html">Build a first-person 3D exploration game</a> for a playable example.</p>
+<h2>Travel to another room with a Portal</h2>
+<ol>
+<li>In the first room of a Key and Door project, select a free prop. Choose <b>Add event…</b> or <b>Edit event…</b> and select <b>Portal</b> under <b>Start from</b>.</li>
+<li>In <b>Go to scene</b>, choose <b>scenes/second.picoscene</b> and click <b>OK</b>. Check that the prompt reads <b>Travel</b>, then click <b>OK</b> to save the event. Canceling the scene picker leaves the previous event in place.</li>
+<li>Press <b>F5</b>, approach the prop and press <b>E</b> at <b>E: Travel</b>. The second room opens without a key. Press <b>Esc</b> and choose <b>Edit → Undo</b> to restore the previous event.</li>
+</ol>
+<p>You can also choose <b>Portal</b> in the Node Editor by opening <b>Start from…</b> and expanding <b>Doors &amp; Travel</b>. Click <b>Use preset</b> and choose the destination. Portals need a saved scene in a game project.</p>
+<h2>Check event audio on PicoCalc</h2>
+<ol>
+<li>If an older app stops with “Failed to initialize audio”, open the project in Studio and rebuild it with <b>Build → Install on PicoCalc…</b>. You can leave <b>Play chime</b> checked.</li>
+<li>Launch the updated game and collect the item again. For example, in <b>The Locked Cell</b>, read the note and search the crate by the pillar. The <b>Cell Key</b> indicator appears and the door unlocks when you interact with it. If audio is unavailable the game continues silently.</li>
+</ol>
+<h2>Choose what the HUD shows</h2>
+<ol>
+<li>Choose <b>Gameplay → HUD Item Indicator…</b> or <b>Project → HUD Item Indicator…</b>. Under <b>Show when carrying</b>, choose or type the item name used by the pickup. Pick a <b>Screen corner</b> and click <b>OK</b>.</li>
+<li>Play and collect the item. The indicator appears automatically in the selected corner in both rooms. Clear the item field to turn the indicator off. The project saves this setting for all its scenes. For a standalone scene, use <b>File → Save</b>.</li>
+<li>Build with <b>Build → Build PicoCalc App…</b>. The SD app includes the opening scene and the scenes its events lead to. The C++ header export contains level geometry; gameplay events run in desktop Play and the SD app.</li>
+</ol>
+</body></html>

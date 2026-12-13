@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Select, copy and delete objects</title>
+</head>
+<body>
+<h1>Select, copy and delete objects</h1>
+<h2>Select several props</h2>
+<ol>
+<li>Open <b>Select</b> in the top strip. Choose <b>Box Select</b> for a rectangle, or <b>Lasso Select</b> to draw around an irregular group. The Select button highlights and the canvas shows the tool name. Drag around the props to see the selection count.</li>
+<li>Hold <b>Shift</b> on the next drag to add more. Hold <b>Ctrl</b> to remove objects from the selection. Press <b>Esc</b> before release to cancel a selection drag.</li>
+<li>Press <b>B</b> again to return to the last transform, or click <b>Move</b> and drag a selected prop. The free props move together, preserving their spacing.</li>
+</ol>
+<p>In 2D Layout, Box Select and Lasso Select test footprints, including overlapping ones. The 3D panes select visible object pixels. Use the scene list to reach a prop hidden behind another. <b>B</b> switches between your last selection and transform tools. From a transform tool, <b>Ctrl + right-drag</b> adds a lasso selection and <b>Ctrl + Shift + right-drag</b> subtracts one.</p>
+<h2>Pick the top crate in a stack</h2>
+<ol>
+<li>Place two crates at the same X and Z. Give the first crate a greater <b>Y (height)</b> in <b>Transform</b>.</li>
+<li>In <b>2D Layout</b>, choose <b>Display → Textured</b>, then <b>Move</b>. Click the center of the stack. The upper crate highlights in <b>Scene Objects</b>.</li>
+<li>Choose <b>Edit → Visibility → Hide Selection</b>. Click the same spot to select the lower crate. Use <b>Show All</b> to restore the stack.</li>
+</ol>
+<p><b>Solid</b>, <b>Wireframe</b> and <b>Textured + Edges</b> also pick the upper mesh. <b>Footprints</b> follows the drawing order. See <a href="19-arrange.html">Arrange and Visibility</a> to isolate or lock props.</p>
+<h2>Repeat a group in one drag</h2>
+<ol>
+<li>Select two free props and switch to <b>Move</b>.</li>
+<li>Hold <b>Ctrl</b> and drag the body of either selected prop. The originals stay put and the copies move together. Release at the new location.</li>
+<li>To make another set, repeat the drag. To duplicate without dragging, choose <b>Edit → Duplicate</b> or press <b>Ctrl+D</b>.</li>
+</ol>
+<p>The newest copies remain selected. Entering X, Y or Z in Transform shifts the movable objects together. Rotation, scale and reset apply to the active object named in the inspector. City roads and lots keep their authored grid addresses and use <a href="07-city.html">city placement tools</a>. A scene supports up to 4,096 objects.</p>
+<h2>Recover from deleting the wrong group</h2>
+<ol>
+<li>Press <b>Delete</b> with a viewport or the scene list focused, or choose <b>Edit → Delete</b>, to remove the selection. The Remove button indicates how many objects a group contains.</li>
+<li>Choose <b>Edit → Undo</b> once to restore the objects and their selection. The menu names the edit you are about to undo.</li>
+<li>Use <b>Edit → Redo</b> to reapply it. A completed drag or group copy is one undo step.</li>
+</ol>
+</body>
+</html>

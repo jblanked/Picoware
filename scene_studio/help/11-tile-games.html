@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Paint a 2D tile map and build a collection game</title></head>
+<body>
+<h1>Paint a 2D tile map and build a collection game</h1>
+<p>In Gem Trail you move one tile at a time and win by collecting every gem. The starter gives you a complete 12 × 10 map with four gems. Try the opening move before changing the layout.</p>
+<h2>Start a project and collect the first gem</h2>
+<ol>
+<li>Choose <b>Project → New 2D Collection Game…</b>. Give the project a fresh folder such as <b>GemTrail</b>. The <b>Tile Map</b> tab shows the brushes and the player starts near the upper-left corner.</li>
+<li>Click <b>Play</b> or press <b>F5</b>. At the title screen, the status bar says <b>Enter to start</b>. Press <b>Enter</b> to see the movement controls. Walk three tiles to the right using the arrow keys or <b>D</b>. The gem disappears and the score reads <b>1 / 4</b>.</li>
+<li>Press <b>F5</b> to pause or resume. Click <b>Stop</b> to return to the map. The brush instructions return and all four gems are ready for the next run.</li>
+</ol>
+<p><img src="images/gem-trail-editor.png" width="600" alt="Gem Trail in the editor with Tile Map and Gameplay tabs, tile brushes, player start, walls and four gems"></p>
+<p>To change the win condition, choose <a href="22-gameplay.html#tiles">Gameplay → Script</a>. Click <b>Tile Map</b> to return to the same brush. During embedded Play, click <b>Stop</b> to bring the tabs back.</p>
+<h2>See the tile boundaries</h2>
+<ol>
+<li>Open <b>Display</b> next to <b>Game and sprites…</b> in the Tile Map toolbar. Choose <b>Wireframe</b>. Wall borders stand out, a circle marks the player and diamonds mark gems.</li>
+<li>Choose <b>Gem</b> and paint a floor cell. Switch to <b>Textured + Edges</b> to see the sprite inside its grid cell. <b>Solid</b> uses filled map symbols.</li>
+<li>Press <b>Play</b> to see the game artwork. <b>Stop</b> returns to your chosen editing display.</li>
+</ol>
+<h2>Change the route</h2>
+<ol>
+<li>Choose <b>Wall</b> from the brush strip or focus the map and press <b>Shift+F10</b> or the <b>Menu</b> key to open the brush pie. <b>Shift</b> + right-click opens it at the pointer. Left-drag across a few floor tiles to build a barrier. A fast stroke fills the cells between pointer positions through the release tile. Right-click a wall to turn it back into floor. <b>Edit → Undo</b> reverses a whole brush stroke.</li>
+<li>Choose <b>Gem</b> and click an empty tile beside the player. The gem count increases. Choose <b>Player start</b> and click a different floor tile to move the spawn. The old start becomes floor.</li>
+<li>Leave a path from the start to each gem. Press <b>F5</b>. If a gem is unreachable, the editor tells you how many are cut off. Right-drag through the barrier to open a passage and try again. Players can walk up, down, left and right.</li>
+</ol>
+<h2>Draw a two-frame sprite and change the title</h2>
+<ol>
+<li>Click <b>Game and sprites…</b>. Enter your game title. Under <b>Sprite</b>, choose <b>Gem · frame 1</b>. Pick <b>Cream</b> under <b>Paint color</b> and click a pixel to add a highlight.</li>
+<li>Switch to <b>Gem · frame 2</b> and put the highlight one pixel lower. Each frame has an 8 × 8 grid. Drag to paint several pixels or right-click to erase. The two player frames can be edited the same way.</li>
+<li>Leave <b>Play pickup sound</b> checked for a chime, or clear it for a silent pickup. Click <b>OK</b> and press <b>F5</b>. The title screen shows your new name. During play the gem alternates between the two frames.</li>
+</ol>
+<h2>Finish a run and replay it</h2>
+<ol>
+<li>From the painter, open the arrow beside <b>Play</b> and choose <b>Play in Separate Window</b> or press <b>F6</b>. If you are already playing inside the editor, click <b>Stop</b> first. The new window uses a snapshot of the current map.</li>
+<li>Press <b>Enter</b> and collect each gem. Each pickup adds one point. The last pickup displays <b>All gems collected</b>. Press <b>Enter</b> to restore the map and reset the score to zero.</li>
+<li>Close the play window to return to the painter. Choose <b>File → Save</b>. Use <b>File → Open…</b> and select the <b>.picoproject</b> file to continue editing later.</li>
+</ol>
+<h2>Play on PicoCalc</h2>
+<ol>
+<li>Choose <b>Build → Build PicoCalc App…</b> and save the app as <b>Game_GemTrail.py</b>. Copy it to <b>picoware/apps/games/</b> on the SD card. The file includes the map and sprites you edited.</li>
+<li>Launch <b>Game_GemTrail</b> under <b>Applications → Games</b>. Press <b>Center</b> on the title screen and use the arrows to collect the gems. Each gem adds one point even if <b>Play pickup sound</b> is enabled and audio is unavailable. The image below shows the starter on PicoCalc after the second pickup.</li>
+<li>After the last gem, press <b>Center</b> to restart. Press <b>Back</b> to leave the app.</li>
+</ol>
+<p><img src="images/gem-trail-picocalc.png" width="320" alt="PicoCalc game screen after two of the four gems have been collected"></p>
+</body></html>

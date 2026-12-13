@@ -1,6 +1,8 @@
 # Picoware MicroPython Simulator
 Run Picoware on your desktop. The simulator uses a native SDL2 window for display and input, while Picoware itself runs inside MicroPython.
 
+To build your own game for the simulator, see [Pico Scene Studio](SceneStudio.md).
+
 ## Features
 - Full Picoware UI with framebuffer and keyboard input
 - Scripted/viewer touch input for supported touch-board profiles

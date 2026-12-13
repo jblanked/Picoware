@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Generate, save and place walkable terrain assets</title></head>
+<body>
+<h1>Generate and sculpt walkable terrain</h1>
+<p>Choose <b>Terrain → Terrain Editor…</b> in a 3D room. The panel docks beside the viewport. Each landscape is a selectable object. Older scenes open with their original terrain at X 0, Z 0. Tile games and arena matches use their own floors.</p>
+<h2>Build an island</h2>
+<ol>
+<li>Choose <b>File → New</b> and open <b>Terrain → Terrain Editor…</b>. In <b>Generate</b>, choose <b>Island</b>. Set <b>Seed</b> to 42 and <b>Width</b> and <b>Depth</b> to 52.</li>
+<li>Choose <b>Grid → 32 × 32</b>, set <b>Elevation</b> to 10 and <b>Water %</b> to 16. Click <b>Generate Terrain</b>. The view frames an island with a sandy shore and a snowy peak. The screenshot also shows trees and rocks added with <b>Scatter</b>.</li>
+<li>Press <b>Play</b> and walk with <b>W</b>. The camera follows the ground. Steep uphill steps over 45° are blocked. Water is a walkable surface color. Click <b>Stop</b> to return to the panel.</li>
+</ol>
+<p><img src="images/terrain.png" width="680" alt="The docked Terrain panel beside a generated island with rocks and pine trees"></p>
+<p>The same seed and settings reproduce the same starting landscape. <b>Frequency</b> controls the number of broad features. <b>Roughness %</b> controls finer detail. <b>Water %</b> lowers the land to form a shoreline. Try <b>Plains</b> for a flat sculpting surface. <b>Randomize seed</b> changes the seed. <b>Generate Terrain</b> adds a new object at the origin. <b>Regenerate Active Terrain</b> replaces the active object's sculpting and paint and keeps its transform. <b>Edit → Undo</b> restores the previous surface and grounded props. <b>Remove Terrain…</b> asks before removing the active copy. The library entry stays available.</p>
+<h2>Save an island and join two copies</h2>
+<ol>
+<li>Select the island. Choose <b>Save Terrain to Library…</b>, enter <b>North Island</b> and click <b>OK</b>. The Asset Library shows the landscape in the <b>Terrain</b> category. It includes the seed, settings, heights and paint. The placement, scale and scattered props belong to the scene.</li>
+<li>Save your scene. Choose <b>File → New</b>, then <b>Design → Add Asset</b>. Change <b>All assets</b> to <b>Terrain</b>. Drag <b>North Island</b> into the view. Set <b>X</b> to −26 and <b>Z</b> to 0 in the <a href="04-transforms.html">Transform panel</a>.</li>
+<li>With the island selected in the view, press <b>Ctrl+D</b>. Set the copy's <b>X</b> to 26 and <b>Rotation Y</b> to 90°. The two 52-unit islands meet at X 0. Press <b>Play</b> and walk across the join. Where surfaces overlap, you walk on the higher one.</li>
+<li>Click <b>Stop</b>. Choose the second island in the list at the top of the Terrain panel. On <b>Sculpt</b>, choose <b>Lower</b> and drag across its peak. Only this copy changes. Press <b>Esc</b> to stop brushing before dragging the object.</li>
+</ol>
+<p><img src="images/terrain-copies.png" width="680" alt="The North Island library asset placed twice, with the second island rotated and selected in the Terrain panel"></p>
+<p>Use <b>Move</b>, <b>Rotate</b> and <b>Scale</b> in the view. Rotation stays around Y to keep the surface walkable. Use <b>Scale Y</b> to change relief and <b>Scale X</b> or <b>Scale Z</b> to stretch the footprint. To join edges, match <b>Y (height)</b> and account for each scaled width. Grounded props keep their X and Z and resnap vertically. Select them together with the terrain to move them as a group.</p>
+<h2>Make a building site</h2>
+<ol>
+<li>Choose <b>Sculpt → Brush → Flatten</b>. Set <b>Radius</b> to 6 and <b>Flat height</b> to 3. Left-drag across a hillside in <b>3D View</b> or <b>2D Layout</b>. The yellow ring shows the brush area. One Undo reverses a whole stroke.</li>
+<li>Choose <b>Paint</b> and <b>Material → Stone</b>. Drag across the level patch. Select <b>Automatic</b> to restore height-based colors. Press <b>Esc</b> in the view to turn the brush off.</li>
+<li>Drag a house from the <a href="01-assets.html">Asset Library</a> onto the patch. The origin follows the surface. <b>Snap Selection</b> puts unlocked free props on the ground. <b>Align to Slope</b> also tilts meshes to match the surface. Billboards stay upright.</li>
+</ol>
+<p><b>Raise</b>, <b>Lower</b> and <b>Smooth</b> use <b>Strength</b>. <b>Crater stamp</b> makes a depression with a raised rim on each click. Heights range from 0 to 16. If a small brush misses the grid points, increase <b>Radius</b>. The outside edge stays at zero. Studio levels cells beneath city grid roads and lots. Grounded props follow terrain changes. Locked or deliberately elevated props keep their height.</p>
+<h2>Scatter trees or rocks</h2>
+<ol>
+<li>Choose a tree in <b>Design → Add Asset</b> or <a href="32-generator.html">generate a tree</a>. In <b>Scatter</b>, choose <b>Selected asset</b> to repeat that model. Choose <b>Same category</b> to mix models from its library category.</li>
+<li>Set <b>Count</b> to 12, <b>Max height</b> to 6 and <b>Max slope °</b> to 35. Click <b>Scatter Assets</b>. The new props are selected. The status bar reports how many fit.</li>
+</ol>
+<p>Scatter skips water and leaves space around the player start and other object origins. Check large models for overlaps. Undo removes the group. Repeating the same seed on the same starting scene with the same library repeats the placement.</p>
+<h2>Save a section or export the room</h2>
+<ol>
+<li>Choose <b>File → Save</b> to keep the surface, colors and generation settings. The terrain is divided into 8 × 8 sections with shared edges.</li>
+<li>On <b>Sculpt</b>, choose <b>Column</b> 0 and <b>Row</b> 0, then <b>Bake Chunk to Library…</b>. Enter a name. The top-left section of the unrotated landscape becomes a 128-triangle model in the <b>Terrain</b> category. You can edit it in the <a href="24-asset-editor.html">Asset Editor</a> or Blender. The original ground stays walkable. A placed copy behaves like a regular solid prop.</li>
+</ol>
+<p>For a <a href="09-projects.html">PicoCalc app</a>, start with 8 × 8 or 16 × 16. A 32 × 32 grid needs 2,178 bytes for heights alone, plus 2,048 rendered triangles. Copies at the same scale share mesh and grid memory until their heights or colors differ. The SD player draws the ground before props, so a ridge may fail to hide a distant prop. Check <a href="30-compatibility.html">compatibility and memory</a> and test on the target device. The C++ export includes <code>terrainHeight(x,z)</code> for your movement code.</p>
+</body>
+</html>

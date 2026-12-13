@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Set a player start and playtest</title></head>
+<body>
+<h1>Set a player start and playtest</h1>
+<p>On <a href="33-terrain.html">generated terrain</a>, the eye height is measured above the surface. The player slows uphill and speeds up downhill.</p>
+<h2>Start at the entrance</h2>
+<ol>
+<li>Select <b>Player start</b> in the scene list. In the layout, the gold arrow shows where the player starts and which way they face.</li>
+<li>Choose <b>Move</b> and drag the arrow onto open ground outside the entrance. Set <b>Rotation Y</b> in the inspector to point the arrow toward the door.</li>
+<li>Click <b>Play</b> to see the entrance from the player’s viewpoint. Walk with WASD or Up/Down, strafe with A/D, and turn with Left/Right.</li>
+</ol>
+<p><img src="images/play.png" alt="Player view of the starter village with a crate and two houses at walking height"></p>
+<p><small>The square Play view shows the scene at game resolution. Walk past the crate to check its size and clearance.</small></p>
+<h2>Clear a blocked start</h2>
+<ol>
+<li>If the <b>Cannot start Play</b> dialog appears, note the blocking object and click <b>OK</b>. The editor selects Player start and keeps your current layout.</li>
+<li>Choose <b>Move</b> and drag the gold start arrow onto open ground. Click <b>Play</b> to try again. The same clearance check is used while walking.</li>
+</ol>
+<h2>Clear a blocked destination</h2>
+<ol>
+<li>Open a Key and Door project and click <b>Play</b>. If a linked room has a blocked start, the message names its scene, object number and asset.</li>
+<li>Open that scene with <b>File → Open…</b>. Select <b>Player start</b>, choose <b>Move</b> and drag the gold arrow clear of the obstacle. Choose <b>File → Save</b>.</li>
+<li>Reopen the project and click <b>Play</b>. Walk through the unlocked door. You should arrive with room to move. If an edit blocks the return trip during Play, the door leaves you in the current room and keeps the event available.</li>
+</ol>
+<h2>Adjust an obstacle and try again</h2>
+<ol>
+<li>Walk toward a crate to check the clearance. While playing, click a visible object to select it or right-click it for its object menu.</li>
+<li>Click <b>Pause</b> to use the editing camera while the player waits. Move the crate, then click <b>Resume</b> to continue from the paused position.</li>
+<li>Click <b>Stop</b> to restore the position, projection and zoom you had before Play, even after inspecting the scene while paused. Click Play again to restart at the authored player start. Edits made during the test stay in the scene. Undo an experiment or save the changes you want.</li>
+</ol>
+<p>During embedded Play, closing the 3D View panel pauses the session. Click <b>Resume</b> to reopen the view and continue where you left off. If an edit placed a prop over the paused player, the editor selects the blocking prop. Move it away and resume, or stop and change the player start.</p>
+<h2>Try a rule while paused</h2>
+<ol>
+<li>In the first room of <a href="12-exploration.html">Beacon Run</a>, click <b>Pause</b> before collecting the key. Open <a href="23-node-editor.html">Gameplay → Node Editor</a> and choose <b>Scene rules</b>.</li>
+<li>Click <b>+ Add Rule</b>, change <b>Game starts</b> to <b>Item picked up</b> and set <b>Show message</b> to <b>Found it!</b></li>
+<li>Click <b>Resume</b>. You continue from the paused position and the new rule runs when you pick up the key. Incomplete wiring keeps the game paused until you fix it or click <b>Revert</b>.</li>
+</ol>
+<p>Resume applies pending scene rules in 3D and tile games. To test <b>Game starts</b>, click <b>Stop</b> and start Play again.</p>
+<h2>Test a scene in Quad View</h2>
+<ol>
+<li>Choose <b>Quad View</b> and press <b>F5</b>. The game expands across the scene area.</li>
+<li>Click <b>Pause</b> to inspect all four panes. Click <b>Resume</b> to return to the game, then <b>Stop</b> to restore your editing view.</li>
+<li>To keep the smaller game pane, open <a href="16-appearance.html">Options → Editor Settings… → Play</a> and clear <b>Expand the 3D view during Play</b>.</li>
+</ol>
+<h2>Play in a separate window</h2>
+<ol>
+<li>Open the arrow beside <b>Play</b> and choose <b>Play in Separate Window</b>, or press <b>F6</b>. Drag the new window to a second monitor if you have one.</li>
+<li>Click the game view and walk with <b>WASD</b>. To delete a prop from the game window, first click it in that window, then press <b>Delete</b>. An editor selection alone does not activate the game window’s edit shortcuts. Click back into the editor to inspect or move an object. Both windows use the current scene, and the main 3D view keeps its editing camera.</li>
+<li>Use <b>Pause</b> or <b>F5</b> to pause and resume. To finish, click <b>Stop</b>, press <b>Esc</b> in the game window, or close that window. Your scene edits stay in the editor.</li>
+</ol>
+<p><img src="images/play-window.png" alt="Separate Play window showing a generated PicoGTA neighborhood above the Pause and Stop controls"></p>
+<p>If an embedded session is already running, click <b>Stop</b> before choosing where to play again.</p>
+<h2>Check daytime shadows</h2>
+<ol>
+<li>Place a mesh or billboard above visible ground, then enable <b>Display → Ground Shadows</b> in the 3D view.</li>
+<li>Compare the base of the object with the switch on and off. Shadows can fall on the ground and on PicoGTA roads. In a room built from face-colored meshes, props also cast shadows on each other. Try the <a href="09-projects.html">tabletop example</a>. The switch is stored with the scene.</li>
+<li>For a hill test, place the start on a road and walk along it. The player follows the road surface and banks. See <a href="07-city.html">Build a PicoGTA block</a> for road placement.</li>
+</ol>
+</body></html>

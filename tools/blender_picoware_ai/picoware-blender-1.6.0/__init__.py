@@ -277,6 +277,9 @@ def pack_rgba(rgba, width, height, pixel_art=False, outline=False, scene_linear=
                 mask[dst >> 3] |= 0x80 >> (dst & 7)
     if pixel_art:
         return stylize(pixels, mask, width, height, outline)
+    if outline:
+        # Keep full RGB332 colors inside the expanded mask. Outside pixels are black.
+        _, mask = stylize(pixels, mask, width, height, True)
     return bytes(pixels), bytes(mask)
 
 
@@ -323,7 +326,8 @@ def bake(context, filepath, resolution=16, directions=8, forward='NEG_Y',
     destination = Path(bpy.path.abspath(filepath))
     if destination.suffix.lower() not in ('.bin', '.billboard'):
         destination = destination.with_suffix('.bin')
-    if destination.exists() or Path(str(destination)+'.colliders').exists():
+    metadata_path = Path(str(destination) + '.json')
+    if destination.exists() or Path(str(destination)+'.colliders').exists() or metadata_path.exists():
         raise ValueError('Output file already exists; choose a new name')
     if not destination.parent.is_dir():
         raise ValueError('Output parent directory does not exist')
@@ -364,7 +368,7 @@ def bake(context, filepath, resolution=16, directions=8, forward='NEG_Y',
             view_vectors.append(outward)
             view_ups.append(up)
             projected.extend(((v-center).dot(right), (v-center).dot(up)) for v in bounds)
-        margin = 1 if pixel_art and outline else .5
+        margin = 1 if outline else .5
         bottom = min(y for _, y in projected)
         top = max(y for _, y in projected)
         width = 2 * max(abs(x) for x, _ in projected)
@@ -375,7 +379,7 @@ def bake(context, filepath, resolution=16, directions=8, forward='NEG_Y',
         # Centering a wide, short model would leave a large transparent gap below it.
         vertical_offset = bottom + extent * (.5-margin/resolution)
         targets = [center + up*vertical_offset for up in view_ups]
-        if not pixel_art and azimuth == 0 and elevation == 0:
+        if not pixel_art and not outline and azimuth == 0 and elevation == 0:
             radius = max(math.hypot(v.x-center.x, v.y-center.y) for v in bounds)
             extent = max(2*radius, high.z-low.z)*1.1
             targets = [Vector((center.x, center.y, low.z+extent*.47)) for _ in view_vectors]
@@ -488,9 +492,17 @@ def bake(context, filepath, resolution=16, directions=8, forward='NEG_Y',
                     'azimuth': azimuth, 'elevation': elevation,
                     'mask_order': 'row-major top-down, MSB-first, no row padding',
                     'payload_bytes': payload_bytes(resolution, directions, len(frames))}
+        # PWBB v1 omits the camera orientation. Publish the binary last.
+        staged = temporary / 'metadata.json'
+        staged.write_text(json.dumps(metadata, indent=2) + '\n', encoding='utf-8')
         write_sidecar(destination, collision_data, backup=False)
         try:
-            packed.rename(destination)
+            staged.rename(metadata_path)
+            try:
+                packed.rename(destination)
+            except Exception:
+                metadata_path.unlink()
+                raise
         except Exception:
             Path(str(destination)+'.colliders').unlink()
             raise
@@ -578,7 +590,7 @@ class SPRITE3D_OT_export_billboard(bpy.types.Operator, ExportHelper):
             layout.label(text='For loops, end with the same pose you started with')
         count = self.poses if self.animated else 1
         size = payload_bytes(int(self.resolution),int(self.directions),count)
-        layout.label(text='Single .bin asset file')
+        layout.label(text='Keep the .bin.json for view alignment')
         layout.label(text='Image + mask payload: %.1f KiB' % (size/1024))
         layout.label(text='32 x 32 default; 8, 16 and 64 optional')
         layout.prop(self,'advanced',icon='PREFERENCES')

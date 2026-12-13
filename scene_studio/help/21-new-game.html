@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>New Game wizard, 3D Arena Shooter and other game presets</title></head>
+<body>
+<h1>Choose a preset in the New Game wizard</h1>
+<p>Choose <b>Project → New Game…</b> to browse ten editable projects. The preview shows a sample of the selected game. The two tile games open in the tile painter. The other eight open in the scene editor.</p>
+<h2>Start a dungeon game</h2>
+<ol>
+<li>Select <b>3D Dungeon Explorer</b> with the mouse or arrow keys. You should see two wooden doors and the title <b>Vault of Echoes</b>. Click <b>Next</b>.</li>
+<li>Keep <b>Vault of Echoes</b> as the <b>Project name</b>. Use <b>Browse…</b> to choose an existing <b>Parent folder</b>. If that name is taken, enter a different one. Check the new folder path and click <b>Create Project</b>.</li>
+<li>Press <b>F5</b>. Walk with <b>WASD</b>, turn with <b>Left/Right</b> and press <b>E</b> at the right door. The vault is locked. Use the left door to enter the crypt.</li>
+<li>Walk around the wall to collect the key. <b>Vault Key</b> appears in the corner. Use the door near the crypt entrance to return, enter the vault and choose <b>Claim relic</b> at the beacon. Press <b>Enter</b> to play again.</li>
+</ol>
+<p><img src="images/new-game.png" width="600" alt="New Game wizard with ten previews and 3D Dungeon Explorer selected"></p>
+<h2 id="arena">Play 3D Arena Shooter</h2>
+<ol>
+<li>Choose <b>Project → New Game… → 3D Arena Shooter</b>. Click <b>Next</b>, choose a parent folder and click <b>Create Project</b>. Pulse Circuit opens with five <b>humanoid</b> rivals and six cover blocks in a 22 × 16 arena. Existing projects keep their saved layouts.</li>
+<li>Press <b>F5</b>. Move with <b>WASD</b>. Turn with <b>Left/Right</b> or drag with the right mouse button. The center mark turns cyan over a rival. Tap <b>Space</b> or click the left mouse button to fire. The first shot starts the match.</li>
+<li>Hit the first rival once. A gold X and <b>HIT 2 HP</b> appear for about half a second. The lost part of the health bar flashes white. After three hits you should see a red X and <b>RIVAL OUT</b>. A miss shows no hit marker.</li>
+<li>Move down the center aisle or follow either side lane around the blocks. Gold dots on the top strip show rivals behind cover. A gold health bar warns of an incoming attack. Move behind a block to interrupt it.</li>
+<li>Clear all five before <b>SHIELD</b> reaches zero. Press <b>Enter</b> after the result to restart or <b>Esc</b> to stop.</li>
+</ol>
+<p><img src="images/arena-wizard.png" width="600" alt="3D Arena Shooter selected in the New Game wizard with a first-person view of Pulse Circuit"></p>
+<p><img src="images/arena-hit.png" width="320" alt="Gold hit marker and HIT 2 HP over the first rival in desktop Play"></p>
+<p>On PicoCalc, use <b>Up/Down</b> to move and <b>Left/Right</b> to turn. Press <b>Center</b> for each shot and again after the result to restart. Press <b>Back</b> to exit.</p>
+<h2>Change your arena</h2>
+<ol>
+<li>Stop Play. In the scene list select a <b>humanoid · Rival</b> and move it onto open floor. Its position sets the center of its patrol. Keep the model upright with uniform scale.</li>
+<li>Remove a rival, then drag <b>humanoid</b> from the library to a different position. The arena accepts one to five rivals. Only arena projects treat these models as opponents.</li>
+<li>Move a <b>circuit-cover</b> block and press <b>F5</b> to test the new sight lines. The player and rivals automatically carry the <b>pulse-pistol</b> model. Dragging that asset into the scene adds a stationary prop.</li>
+</ol>
+<p>Use <a href="22-gameplay.html">Project → Gameplay and Logic…</a> to change health, attack timing or the shield bonus. Keep each arena in one scene.</p>
+<h2>Try a different challenge</h2>
+<ul>
+<li><b>2D Maze Runner</b> opens a 17 × 13 maze. Press <b>F5</b>, then <b>Enter</b>. Move down from the start and collect all seven star-shaped gems. Stop Play and use the <a href="11-tile-games.html">tile brushes</a> to paint a shortcut.</li>
+<li><b>3D Escape Room</b> opens <b>The Locked Cell</b>. Walk to the table and press <b>E</b> at <b>Read note</b>. Search the crate by the pillar and use the cell key at the door.</li>
+<li><b>3D Adventure Quest</b> opens <b>Forest Courier</b>. Talk to the courier, visit the grove, pick up the parcel and return to the courier to finish.</li>
+<li><b>3D Mystery Game</b> opens <b>The Missing Exhibit</b>. Inspect the empty stand, follow the trail to the store and read the ledger. Find the evidence and report to the keeper.</li>
+</ul>
+<p>For a simpler starting point, choose <a href="09-projects.html">One-Room Project</a>, <a href="10-events.html">Key and Door Project</a>, <a href="11-tile-games.html">2D Collection Game</a> or <a href="12-exploration.html">3D Exploration Game</a>. Their direct commands are also in <b>Project</b>.</p>
+<h2>Change a clue and test it</h2>
+<ol>
+<li>In <b>The Locked Cell</b>, click <b>Stop</b> and select the table. Open <b>Edit event…</b> and change <b>Show message</b> to “Search beside the pillar.” Keep <b>Give item</b> set to <b>Note</b>.</li>
+<li>Click <b>OK</b>, choose <b>File → Save</b> and press <b>F5</b>. Read the note again. Your new clue appears and the correct crate still gives you the key.</li>
+<li>Use <b>File → Open…</b> and select the <b>.picoproject</b> file to reopen the game later. To share the game with its linked rooms, follow <a href="13-packaging.html">Package and share a game for PicoCalc</a>.</li>
+</ol>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Save, reopen and export</title></head>
+<body>
+<h1>Save, reopen and export</h1>
+<h2>Keep an editable copy</h2>
+<ol>
+<li>Choose <b>File → Save</b> and name the file <b>village.picoscene</b>. The scene records placements, transforms, player start, shadow setting and the imported assets it uses.</li>
+<li>To try a variation, choose <b>File → Save as…</b> and give it a different name. Subsequent saves go to that file.</li>
+<li>Use <b>File → Open…</b> to reopen either version. <b>File → New</b> starts an empty scene. When you open, create, or quit with unsaved edits, the editor asks whether to keep them.</li>
+</ol>
+<p>Undo and Redo follow edits in the current session. Save a separate scene file for a version you want to return to after closing the editor.</p>
+<p>Use <b>Build → Build PicoCalc App…</b> for a playable SD app from a flat-ground room. See <a href="09-projects.html">Create a game project and build a PicoCalc app</a> for installation and controls.</p>
+<h2>Check the final filename</h2>
+<ol><li>Save a scene as <b>village.picoscene</b>.</li>
+<li>Choose <b>File → Save as…</b> in the same folder and enter <b>village</b>. Studio checks the name with its extension and asks before replacing the file.</li>
+<li>Click <b>Cancel</b> to keep the original file. This check also applies to headers, assets and images.</li></ol>
+<p>For interrupted sessions see <a href="28-project-tools.html">Recover scene</a>.</p>
+<h2>Export a level for a C++ game</h2>
+<ol>
+<li>Save your editable scene, then choose <b>Build → Export C++ header…</b>. For this example, enter <b>village.hpp</b>. Build Output shows the header’s saved path.</li>
+<li>Include the header in the game and register the level before starting the game. The export filename determines the namespace.</li>
+<li>If export also creates <b>scene-assets/</b>, deploy that folder beside your game’s expected asset path, keeping its filenames. It holds the texture and UV data the header loads.</li>
+</ol>
+<pre>#include "village.hpp"
+
+bool addVillage(Game &amp;game) {
+    Level *level = scene_village::create(game);
+    if (!level) return false;
+    game.level_add(level);
+    return true;
+}</pre>
+<p>The game supplies its display, input and player movement. Enable the engine’s textured triangle and storage callbacks for textured scenes, and set <code>ENGINE_MAX_TRIANGLES_PER_SPRITE</code> high enough for your largest mesh. Billboard frames are embedded in the header. Enable <code>ENGINE_LCD_BLIT_MASK</code> and call the generated namespace’s <code>setBillboardTime(*level, elapsedSeconds)</code> to animate them. Ground shadows use the engine’s alpha polygon callback for blending.</p>
+<p>If a model has color in the editor but loses its texture in the game, check the deployed material files and storage path first. To change the layout again, reopen the <b>.picoscene</b> file.</p>
+<h2>Save an individual asset</h2>
+<p><img src="images/asset-file-menu.png" width="360" alt="Asset Editor File menu showing Save Project, Save to Library and Return to Scene, and Export"></p>
+<ol>
+<li>Open <b>Design → Asset Editor</b>. In <b>Model</b>, choose <b>File → Save Project…</b> or press <b>Ctrl+S</b>. Enter <b>marker.sprite3d</b>. The editor stays open. This saves the model, texture if present, and pose data. For billboard frames use <a href="27-billboards.html">Save Billboard or Export…</a>.</li>
+<li>Look for <b>marker.sprite3d.editor</b> beside the mesh. Keep both files together, along with any <b>.uv</b> and <b>.rgb565</b> companions. Select the mesh with <b>Import assets…</b> to resume editing.</li>
+<li>To keep a copy in the library, check the apply choice and choose <b>File → Save to Library and Return to Scene</b>. The scene reopens and the new entry appears in the library. Reopen the copy with <b>Edit Asset…</b>.</li>
+<li>For a game, use <b>File → Export…</b> with a separate filename. Model exports contain rest geometry. In <a href="27-billboards.html">Billboard</a>, the export contains the rendered frames and a companion JSON file for facing.</li>
+</ol>
+</body></html>

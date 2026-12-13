@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Project Browser, Project Settings and Archive Project</title></head>
+<body>
+<h1>Browse rooms and share an editable project</h1>
+<p>Open a <b>.picoproject</b> first. These commands are disabled for standalone scenes.</p>
+<ol>
+<li>Open <b>BeaconRun.picoproject</b> and choose <b>Project → Project Browser…</b>. The opening scene is marked in the list.</li>
+<li>Select <b>scenes/second.picoscene</b> and click <b>Open</b>. You should see the exit room. Use <b>Set as opening scene</b> only if the game should start there.</li>
+<li>To add a room, choose <b>File → Save as…</b> inside the project folder. Reopen <b>Project Browser…</b> to see the new copy. Link it with <a href="10-events.html">Go to scene</a> to include it in gameplay.</li>
+</ol>
+<p><img src="images/project-browser.png" width="530" alt="Project Browser listing the two BeaconRun rooms"></p>
+<p>With a saved <a href="34-game-flow.html">Game Flow</a>, the opening scene controls which document opens in Studio. The graph controls where Play Game and the SD app start.</p>
+<h2>Make an editable ZIP</h2>
+<ol>
+<li>Choose <b>Project → Project Settings…</b>. Enter <b>Game title</b>, <b>Author</b> and <b>Game version</b> and click <b>Save</b>. The project retains these details for the player README. The target is PicoCalc with Pico 2 W.</li>
+<li>Choose <b>Project → Archive Project…</b>. Save changes if prompted. Check the list of included scenes before sharing, then click <b>Save</b> and choose a ZIP filename.</li>
+<li>Extract that ZIP into a new folder. Open its <b>.picoproject</b> in Studio. The saved rooms and their embedded imports are available for editing.</li>
+</ol>
+<p>The archive includes the manifest and saved scenes throughout the project folder, including unused rooms. Keep unrelated projects in separate folders. External source artwork, personal presets and the rest of your library stay on your computer. For players use <a href="13-packaging.html">Build → Package Game…</a>.</p>
+</body></html>

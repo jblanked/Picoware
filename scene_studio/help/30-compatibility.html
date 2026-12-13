@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Check PicoCalc Compatibility, scene statistics and SD app size</title></head>
+<body>
+<h1>Check a game before installation</h1>
+<ol>
+<li>Open <b>BeaconRun.picoproject</b> and choose <b>Build → Check PicoCalc Compatibility</b>.</li>
+<li>Look for both rooms in <b>Build Output</b>. <b>Build check passed</b> means Studio built the app in memory. Nothing is written to the card.</li>
+<li>If an object fails, open the named room with <a href="29-project-browser.html">Project Browser</a>. For a PicoGTA road, replace it with a prop or terrain and check again.</li>
+</ol>
+<p><img src="images/check-build.png" width="560" alt="Compatibility results and desktop scene statistics for BeaconRun"></p>
+<p><b>Textures baked to face colors (PicoCalc only)</b> lists the textured models converted for the app. Each triangle gets one color. The <a href="25-textures.html#picocalc">original textures</a> stay in your library and scene.</p>
+<p><b>Device memory warning</b> means one room’s estimated collision, terrain and sampled frame buffers reach or exceed the roughly 176 KiB available after importing the 3D player on the reference PicoCalc. The check stops before compiling that room. Reduce billboard resolution, simplify the models or split the scene. The regular build lets you continue for a device with more available memory.</p>
+<p>Try ten distinct 128 × 128 billboards in a room. Each sampled frame uses 18 KiB including its mask, so the estimate reaches 180 KiB. Change <b>Pixels</b> to 64 and bake again to reduce the frame total to 45 KiB.</p>
+<p>The build follows <a href="34-game-flow.html">Game Flow</a> and doors, starting at Game Start or the opening scene. The current scene statistics describe the open room. The raw size estimate counts collision triangles and unique billboard files. <b>SD colliders and sampled frames</b> counts one pose and allows for different directions visible at once. In rooms with <a href="33-terrain.html">terrain assets</a>, <b>SD colliders, frames and terrain</b> also includes estimated native terrain mesh and height grid storage. Copies with identical surface data and scale share these buffers even when moved or rotated. Copies sharing a direction share a frame. The estimates exclude decompression workspace, rendering batches and other runtime allocations. Desktop render time measures the most recent 3D draw. SD app size measures the generated file. Check memory, sound and speed on a <a href="14-usb-install.html">physical PicoCalc</a> before sharing a large game.</p>
+</body></html>

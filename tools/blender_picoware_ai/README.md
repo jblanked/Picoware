@@ -181,6 +181,10 @@ including for animated billboard exports (author a suitable fixed envelope).
 Assets without helpers export an empty sidecar. This does not disable the engine's
 normal Entity collision handling.
 
+Billboard export also writes `<asset filename>.json` with the forward axis, view angle and frame layout.
+Keep it beside the PWBB file for Scene Studio import. For example, copy both `tree.bin` and `tree.bin.json`.
+The engine only needs the binary for rendering.
+
 Both mesh and billboard export write `<asset filename>.colliders`. These are
 asset-space coordinates using the mesh export's origin, scale, and Y Up mapping
 (Blender X/Z/-Y). Keep the same origin and placement for sprite and mesh versions;

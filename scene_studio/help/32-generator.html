@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Generate assets with the Procedural Generator for trees, rocks and buildings</title></head>
+<body>
+<h1>Generate a tree, rock or building</h1>
+<p>Choose <b>File → Generate Asset…</b> in the Scene Editor or Asset Editor. You can also right-click in the scene’s <a href="01-assets.html#menu">Asset Library</a> and choose <b>Generate Asset…</b>. This starts a new model. The selected asset stays intact.</p>
+<h2>Make a pine tree</h2>
+<ol>
+<li>In <b>Model → Tools</b>, leave <b>Procedural Generator</b> on <b>Tree</b>. Try <b>Seed</b> 42, <b>Crown</b> Pine, <b>Height</b> 4, <b>Spread</b> 2.4 and <b>Layers</b> 3. Right-drag to orbit the preview. Choose <b>Display → Textured</b> to see face colors without edges.</li>
+<li>Click <b>Randomize</b>. The seed changes and the preview updates. <b>Edit → Undo</b> returns to the previous tree. Choose <b>Presets → Save Preset…</b> and name it <b>Trail pine</b>. Choose that preset again to restore the seed and settings.</li>
+<li>Name the model <b>Trail pine</b> at the top and click <b>Save to Library</b>. The editor returns to the scene with your new tree selected in <b>Nature</b>. Click <b>Add to scene</b> to place it.</li>
+</ol>
+<p><img src="images/generate-tree.png" width="640" alt="Tree 42 in the Asset Editor with a three-layer pine and the seed and crown controls"></p>
+<p><b>Trunk %</b> is the trunk diameter as a percentage of the spread. At zero <b>Variation %</b> the tree is regular and the seed has no effect. Presets are local to this computer. <b>Presets → Reset to Defaults</b> restores the current type’s starting settings.</p>
+<h2>Try a rock or building</h2>
+<ol>
+<li>Start another asset. Change <b>Tree</b> to <b>Rock</b>. Try <b>Stone → Sandstone</b>, adjust <b>Roughness %</b> and reduce <b>Sides</b>. The facets get wider and the triangle count drops. New rocks also go into <b>Nature</b>.</li>
+<li>Switch to <b>Building</b> to preview a house instead. Set <b>Floors</b> to 3, <b>Window bays</b> to 4 and <b>Roof</b> to <b>Hip</b>. You should see three stories with a sloping roof. The seed varies the colors and lit windows. <b>Save to Library</b> adds the model to <b>Buildings</b>.</li>
+</ol>
+<p><img src="images/generate-rock.png" width="640" alt="Rock 42 showing the granite material, roughness and side count"></p>
+<p><img src="images/generate-building.png" width="640" alt="Building 42 with two floors, a gable roof and three window bays"></p>
+<h2>Keep the settings or bake the model</h2>
+<p>Right-click a saved model and choose <b>Edit Asset…</b> to adjust the generator and save a variant. <b>File → Save Project…</b> keeps settings in the companion <code>.editor</code> file. Game exports use ordinary mesh geometry. The raw size estimate includes mesh and optional UV data before compression. See <a href="30-compatibility.html">PicoCalc compatibility</a> for runtime limits.</p>
+<p><b>Generate UVs</b> uses box projection. Some faces share image space. See <a href="25-textures.html">Texture</a> for editing the mapping.</p>
+<p>Choose <b>Bake to Mesh</b> for the standard <a href="24-asset-editor.html">modeling tools</a>. Manual edits, including accepting an edited model from <a href="31-blender.html">Blender</a>, also finish generation. <b>Edit → Undo</b> restores the controls immediately after baking. Save the generated model or a preset first if you need the settings later.</p>
+</body>
+</html>

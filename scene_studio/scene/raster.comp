@@ -1,0 +1,65 @@
+#version 430 core
+// Each workgroup owns a screen tile. One invocation resolves a pixel in draw
+// order, including coplanar receiver shadows and the editor's exact pick ID.
+layout(local_size_x=8, local_size_y=8) in;
+struct Triangle { dvec4 screen, basis; vec4 depth, uv01, uv2; ivec4 material, tex, bounds; };
+layout(std430,binding=0) readonly buffer Faces { Triangle faces[]; };
+layout(std430,binding=1) readonly buffer Offsets { uint offsets[]; };
+layout(std430,binding=2) readonly buffer Indices { uint indices[]; };
+layout(std430,binding=3) readonly buffer Artwork { uint pixels[]; };
+layout(std430,binding=4) buffer Frame { uint frame[]; };
+layout(location=0) uniform ivec2 size;
+layout(location=1) uniform bool ortho;
+uvec3 unpackRgb(uint v) { return uvec3(v>>16, v>>8, v) & 255u; }
+uint packRgb(uvec3 c) { return 0xff000000u | (c.r<<16) | (c.g<<8) | c.b; }
+void main() {
+    ivec2 xy = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(xy,size))) return;
+    uint tile = gl_WorkGroupID.y*gl_NumWorkGroups.x+gl_WorkGroupID.x;
+    int pos = xy.y*size.x+xy.x, plane = size.x*size.y;
+    uint color = frame[pos];
+    float depth = uintBitsToFloat(frame[2*plane+pos]);
+    int id = -1;
+    bool shadowed = false;
+    for (uint j=offsets[tile]; j<offsets[tile+1]; ++j) {
+        Triangle t = faces[indices[j]];
+        if (any(lessThan(xy,t.bounds.xy)) || any(greaterThanEqual(xy,t.bounds.zw))) continue;
+        precise dvec2 d = dvec2(xy)+0.5-t.screen.xy;
+        precise double b = (d.x*t.basis.y - d.y*t.basis.x)/t.basis.z;
+        precise double c = (t.screen.z*d.y - t.screen.w*d.x)/t.basis.z;
+        precise dvec3 w = dvec3(1-b-c,b,c);
+        if (min(w.x,min(b,c)) < -1e-7) continue;
+        bool edge = any(lessThanEqual(w,dvec3(t.basis.w,t.depth.w,t.uv2.z)));
+        float z;
+        if (ortho) z = float(w.x*t.depth.x + w.y*t.depth.y + w.z*t.depth.z);
+        else { w /= t.depth.xyz; z = float(1.0lf/(w.x+w.y+w.z)); w *= z; }
+        int flags = t.material.w;
+        if ((flags & 1)!=0) {
+            if ((flags & 2)!=0 && (shadowed || id!=t.material.y ||
+                (id>=0 && abs(z-depth)>.0001*max(1.,abs(z))))) continue;
+            if (z <= depth+.0001*max(1.,z)) {
+                color=packRgb(unpackRgb(color)*2u/3u);
+                shadowed = shadowed || (flags & 2)!=0;
+            }
+            continue;
+        }
+        if (z >= depth) continue;
+        uvec3 rgb = unpackRgb(uint(t.material.x));
+        if (t.material.z>=0) {
+            precise dvec2 uv=w.x*t.uv01.xy+w.y*t.uv01.zw+w.z*t.uv2.xy;
+            ivec2 texel=clamp(ivec2(uv*vec2(t.tex.xy)),ivec2(0),t.tex.xy-1);
+            uint pixel=pixels[t.material.z+texel.y*t.tex.x+texel.x];
+            if (pixel==0u) continue;
+            if ((flags & 4)==0) rgb=rgb*unpackRgb(pixel)/255u;
+            else if ((flags & 8)==0) rgb=unpackRgb(pixel);
+        }
+        bool selected = (flags & 16)!=0;
+        if (selected) rgb=(3u*rgb+uvec3(255,214,90))/4u;
+        if ((flags & 32)==0) color=edge ? (selected ? 0xffffd770u : 0xff222a2du) : packRgb(rgb);
+        depth=z;
+        id=t.material.y;
+    }
+    frame[pos]=color;
+    frame[plane+pos]=uint(id);
+    frame[2*plane+pos]=floatBitsToUint(depth);
+}

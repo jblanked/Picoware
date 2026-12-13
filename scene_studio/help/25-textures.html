@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Paint RGB565 textures and adjust UV mapping</title></head>
+<body>
+<h1>Paint a texture on a box</h1>
+<ol>
+<li>In <a href="24-asset-editor.html">Asset Editor</a>, open a white box. Choose <b>Texture</b>, pick a teal swatch in <b>Tools</b> and click <b>New Texture</b>. The initial box projection maps the texture to each side.</li>
+<li>Choose a yellow swatch and select <b>Rectangle</b> under <b>Paint</b> on the toolbar. Drag a rectangle on the left. The model on the right shows the border immediately. Switch to <b>Brush</b> to paint a stripe.</li>
+<li>Click a face in the model. With <b>Display → UV outlines</b> on, the outline turns gold. Shift-click to add a second triangle. In <b>Inspector</b>, set <b>Rotate °</b> to 90 and click <b>Apply UV transform</b>. The pattern turns on the chosen faces.</li>
+<li>Click <b>Save to Library</b>. Place the saved mesh in the scene and choose <b>Display → Textured</b> to see it.</li>
+</ol>
+<p><img src="images/asset-texture.png" width="640" alt="RGB565 painter with UV outlines, a yellow stripe and the live textured box"></p>
+<p>The <b>UV mapping</b> menu under <b>Image</b> uses the current settings in <b>Inspector</b>. Right-drag on the 3D preview to orbit. Right-drag on the texture paints white.</p>
+<p>The Texture tab starts with no selection and picks one triangle per click, even if you used <b>Islands</b> or <b>Quads</b> in <b>Model</b>. Returning to <b>Model</b> restores the components and isolated faces you were editing.</p>
+<p>A face color tints the texture. Use <b>Clear face tint</b> for unmodified colors. Use <b>Project UVs</b> with <b>Box</b> or a planar axis to reset mapping. Empty selection applies to the whole model. <b>Move U</b> and <b>Move V</b> use fractions of the image width and height.</p>
+<h2>Map a model before painting</h2>
+<ol>
+<li>Open an untextured box. In <b>Texture → Inspector</b>, choose <b>Box</b> and click <b>Project UVs</b>. The checkerboard shows the UV outlines before you add an image.</li>
+<li>Click a triangle on the model. Set <b>Scale</b> to 0.5 and click <b>Apply UV transform</b>. Its gold outline shrinks.</li>
+<li>Click <b>Check UVs</b>. Read the result in the status bar. Overlap is normal when several faces share a pattern. Collapsed triangles sample a line or point. Coordinates outside the image use the nearest edge pixel. Select the affected faces and use <b>Project UVs</b> to reset them.</li>
+<li>Choose <b>File → Save Project…</b> and keep the <b>.uv</b> and <b>.sprite3d.editor</b> files with the mesh. Reopen it and choose <b>New Texture</b> or <b>Import image…</b>. The smaller triangle keeps its mapping. You can also <a href="31-blender.html#uv">edit the map in Blender</a>.</li>
+</ol>
+<p>Studio cancels transforms that would exceed the file coordinate limit. Reduce <b>Scale</b> or the movement and try again.</p>
+<h2>Reuse an image</h2>
+<ol>
+<li>Choose 64 × 64, 128 × 64 or 128 × 128, then <b>Import image…</b>. PNG images resize to the chosen dimensions. Raw <b>.rgb565</b> files set the size automatically. Undo and Redo restore the image size.</li>
+<li>Roll the wheel forward to zoom out or back to zoom in. Middle-drag to pan. <b>Zoom In</b>, <b>Zoom Out</b> and <b>Fit</b> follow the last pane you used. <b>Orbit</b> targets the model. <b>Frame Selection</b> centers the selected faces and keeps your image zoom and position. Use <b>Picker</b>, <b>Pencil</b>, <b>Brush</b>, <b>Line</b>, <b>Rectangle</b> or <b>Fill</b>. <b>Eraser</b> and right-drag paint white because RGB565 is opaque.</li>
+<li>Choose <b>Save image…</b> and select PNG or RGB565. Import the file on another model to reuse the pattern.</li>
+</ol>
+<h2 id="picocalc">Build a textured model for PicoCalc</h2>
+<ol>
+<li>Save the textured box to the library as <b>Painted Box</b> and place it in a 3D room.</li>
+<li>Choose <b>Build → Check PicoCalc Compatibility</b>. In <b>Build Output</b>, look for <b>Painted Box</b> under <b>Textures baked to face colors (PicoCalc only)</b> and confirm that the build check passed.</li>
+<li>Choose <b>Build → Build PicoCalc App…</b> and save the app. Each triangle on PicoCalc gets one RGB565 color averaged from its mapped texture area and adjusted by its face tint. Small details such as stripes may blend into the surrounding color.</li>
+</ol>
+<p><img src="images/texture-build.png" width="560" alt="Build Output lists Painted Box under Textures baked to face colors and reports Build check passed"></p>
+<p>The scene and library keep the texture for Desktop Play and C++ export. The same automatic conversion applies to <b>Package Game…</b> and <b>Install on PicoCalc…</b>. Use <b>Bake to face colors</b> only if you want to replace the texture in the Asset Editor draft. To retain more pixel detail on PicoCalc, <a href="27-billboards.html">bake a billboard</a>.</p>
+</body></html>

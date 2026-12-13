@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Build your first scene</title>
+</head>
+<body>
+<h1>Build your first scene</h1>
+<p>If a tool fails to open, <a href="15-workspace.html#log">check the Studio log</a>.</p>
+<p><a href="33-terrain.html">Generate, save and place walkable terrain assets</a> in a 3D room.</p>
+<p><a href="32-generator.html">Generate trees, rocks and buildings</a> with adjustable settings and reusable presets.</p>
+<p>Place a crate, walk up to it, and save the scene. The starter village gives you buildings for scale. Choose <b>File → New</b> if you prefer an empty layout.</p>
+<p>To follow the guide while you work, <a href="15-workspace.html#dock-help">dock Help beside your scene</a>. For a tour of the main toolbar, view selector and tools under the pointer, see <a href="15-workspace.html">Use canvas overlays and pie menus</a>.</p>
+<p><a href="34-game-flow.html">Build a start menu with Game Flow</a>, add a logo and connect levels, retries and credits.</p>
+<p>Use the <a href="23-node-editor.html">Node Editor and Node Library</a> to connect gameplay rules and reuse groups across projects. Try <a href="23-node-editor.html#presets">node presets for a hidden clue or a score milestone</a>.</p>
+<p>Build a first-person match in <a href="21-new-game.html#arena">3D Arena Shooter</a>. Use <a href="22-gameplay.html">Gameplay and Logic</a> to edit rules visually or write a script for your game.</p>
+<p>To browse all ten editable starter games, <a href="21-new-game.html">choose a preset in the New Game wizard</a>.</p>
+<p>To make a playable SD-card app, follow <a href="09-projects.html">Create a game project and build a PicoCalc app</a>. To give objects behaviors, follow <a href="10-events.html">Author events and player feedback</a>.</p>
+<p>For a top-down game, follow <a href="11-tile-games.html">Paint a 2D tile map and build a collection game</a>. The starter already has a player, four gems and a working score display.</p>
+<p>For a first-person game with a finish line, follow <a href="12-exploration.html">Build a first-person 3D exploration game</a>.</p>
+<p>To change the workspace colors, see <a href="16-appearance.html">Choose an editor theme</a>.</p>
+<p>To put frequent commands under the pointer, see <a href="17-pie-menus.html">Customize pie menus</a>.</p>
+<p>To inspect geometry in the 2D Layout or 3D view, see <a href="18-display-modes.html">Switch between textured, solid and wireframe views</a>.</p>
+<p>To line up props, rotate a whole group or lock finished work, see <a href="19-arrange.html">Align, distribute, transform and isolate objects in 2D Layout</a>.</p>
+<p>To space props vertically or tilt a row together, see <a href="20-arrange-3d.html">Align to a height, distribute along Y and rotate groups in 3D</a>.</p>
+<h2>Manage games</h2>
+<p><a href="28-project-tools.html">Welcome, recent projects and Recover scene</a> · <a href="29-project-browser.html">Project Browser, Project Settings and Archive Project</a> · <a href="30-compatibility.html">Check PicoCalc Compatibility</a></p>
+<h2>Start the editor from a terminal</h2>
+<ol>
+<li>On Linux or macOS, open a terminal in the Studio repository and run <code>./start-editor.sh</code>. On Windows, run <code>start-editor.cmd</code>. Choose <b>Continue to editor</b> on the Welcome screen to see the starter village.</li>
+<li>To reopen your own game directly, pass its project or scene path. For example, run <code>./start-editor.sh "My Game/My Game.picoproject"</code> to open that project's starting scene.</li>
+</ol>
+<h2>Place the first crate</h2>
+<ol>
+<li>Click <b>Add Asset</b> to open the searchable Asset Library.</li>
+<li>Type <b>crate</b> in the library search. Drag the result onto open ground in the 3D view. The new crate becomes selected.</li>
+<li>In the 3D toolbar, click <b>Frame Selection</b>. The camera brings the selected crate into view. The scene list and the gold selection highlight identify the same object in both views.</li>
+</ol>
+<h2>Make a second crate and walk between them</h2>
+<ol>
+<li>Choose <b>Move</b>. Choose <b>2D Layout</b> in the view selector. In the layout, hold <b>Ctrl</b> and drag the selected crate a few crate widths away. Release the mouse. The copy stays selected.</li>
+<li>Click <b>Play</b>. Walk with <b>WASD</b> and turn with the left and right arrow keys. Click <b>Stop</b> to return to the editing camera.</li>
+<li>Choose <b>File → Save</b> and enter <b>practice.picoscene</b>. Reopen that file to continue editing.</li>
+</ol>
+<p><b>If a drag draws a rectangle</b>, you are in Box Select. Click <b>Move</b> and try again. <b>Edit → Undo</b> reverses a whole drag.</p>
+<h2>Create your own assets</h2>
+<p>Choose <b>Design → Asset Editor</b> beside <b>Add Asset</b>. <a href="01-assets.html#categories">Organize library categories</a> · <a href="01-assets.html#menu">Duplicate, rename or delete assets</a> · <a href="31-blender.html">Edit in Blender</a> · <a href="24-asset-editor.html">Model a prop or edit a placed object</a> · <a href="25-textures.html">Paint textures and map UVs</a> · <a href="26-animation.html">Animate a tree</a> · <a href="27-billboards.html">Draw or bake a billboard</a> · <a href="27-billboards.html#blender">Bake in Blender</a></p>
+<h2>Find a task</h2>
+<p>To try the current build on your connected device, follow <a href="14-usb-install.html">Install a game on PicoCalc over USB</a>.</p>
+<p>To give a finished game to someone else, follow <a href="13-packaging.html">Package and share a game for PicoCalc</a>.</p>
+<p><a href="01-assets.html">Import a model or billboard</a> · <a href="02-navigation.html">Find your way around</a> · <a href="03-selection.html">Work with a group</a> · <a href="04-transforms.html">Line up objects</a> · <a href="05-play.html">Test from a player start</a> · <a href="06-files.html">Save or export</a> · <a href="07-city.html">Open the PicoGTA map or build a block</a> · <a href="08-shortcuts.html">Look up a shortcut</a></p>
+<p>Keep this window open beside the editor. Search by a goal such as <b>copy</b>, a key such as <b>WASD</b>, or a file extension. Title matches appear first. For example, search for <b>snap</b> and press Enter to open the transform guide. Back and Forward retrace the pages you visited.</p>
+</body>
+</html>

@@ -442,6 +442,7 @@ def run(view_manager) -> None:
                     keyboard.set_save_callback(__callback_filename_save)
                     keyboard.response = ""  # Start with empty filename
                     keyboard.title = "Enter full file path"
+                    view_manager._button = -1
                     view_manager.input_manager.reset()
                     draw = view_manager.draw
                     draw.clear(color=view_manager.background_color)

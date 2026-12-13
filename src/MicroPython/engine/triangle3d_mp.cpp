@@ -79,7 +79,8 @@ mp_obj_t triangle3d_mp_del(mp_obj_t self_in)
     if (!self)
         return mp_const_none;
     Triangle3D *ctx = triangle3d_get_context(self);
-    ctx = nullptr;
+    if (ctx)
+        ctx = nullptr;
     self->context = nullptr;
     self->freed = true;
     return mp_const_none;

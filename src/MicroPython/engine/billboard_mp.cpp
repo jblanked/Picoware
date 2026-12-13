@@ -46,7 +46,8 @@ mp_obj_t billboard_mp_del(mp_obj_t self_in)
     if (!self)
         return mp_const_none;
     Billboard *ctx = billboard_get_context(self);
-    ctx = nullptr;
+    if (ctx)
+        ctx = nullptr;
     self->context = nullptr;
     return mp_const_none;
 }

@@ -110,7 +110,8 @@ mp_obj_t camera_mp_del(mp_obj_t self_in)
     if (!self)
         return mp_const_none;
     Camera *ctx = camera_get_context(self);
-    ctx = nullptr;
+    if (ctx)
+        ctx = nullptr;
     self->context = nullptr;
     self->freed = true;
     self->position_obj = MP_OBJ_NULL;

@@ -32,10 +32,19 @@ Source: https://github.com/jblanked/Picoware/blob/dev/src/MicroPython/PicoCalc/p
 #define KEY_SPACE (0x20)
 
 #define KEY_ESC (0xB1)
+
+#ifndef KEY_UP
 #define KEY_UP (0xB5)
+#endif
+#ifndef KEY_DOWN
 #define KEY_DOWN (0xB6)
+#endif
+#ifndef KEY_LEFT
 #define KEY_LEFT (0xB4)
+#endif
+#ifndef KEY_RIGHT
 #define KEY_RIGHT (0xB7)
+#endif
 
 #define KEY_BREAK (0xD0)
 #define KEY_INSERT (0xD1)

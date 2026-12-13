@@ -62,7 +62,8 @@ mp_obj_t sprite3d_mp_del(mp_obj_t self_in)
     if (!self)
         return mp_const_none;
     Sprite3D *ctx = sprite3d_get_context(self);
-    ctx = nullptr;
+    if (ctx)
+        ctx = nullptr;
     self->context = nullptr;
     self->freed = true;
     self->position_obj = MP_OBJ_NULL;

@@ -541,7 +541,7 @@ class App:
             if self.dirty:
                 self.show()
             return
-        self.vm.input_manager.reset()
+        self.vm.reset_input()
         if self.pop:
             self.key_pop(b)
         elif self.mode == "blades":

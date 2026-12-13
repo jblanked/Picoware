@@ -951,7 +951,7 @@ def _make_help(view_manager):
 
 def _begin_input(view_manager, second=False):
     kb = view_manager.keyboard
-    view_manager.input_manager.reset()
+    view_manager.reset_input()
     kb.reset()
     if second:
         kb.title = "g(x,y)  empty clears"

@@ -14,6 +14,7 @@ _mmbasic_index = 0
 _mmbasic = None
 _state = STATE_MENU
 
+
 def _set_mmbasic(vm) -> bool:
     """Create a new MMBasic instance.
 
@@ -29,6 +30,7 @@ def _set_mmbasic(vm) -> bool:
     collect()
     _mmbasic = MMBasic(vm)
     return _mmbasic is not None
+
 
 @storage_required
 def start(view_manager) -> bool:
@@ -126,11 +128,14 @@ def run(view_manager) -> None:
             if not _set_mmbasic(view_manager):
                 view_manager.alert("\n[MMBasic] Failed to initialize MMBasic\n")
                 return
-            
-            if not _mmbasic.start(source=view_manager.storage.read(f'picoware/mmbasic/{selected_app}.bas')):
+
+            if not _mmbasic.start(
+                source=view_manager.storage.read(f"picoware/mmbasic/{selected_app}.bas")
+            ):
                 view_manager.alert("\n[MMBasic] %s failed to start\n" % selected_app)
                 return
             _state = STATE_RUNNING
+
 
 def stop(view_manager) -> None:
     """Stop the app.

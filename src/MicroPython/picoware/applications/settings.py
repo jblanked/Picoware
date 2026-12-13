@@ -195,6 +195,7 @@ def __save_server_password(value: str) -> bool:
     _settings.server_settings = _current_settings
     return True
 
+
 def __apply_toggle_setting(index: int, state: bool) -> None:
     """Apply a toggle setting change to the view manager.
 
@@ -471,7 +472,7 @@ def __open_gmt_keyboard() -> None:
     keyboard.title = "GMT Offset"
     keyboard.response = str(_settings.gmt_offset)
     keyboard.set_save_callback(__gmt_save_callback)
-    keyboard.input_manager.reset()
+    _view_manager.reset_input()
     keyboard.run(force=True)
     _gmt_save_requested = False
     _mode = _MODE_GMT_KEYBOARD
@@ -533,7 +534,7 @@ def __open_server_keyboard(field: int) -> None:
         keyboard.title = "Password"
         keyboard.response = _settings.server_settings.get("password", "")
     keyboard.set_save_callback(__server_save_callback)
-    keyboard.input_manager.reset()
+    _view_manager.reset_input()
     keyboard.run(force=True)
     _server_save_requested = False
     _mode = _MODE_SERVER_KEYBOARD
@@ -558,7 +559,7 @@ def __open_openai_keyboard() -> None:
     keyboard.title = "OpenAI API Key"
     keyboard.response = _settings.openai_api_key
     keyboard.set_save_callback(__openai_save_callback)
-    keyboard.input_manager.reset()
+    _view_manager.reset_input()
     keyboard.run(force=True)
     _openai_save_requested = False
     _mode = _MODE_OPENAI_KEYBOARD
@@ -583,7 +584,7 @@ def __open_deepseek_keyboard() -> None:
     keyboard.title = "DeepSeek API Key"
     keyboard.response = _settings.deepseek_api_key
     keyboard.set_save_callback(__deepseek_save_callback)
-    keyboard.input_manager.reset()
+    _view_manager.reset_input()
     keyboard.run(force=True)
     _deepseek_save_requested = False
     _mode = _MODE_DEEPSEEK_KEYBOARD
@@ -598,6 +599,7 @@ def __deepseek_save_callback(result: str) -> None:
     global _deepseek_save_requested
     _deepseek_save_requested = True
 
+
 def __open_anthropic_keyboard() -> None:
     """Open the keyboard for entering the Anthropic API key."""
     global _mode, _anthropic_save_requested
@@ -607,10 +609,11 @@ def __open_anthropic_keyboard() -> None:
     keyboard.title = "Anthropic API Key"
     keyboard.response = _settings.anthropic_api_key
     keyboard.set_save_callback(__anthropic_save_callback)
-    keyboard.input_manager.reset()
+    _view_manager.reset_input()
     keyboard.run(force=True)
     _anthropic_save_requested = False
     _mode = _MODE_ANTHROPIC_KEYBOARD
+
 
 def __anthropic_save_callback(result: str) -> None:
     """Callback triggered when the Anthropic API key keyboard is saved.
@@ -621,6 +624,7 @@ def __anthropic_save_callback(result: str) -> None:
     global _anthropic_save_requested
     _anthropic_save_requested = True
 
+
 def __open_gemini_keyboard() -> None:
     """Open the keyboard for entering the Gemini API key."""
     global _mode, _gemini_save_requested
@@ -630,10 +634,11 @@ def __open_gemini_keyboard() -> None:
     keyboard.title = "Gemini API Key"
     keyboard.response = _settings.gemini_api_key
     keyboard.set_save_callback(__gemini_save_callback)
-    keyboard.input_manager.reset()
+    _view_manager.reset_input()
     keyboard.run(force=True)
     _gemini_save_requested = False
     _mode = _MODE_GEMINI_KEYBOARD
+
 
 def __gemini_save_callback(result: str) -> None:
     """Callback triggered when the Gemini API key keyboard is saved.
@@ -644,6 +649,7 @@ def __gemini_save_callback(result: str) -> None:
     global _gemini_save_requested
     _gemini_save_requested = True
 
+
 def __open_local_url_keyboard() -> None:
     """Open the keyboard for entering the Local URL."""
     global _mode, _local_url_save_requested
@@ -653,10 +659,11 @@ def __open_local_url_keyboard() -> None:
     keyboard.title = "Local URL"
     keyboard.response = _settings.local_url
     keyboard.set_save_callback(__local_url_save_callback)
-    keyboard.input_manager.reset()
+    _view_manager.reset_input()
     keyboard.run(force=True)
     _local_url_save_requested = False
     _mode = _MODE_LOCAL_URL_KEYBOARD
+
 
 def __local_url_save_callback(result: str) -> None:
     """Callback triggered when the Local URL keyboard is saved.
@@ -667,6 +674,7 @@ def __local_url_save_callback(result: str) -> None:
     global _local_url_save_requested
     _local_url_save_requested = True
 
+
 def __open_xai_keyboard() -> None:
     """Open the keyboard for entering the xAI API key."""
     global _mode, _xai_save_requested
@@ -676,10 +684,11 @@ def __open_xai_keyboard() -> None:
     keyboard.title = "xAI API Key"
     keyboard.response = _settings.xai_api_key
     keyboard.set_save_callback(__xai_save_callback)
-    keyboard.input_manager.reset()
+    _view_manager.reset_input()
     keyboard.run(force=True)
     _xai_save_requested = False
     _mode = _MODE_XAI_KEYBOARD
+
 
 def __xai_save_callback(result: str) -> None:
     """Callback triggered when the xAI API key keyboard is saved.
@@ -700,7 +709,7 @@ def __open_jblanked_keyboard() -> None:
     keyboard.title = "JBlanked API Key"
     keyboard.response = _settings.jblanked_api_key
     keyboard.set_save_callback(__jblanked_save_callback)
-    keyboard.input_manager.reset()
+    _view_manager.reset_input()
     keyboard.run(force=True)
     _jblanked_save_requested = False
     _mode = _MODE_JBLANKED_KEYBOARD
@@ -725,7 +734,7 @@ def __open_local_api_key_keyboard() -> None:
     keyboard.title = "Local API Key"
     keyboard.response = _settings.local_api_key
     keyboard.set_save_callback(__local_api_key_save_callback)
-    keyboard.input_manager.reset()
+    _view_manager.reset_input()
     keyboard.run(force=True)
     _local_api_key_save_requested = False
     _mode = _MODE_LOCAL_API_KEY_KEYBOARD
@@ -750,7 +759,7 @@ def __open_mcp_server_endpoint_keyboard() -> None:
     keyboard.title = "MCP Server Endpoint"
     keyboard.response = ""
     keyboard.set_save_callback(__mcp_server_endpoint_save_callback)
-    keyboard.input_manager.reset()
+    _view_manager.reset_input()
     keyboard.run(force=True)
     _mcp_server_endpoint_save_requested = False
     _mode = _MODE_MCP_SERVER_ENDPOINT_KEYBOARD
@@ -767,7 +776,7 @@ def __mcp_server_endpoint_save_callback(result: str) -> None:
 
 
 def __add_mcp_server(endpoint: str) -> None:
-    """Add an MCP server with an empty optional API key. 
+    """Add an MCP server with an empty optional API key.
 
     Args:
         endpoint (str): The endpoint URL of the MCP server.
@@ -820,7 +829,7 @@ def __open_mcp_api_key_keyboard(server_index: int) -> None:
     keyboard.title = "MCP API Key"
     keyboard.response = _settings.mcp_servers[server_index].get("api_key", "")
     keyboard.set_save_callback(__mcp_api_key_save_callback)
-    keyboard.input_manager.reset()
+    _view_manager.reset_input()
     keyboard.run(force=True)
     _mcp_api_key_save_requested = False
     _mode = _MODE_MCP_API_KEY_KEYBOARD
@@ -1140,7 +1149,7 @@ def run(view_manager) -> None:
         elif not view_manager.keyboard.run():
             view_manager.keyboard.reset()
             __back_to_menu()
-    
+
     elif _mode == _MODE_ANTHROPIC_KEYBOARD:
         global _anthropic_save_requested
         if _anthropic_save_requested:
@@ -1151,7 +1160,7 @@ def run(view_manager) -> None:
         elif not view_manager.keyboard.run():
             view_manager.keyboard.reset()
             __back_to_menu()
-    
+
     elif _mode == _MODE_GEMINI_KEYBOARD:
         global _gemini_save_requested
         if _gemini_save_requested:
@@ -1279,7 +1288,7 @@ def run(view_manager) -> None:
             elif _current_setting == STATE_LCD_MODE:
                 _settings.lcd_mode = _choice.state
                 from picoware.system.system import System
-                
+
                 s = System()
                 s.hard_reset()
             __back_to_menu()

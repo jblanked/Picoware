@@ -862,6 +862,11 @@ class ViewManager(view_manager.ViewManager):
                 self._view_count -= 1
                 break
 
+    def reset_input(self):
+        """Reset the input manager and button state."""
+        self.input_manager.reset()
+        self._button = -1
+
     def run(self) -> bool:
         """Run the current view."""
         button = self._input_manager.button

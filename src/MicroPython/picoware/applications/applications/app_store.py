@@ -129,6 +129,7 @@ def __reset() -> None:
     _app_extension_filter = None
     collect()
 
+
 def __loading_start(view_manager, text: str = "Fetching...") -> None:
     """Start loading animation.
 
@@ -141,6 +142,7 @@ def __loading_start(view_manager, text: str = "Fetching...") -> None:
 
     if not _loading:
         from picoware.gui.loading import Loading
+
         _loading = Loading(
             view_manager.draw,
             view_manager.foreground_color,
@@ -149,6 +151,7 @@ def __loading_start(view_manager, text: str = "Fetching...") -> None:
     else:
         _loading.stop()
     _loading.set_text(text)
+
 
 def __menu_new(view_manager, text: str, items: list = None) -> Menu:
     """Allocate and return a new menu instance.
@@ -176,6 +179,7 @@ def __menu_new(view_manager, text: str, items: list = None) -> Menu:
             _menu.add_item(item)
 
     return _menu
+
 
 def __show_main_menu(view_manager) -> None:
     """Show the main App Store menu.
@@ -370,7 +374,10 @@ def __check_single_app_update(view_manager, app_id: int, current_version: str) -
         _http = HTTP(view_manager=view_manager)
 
     storage = view_manager.storage
-    url = "https://www.jblanked.com/picoware/api/app/%d/check_update/%s/" % (app_id, current_version)
+    url = "https://www.jblanked.com/picoware/api/app/%d/check_update/%s/" % (
+        app_id,
+        current_version,
+    )
 
     return _http.get_async(
         url,
@@ -508,7 +515,9 @@ def __fetch_app_list(view_manager, extension: str = None) -> bool:
     storage = view_manager.storage
     storage.mkdir("picoware/cache")
 
-    url = f"https://www.jblanked.com/picoware/api/apps/{MAX_ITEMS}/{_current_list_index}/"
+    url = (
+        f"https://www.jblanked.com/picoware/api/apps/{MAX_ITEMS}/{_current_list_index}/"
+    )
     if extension:
         url += f"?extension={extension}"
 
@@ -679,7 +688,7 @@ def __draw_app_details(view_manager) -> None:
     """
     if not _selected_app_details:
         return
-    
+
     draw = view_manager.draw
     fg = view_manager.foreground_color
 
@@ -731,7 +740,11 @@ def __draw_app_details(view_manager) -> None:
         if y_pos > draw.scale_y(250):
             break
         # Shorten path if too long
-        display_path = file_path if len(file_path) <= draw.scale_x(45) else "..." + file_path[-draw.scale_x(42):]
+        display_path = (
+            file_path
+            if len(file_path) <= draw.scale_x(45)
+            else "..." + file_path[-draw.scale_x(42) :]
+        )
         word_vec_x, word_vec_y = draw.scale_x(15), y_pos
         draw._text(word_vec_x, word_vec_y, display_path, fg)
         y_pos += draw.scale_y(12)
@@ -906,7 +919,7 @@ def __start_keyboard(view_manager, mode: str, title: str, initial: str) -> None:
     kb.set_save_callback(__keyboard_save_callback)
     kb.title = title
     kb.response = initial
-    view_manager.input_manager.reset()
+    view_manager.reset_input()
     view_manager.draw.clear(color=view_manager.background_color)
     kb.run(force=True)
     _keyboard_just_started = True
@@ -937,7 +950,7 @@ def __draw_submit_form(view_manager) -> None:
     path_disp = _submit_app_path if _submit_app_path else "(not set)"
     # Truncate long paths for display
     if draw.len(path_disp) > draw.scale_x(35):
-        path_disp = "..." + path_disp[-draw.scale_x(32):]
+        path_disp = "..." + path_disp[-draw.scale_x(32) :]
     draw._text(vec_x, vec_y, f"File:    {path_disp}", fg)
 
     vec_y = draw.scale_y(100)
@@ -959,6 +972,7 @@ def __draw_submit_form(view_manager) -> None:
 
     draw.swap()
 
+
 def __base64_encode(view_managerr) -> bytes:
     """Base64 encode the contents of the given file.
 
@@ -969,7 +983,9 @@ def __base64_encode(view_managerr) -> bytes:
         bytes: The base64-encoded file contents.
     """
     import ubinascii
+
     return ubinascii.b2a_base64(view_managerr.storage.read(_submit_app_path))
+
 
 def __submit_app(view_manager) -> bool:
     """POST the app submission to the API.
@@ -1153,7 +1169,7 @@ def __draw_submission_details(view_manager) -> None:
     """
     if not _submission_details:
         return
-    
+
     draw = view_manager.draw
     fg = view_manager.foreground_color
 
@@ -1189,7 +1205,11 @@ def __draw_submission_details(view_manager) -> None:
         for fp in content[:8]:
             if y_pos > draw.scale_y(260):
                 break
-            disp = fp.get("path", "") if draw.len(fp.get("path", "")) <= draw.scale_x(45) else "..." + fp.get("path", "")[-(draw.scale_x(42)):]
+            disp = (
+                fp.get("path", "")
+                if draw.len(fp.get("path", "")) <= draw.scale_x(45)
+                else "..." + fp.get("path", "")[-(draw.scale_x(42)) :]
+            )
             vec_x, vec_y = draw.scale_x(15), y_pos
             draw._text(vec_x, vec_y, disp, fg)
             y_pos += draw.scale_y(12)
@@ -1198,6 +1218,7 @@ def __draw_submission_details(view_manager) -> None:
     draw._text(vec_x, vec_y, "BACK = Return", fg)
 
     draw.swap()
+
 
 @storage_required
 @wifi_required
@@ -1242,7 +1263,7 @@ def run(view_manager) -> None:
     global _submitter_name, _submitter_email
     global _submit_app_name, _submit_app_version, _submit_app_path
     global _submission_details
-    global  _file_browser, _keyboard_just_started, _menu_index
+    global _file_browser, _keyboard_just_started, _menu_index
 
     button = view_manager.button
 
@@ -1366,9 +1387,7 @@ def run(view_manager) -> None:
                     __draw_submit_form(view_manager)
                 elif _menu_index == 3 + len(_APP_CATEGORIES):  # App Submissions
                     if not _submitter_email:
-                        view_manager.alert(
-                            "Set your email in Settings first", False
-                        )
+                        view_manager.alert("Set your email in Settings first", False)
                     elif __fetch_submissions(view_manager):
                         _app_state = STATE_SUBMISSIONS_LOADING
                         __loading_start(view_manager, "Loading submissions...")
@@ -1471,7 +1490,7 @@ def run(view_manager) -> None:
             if _app_menu:
                 _app_menu.draw()
 
-    elif _app_state == STATE_DOWNLOADING_UPDATES: 
+    elif _app_state == STATE_DOWNLOADING_UPDATES:
         # Handle update file downloads
         if not _http.is_request_complete():
             if _loading:
@@ -1969,14 +1988,10 @@ def run(view_manager) -> None:
         elif button == BUTTON_LEFT:
             # Submit
             if not _submit_app_name or not _submit_app_version:
-                view_manager.alert(
-                    "App name and version are required", False
-                )
+                view_manager.alert("App name and version are required", False)
                 __draw_submit_form(view_manager)
             elif not _submitter_name or not _submitter_email:
-                view_manager.alert(
-                    "Set your name & email in Settings first", False
-                )
+                view_manager.alert("Set your name & email in Settings first", False)
                 __draw_submit_form(view_manager)
             elif not _submit_app_path:
                 view_manager.alert("Select a file first (DOWN)", False)
@@ -2048,9 +2063,7 @@ def run(view_manager) -> None:
 
         if response.get("success"):
             sub_id = response.get("submission_id", "?")
-            view_manager.alert(
-                f"App submitted! (ID: {sub_id})", False
-            )
+            view_manager.alert(f"App submitted! (ID: {sub_id})", False)
             # return to main menu
             _app_state = STATE_MAIN_MENU
             __show_main_menu(view_manager)
@@ -2096,9 +2109,7 @@ def run(view_manager) -> None:
                         _app_state = STATE_SUBMISSION_DETAILS
                         __loading_start(view_manager, "Loading details...")
                     else:
-                        view_manager.alert(
-                            "Failed to fetch submission details", False
-                        )
+                        view_manager.alert("Failed to fetch submission details", False)
 
     elif _app_state == STATE_SUBMISSION_DETAILS:
         # Still loading submission details

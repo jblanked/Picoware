@@ -11,7 +11,7 @@ def __callback(result: str):
 def start(view_manager) -> bool:
     """Start the app"""
 
-    view_manager.input_manager.reset()  # reset input manager to clear any previous input state
+    view_manager.reset_input()  # reset input manager to clear any previous input state
 
     kb = view_manager.keyboard
 

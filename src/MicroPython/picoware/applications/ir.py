@@ -1,4 +1,5 @@
 """Infrared - Send and learn infrared remote signals."""
+
 from micropython import const
 from picoware.system.decorator import storage_required, infrared_rx_required
 from json import loads, dumps
@@ -164,7 +165,6 @@ class InfraredStatus:
         self._frame = b""
         self._path = ""
 
-
     def _draw_fallback(self, draw, left, top, foreground):
         """Draw the desktop animation fallback if the bear assets are unavailable.
 
@@ -220,7 +220,9 @@ class InfraredStatus:
         except Exception as error:
             self._asset_failed = True
             self._frame = b""
-            view_manager.log("IR animation unavailable: " + self._path + ": " + str(error), 1)
+            view_manager.log(
+                "IR animation unavailable: " + self._path + ": " + str(error), 1
+            )
             return False
         self._frame = frame
         self._frame_index = index
@@ -265,8 +267,14 @@ class InfraredStatus:
             index = min(index, self._frame_count - 1)
         foreground = view_manager.foreground_color
         background = view_manager.background_color
-        signature = (tick if self._asset_failed else index,
-                     title, lines, footer, foreground, background)
+        signature = (
+            tick if self._asset_failed else index,
+            title,
+            lines,
+            footer,
+            foreground,
+            background,
+        )
         if signature == self._last_draw:
             return
         self._last_draw = signature
@@ -276,8 +284,16 @@ class InfraredStatus:
             if self._pixels is None:
                 self._pixels = bytearray(48 * 48)
             # Source bits: 0 = bear, 1 = background. Match the active UI colors.
-            fg = ((foreground >> 8) & 0xE0) | ((foreground >> 6) & 0x1C) | ((foreground >> 3) & 3)
-            bg = ((background >> 8) & 0xE0) | ((background >> 6) & 0x1C) | ((background >> 3) & 3)
+            fg = (
+                ((foreground >> 8) & 0xE0)
+                | ((foreground >> 6) & 0x1C)
+                | ((foreground >> 3) & 3)
+            )
+            bg = (
+                ((background >> 8) & 0xE0)
+                | ((background >> 6) & 0x1C)
+                | ((background >> 3) & 3)
+            )
             offset = 0
             for packed in self._frame:
                 for bit in range(7, -1, -1):
@@ -296,8 +312,9 @@ class InfraredStatus:
             self._draw_fallback(draw, left, top + 8, foreground)
         draw._text(text_x, top + 12, title[:text_columns], foreground, 0)
         for line_index, line in enumerate(lines[:3]):
-            draw._text(text_x, top + 25 + line_index * 10,
-                       line[:text_columns], foreground, 0)
+            draw._text(
+                text_x, top + 25 + line_index * 10, line[:text_columns], foreground, 0
+            )
         draw._text(left, top + 56, footer[:20], foreground, 0)
         draw.swap()
 
@@ -596,6 +613,7 @@ def _rebuild_infrared(view_manager):
     if _use_external and _tx_pin is not None:
         try:
             from machine import Pin
+
             if view_manager.board_id == BOARD_FLIPPER_ZERO:
                 tx_pin = Pin.cpu.A7
             else:
@@ -763,7 +781,7 @@ def _open_keyboard(view_manager, field):
     else:
         keyboard.title = "Remote Name"
         keyboard.response = _remote_name
-    view_manager.input_manager.reset()
+    view_manager.reset_input()
     view_manager.draw.clear(color=view_manager.background_color)
     keyboard.run(force=True)
     _state = STATE_KEYBOARD
@@ -855,18 +873,30 @@ def _draw_receive_status(view_manager, now):
     """
     if _state == STATE_LISTENING:
         remaining = max(0, RECEIVE_TIMEOUT_MS - ticks_diff(now, _receive_started))
-        _status.draw(view_manager, now, "Receiving",
-                     ("Point remote", "Press a key", str((remaining + 999) // 1000) + "s left"),
-                     "Back: cancel")
+        _status.draw(
+            view_manager,
+            now,
+            "Receiving",
+            ("Point remote", "Press a key", str((remaining + 999) // 1000) + "s left"),
+            "Back: cancel",
+        )
     elif _state == STATE_SAVED:
-        _status.draw(view_manager, now, "Saved!", (_remote_name, _button_name),
-                     "OK: again  Back")
+        _status.draw(
+            view_manager, now, "Saved!", (_remote_name, _button_name), "OK: again  Back"
+        )
     elif _state == STATE_NO_SIGNAL:
-        _status.draw(view_manager, now, "No signal", ("Point at IR", "Try again"),
-                     "OK: retry  Back")
+        _status.draw(
+            view_manager,
+            now,
+            "No signal",
+            ("Point at IR", "Try again"),
+            "OK: retry  Back",
+        )
     else:
-        _status.draw(view_manager, now, "Error", (_receive_error, "Try again"),
-                     "OK: retry  Back")
+        _status.draw(
+            view_manager, now, "Error", (_receive_error, "Try again"), "OK: retry  Back"
+        )
+
 
 @infrared_rx_required
 def _receive_signal(view_manager):
@@ -921,7 +951,9 @@ def _run_receive(view_manager):
             _infrared.library.save_raw(_remote_file_path(), _button_name, data)
         except Exception as error:
             view_manager.log("Infrared save failed: " + str(error), 2)
-            _set_receive_state(view_manager, STATE_RECEIVE_ERROR, now, "Save failed\n%s" % str(error))
+            _set_receive_state(
+                view_manager, STATE_RECEIVE_ERROR, now, "Save failed\n%s" % str(error)
+            )
         else:
             _set_receive_state(view_manager, STATE_SAVED, now)
     elif ticks_diff(now, _receive_started) >= RECEIVE_TIMEOUT_MS:
@@ -946,10 +978,14 @@ def _set_receive_state(view_manager, state, now, error=""):
         _status = InfraredStatus()
     _state = state
     _receive_error = error
-    animation = "listening" if state == STATE_LISTENING else (
-        "saved" if state == STATE_SAVED else "no_signal")
+    animation = (
+        "listening"
+        if state == STATE_LISTENING
+        else ("saved" if state == STATE_SAVED else "no_signal")
+    )
     _status.begin(animation, now)
     _draw_receive_status(view_manager, now)
+
 
 def _send_signal(view_manager):
     """Transmit the selected signal from the loaded remote.
@@ -969,6 +1005,7 @@ def _send_signal(view_manager):
     except Exception as error:
         view_manager.alert("Send failed: {}".format(error))
         _key_menu.draw()
+
 
 @storage_required
 def start(view_manager) -> bool:
@@ -1164,7 +1201,14 @@ def stop(view_manager) -> None:
     if _pin_choice is not None:
         del _pin_choice
         _pin_choice = None
-    for menu in (_menu, _remote_menu, _key_menu, _learn_menu, _button_menu, _settings_menu):
+    for menu in (
+        _menu,
+        _remote_menu,
+        _key_menu,
+        _learn_menu,
+        _button_menu,
+        _settings_menu,
+    ):
         if menu is not None:
             del menu
 

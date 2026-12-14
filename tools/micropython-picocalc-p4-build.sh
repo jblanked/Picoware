@@ -17,8 +17,15 @@ esp_idf_dir="${ESP_IDF_DIR:-/Users/user/.espressif/v5.5.5/esp-idf}"
 board_src_dir="$picoware_dir/src/MicroPython/PicoCalc/ESP32_P4"
 output_dir="$picoware_dir/builds/MicroPython"
 board_dir="$micropython_dir/boards/PICOCALC_ESP32_P4"
+hosted_component_dir="$micropython_dir/managed_components/espressif__esp_hosted"
+hosted_slave_dir="$hosted_component_dir/slave"
+c6_root="${PICOCALC_P4_C6_ROOT:-$micropython_dir/build-PICOCALC_ESP32_P4-C6}"
+c6_project_root="$c6_root"
+c6_project_dir="$c6_root/slave"
 default_build_dir="$micropython_dir/build-PICOCALC_ESP32_P4-C6_WIFI"
 alternate_build_dir="$micropython_dir/build-PICOCALC_ESP32_P4-C6_WIFI-picoware"
+c6_build_dir="${PICOCALC_P4_C6_BUILD_DIR:-$c6_project_root/build}"
+c6_sdkconfig="$c6_build_dir/sdkconfig"
 build_dir="$default_build_dir"
 build_dir_is_temporary=0
 
@@ -40,6 +47,10 @@ is_rev3_sdkconfig() {
     grep -Eq '^# CONFIG_ESP32P4_SELECTS_REV_LESS_V3 is not set$|^CONFIG_ESP32P4_SELECTS_REV_LESS_V3=n$' "$1" &&
         grep -Eq '^CONFIG_ESP32P4_REV_MIN_30[01]=y$' "$1"
 }
+
+rm -rf "$default_build_dir"
+rm -rf "$c6_root"
+rm -rf "$output_dir/PicoCalc-ESP32-C6"
 
 require_dir "$picoware_dir"
 require_dir "$micropython_root"
@@ -191,8 +202,31 @@ if ! is_rev3_sdkconfig "$build_dir/sdkconfig"; then
     exit 1
 fi
 
+if [ ! -f "$hosted_slave_dir/CMakeLists.txt" ]; then
+    echo "ERROR: Missing ESP-Hosted ESP32-C6 slave project: $hosted_slave_dir" >&2
+    exit 1
+fi
+
+mkdir -p "$c6_project_root" "$c6_build_dir"
+cp -R "$hosted_slave_dir" "$c6_project_root/"
+cp -R "$hosted_component_dir/common" "$c6_project_root/"
+c6_idf_args=(
+    --project-dir "$c6_project_dir"
+    --build-dir "$c6_build_dir"
+    --define-cache-entry "SDKCONFIG=$c6_sdkconfig"
+)
+if [ ! -f "$c6_sdkconfig" ] || ! grep -Eq '^CONFIG_IDF_TARGET="esp32c6"$' "$c6_sdkconfig"; then
+    idf.py "${c6_idf_args[@]}" set-target esp32c6
+fi
+idf.py "${c6_idf_args[@]}" build
+if [ ! -f "$c6_build_dir/network_adapter.bin" ]; then
+    echo "ERROR: ESP-Hosted ESP32-C6 build did not produce network_adapter.bin." >&2
+    exit 1
+fi
+
 cp "$build_dir/micropython.bin" "$output_dir/Picoware-PicoCalc-ESP32-P4.bin"
 cp "$build_dir/bootloader/bootloader.bin" "$output_dir/Picoware-PicoCalc-ESP32-P4-bootloader.bin"
 cp "$build_dir/partition_table/partition-table.bin" "$output_dir/Picoware-PicoCalc-ESP32-P4-partition-table.bin"
+cp "$c6_build_dir/network_adapter.bin" "$output_dir/Picoware-PicoCalc-ESP32-C6.bin"
 
-echo "PicoCalc ESP32-P4-WIFI6 build complete."
+echo "PicoCalc ESP32-P4-WIFI6 and C6 co-processor builds complete."

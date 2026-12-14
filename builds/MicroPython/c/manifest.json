@@ -8,6 +8,14 @@
         "version": "1.0"
     },
     {
+        "title": "Input",
+        "description": "A simple Input test script",
+        "file_structure": [
+            "picoware/c/input.c"
+        ],
+        "version": "1.0"
+    },
+    {
         "title": "Storage",
         "description": "A simple Storage test script",
         "file_structure": [

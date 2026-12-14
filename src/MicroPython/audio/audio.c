@@ -283,6 +283,8 @@ void audio_stop_stream(void)
 // ESP32: an I2S master streams 16-bit PCM into a codec or direct amplifier. A
 // FreeRTOS task mixes the tones, WAV streams and pushed PCM in software.
 #include <stdio.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
@@ -774,10 +776,8 @@ typedef struct
 #if SD_AVAILABLE
     fat32_file_t file;
 #elif defined(AUDIO_ESP32_I2S)
-    // fopen("/sdcard/...") goes through MicroPython's VFS, so the file is only
-    // opened, read and closed from MicroPython context. The audio task only
-    // reads the ring.
-    FILE *file;
+    // Only MicroPython context may access the SD VFS. The audio task consumes the ring.
+    int fd;                         // -1 when closed
     uint8_t *ring;                  // raw PCM read ahead from the file
     volatile uint32_t ring_head;    // bytes written (MicroPython context)
     volatile uint32_t ring_tail;    // bytes consumed (audio task)
@@ -785,7 +785,8 @@ typedef struct
     volatile bool done;             // finished playing; the file still needs closing
     int16_t buf[WAV_MIX_CHUNK * 2]; // decoded stereo frames
     uint32_t buf_frames;
-    uint32_t pos; // 16.16 position in buf
+    uint32_t pos;       // 16.16 position in buf
+    uint32_t underruns; // mixer blocks that ran out of PCM before EOF
 #endif
     bool active;
     uint32_t data_remaining; // PCM bytes left in the data chunk
@@ -803,9 +804,17 @@ static uint32_t wav_active_sample_rate = 0;
 #define AUDIO_DEFAULT_RATE 22050
 #endif
 #define AUDIO_TONE_AMPLITUDE 6000 // square wave peak, about -15 dBFS
-#define AUDIO_TASK_STACK 32768    // minimp3 frame decoder uses stack scratch space
-#define AUDIO_TASK_PRIORITY 3     // above the MicroPython task
-#define WAV_RING_BYTES 32768      // raw PCM read ahead per stream; must be a power of 2
+#define AUDIO_TASK_PRIORITY 3 // above the MicroPython task
+// Cardputer has no PSRAM. Leave room for two WAV rings on the Python heap
+// and keep enough stack for minimp3's frame scratch space.
+#if defined(CARDPUTER)
+#define AUDIO_TASK_STACK (24 * 1024)
+#define WAV_RING_BYTES (16 * 1024)
+#else
+#define AUDIO_TASK_STACK (32 * 1024)
+#define WAV_RING_BYTES (32 * 1024)
+#endif
+#define WAV_REFILL_BYTES (WAV_RING_BYTES / 2)
 #define WAV_RING_MASK (WAV_RING_BYTES - 1)
 
 // Keeps the WAV rings (on the MicroPython heap) alive across GC.
@@ -1146,7 +1155,7 @@ static int audio_wav_decode(wav_stream_t *w)
     }
     w->ring_tail = tail;
     w->buf_frames = frames;
-    if (!w->eof && (w->ring_head - tail) < WAV_RING_BYTES / 2)
+    if (!w->eof && (w->ring_head - tail) <= WAV_RING_BYTES - WAV_REFILL_BYTES)
         audio_wav_request_refill();
     return (int)frames;
 }
@@ -1216,6 +1225,7 @@ static bool audio_mix(uint32_t frames)
                 }
                 if (got == 0)
                 {
+                    w->underruns++;
                     starved = true; // ring empty; silence until the refill lands
                     audio_wav_request_refill();
                     break;
@@ -1760,6 +1770,10 @@ bool audio_init(void)
 
     // Initialize WAV streaming state
     memset(wav_streams, 0, sizeof(wav_streams));
+#if defined(AUDIO_ESP32_I2S)
+    for (int i = 0; i < MAX_WAV_STREAMS; i++)
+        wav_streams[i].fd = -1;
+#endif
     wav_active_sample_rate = 0;
 #if !defined(AUDIO_ESP32_I2S)
     wav_core1_running = false;
@@ -2482,14 +2496,14 @@ static void __time_critical_func(audio_wav_core1_entry)(void)
     }
 }
 #elif defined(AUDIO_ESP32_I2S)
-static bool audio_wav_parse_header(FILE *file,
+static bool audio_wav_parse_header(int fd,
                                    uint16_t *num_channels,
                                    uint32_t *sample_rate,
                                    uint16_t *bits_per_sample,
                                    uint32_t *data_size)
 {
     uint8_t buf[12];
-    if (fread(buf, 1, 12, file) < 12)
+    if (read(fd, buf, sizeof(buf)) != sizeof(buf))
         return false;
     if (memcmp(buf, "RIFF", 4) != 0 || memcmp(buf + 8, "WAVE", 4) != 0)
         return false;
@@ -2498,7 +2512,7 @@ static bool audio_wav_parse_header(FILE *file,
     for (;;)
     {
         uint8_t chunk_hdr[8];
-        if (fread(chunk_hdr, 1, 8, file) < 8)
+        if (read(fd, chunk_hdr, sizeof(chunk_hdr)) != sizeof(chunk_hdr))
             return false;
 
         uint32_t chunk_size = (uint32_t)chunk_hdr[4] | ((uint32_t)chunk_hdr[5] << 8) | ((uint32_t)chunk_hdr[6] << 16) | ((uint32_t)chunk_hdr[7] << 24);
@@ -2507,7 +2521,7 @@ static bool audio_wav_parse_header(FILE *file,
         {
             uint8_t fmt[16];
             uint32_t to_read = chunk_size < 16 ? chunk_size : 16;
-            if (to_read < 16 || fread(fmt, 1, to_read, file) < to_read)
+            if (to_read < 16 || read(fd, fmt, to_read) != (ssize_t)to_read)
                 return false;
 
             uint16_t audio_format = (uint16_t)fmt[0] | ((uint16_t)fmt[1] << 8);
@@ -2520,7 +2534,7 @@ static bool audio_wav_parse_header(FILE *file,
 
             // Skip any extra bytes in the fmt chunk, keep word alignment
             uint32_t skip = (chunk_size - 16) + (chunk_size & 1);
-            if (skip && fseek(file, (long)skip, SEEK_CUR) != 0)
+            if (skip && lseek(fd, (off_t)skip, SEEK_CUR) < 0)
                 return false;
 
             found_fmt = true;
@@ -2532,46 +2546,70 @@ static bool audio_wav_parse_header(FILE *file,
             *data_size = chunk_size;
             return true; // file is now positioned at the start of PCM data
         }
-        else if (fseek(file, (long)(chunk_size + (chunk_size & 1)), SEEK_CUR) != 0)
+        else if (lseek(fd, (off_t)(chunk_size + (chunk_size & 1)), SEEK_CUR) < 0)
         {
             return false; // Skip unknown chunk (word-aligned)
         }
     }
 }
 
-// MicroPython context: read as much of the file as fits in the ring.
+// Read at most one half-ring per callback and stream. Rechecking space in a
+// loop can chase the mixer indefinitely and starve both the next file and
+// the VM. Direct reads let the SD driver transfer multiple sectors at once.
 static void audio_wav_fill(wav_stream_t *w)
 {
-    while (w->file && !w->eof)
+    if (w->fd < 0 || w->eof)
+        return;
+
+    uint32_t head = w->ring_head;
+    uint32_t space = WAV_RING_BYTES - (head - w->ring_tail);
+    if (space < WAV_REFILL_BYTES)
+        return;
+
+    // Full reads alternate between the two halves. Stay within the ring
+    // even if the VFS returned a short read on the preceding call.
+    uint32_t idx = head & WAV_RING_MASK;
+    uint32_t chunk = WAV_RING_BYTES - idx;
+    if (chunk > WAV_REFILL_BYTES)
+        chunk = WAV_REFILL_BYTES;
+    if (chunk > w->data_remaining)
+        chunk = w->data_remaining;
+    ssize_t got = chunk ? read(w->fd, w->ring + idx, chunk) : 0;
+    if (got <= 0)
     {
-        uint32_t space = WAV_RING_BYTES - (w->ring_head - w->ring_tail);
-        if (space < 512)
-            break;
-        uint32_t idx = w->ring_head & WAV_RING_MASK;
-        uint32_t chunk = WAV_RING_BYTES - idx;
-        if (chunk > space)
-            chunk = space;
-        if (chunk > w->data_remaining)
-            chunk = w->data_remaining;
-        size_t got = chunk ? fread(w->ring + idx, 1, chunk, w->file) : 0;
-        w->data_remaining -= got;
-        __sync_synchronize(); // publish the data before the new head
-        w->ring_head += got;
-        if (got < chunk || w->data_remaining == 0)
-            w->eof = true;
+        w->eof = true;
+        return;
     }
+    w->data_remaining -= got;
+    __sync_synchronize(); // publish the data before the new head
+    w->ring_head = head + got;
+    if (w->data_remaining == 0)
+        w->eof = true;
 }
 
 // MicroPython context: stop mixing a stream and close its file.
 static void audio_wav_close(wav_stream_t *w)
 {
     w->active = false;
-    if (w->file)
+    if (w->fd >= 0)
     {
-        fclose(w->file);
-        w->file = NULL;
+        close(w->fd);
+        w->fd = -1;
     }
     w->done = false;
+}
+
+// Called only in MicroPython context, including while opening another WAV.
+static void audio_wav_service(void)
+{
+    for (int i = 0; i < MAX_WAV_STREAMS; i++)
+    {
+        wav_stream_t *w = &wav_streams[i];
+        if (w->done)
+            audio_wav_close(w);
+        else if (w->active)
+            audio_wav_fill(w);
+    }
 }
 
 // MicroPython context, scheduled by the audio task: close finished streams
@@ -2583,14 +2621,7 @@ static mp_obj_t audio_wav_refill_cb(mp_obj_t arg)
     if (!audio_initialised)
         return mp_const_none;
     audio_mp3_esp32_refill();
-    for (int i = 0; i < MAX_WAV_STREAMS; i++)
-    {
-        wav_stream_t *w = &wav_streams[i];
-        if (w->done)
-            audio_wav_close(w);
-        else if (w->active)
-            audio_wav_fill(w);
-    }
+    audio_wav_service();
     return mp_const_none;
 }
 #endif
@@ -2639,7 +2670,7 @@ bool audio_play_wav(const char *filename)
 #if defined(AUDIO_ESP32_I2S)
         if (wav_streams[i].done)
             audio_wav_close(&wav_streams[i]); // finished; close its file now
-        if (!wav_streams[i].active && !wav_streams[i].file)
+        if (!wav_streams[i].active && wav_streams[i].fd < 0)
 #else
         if (!wav_streams[i].active)
 #endif
@@ -2673,8 +2704,8 @@ bool audio_play_wav(const char *filename)
     else
         snprintf(path, sizeof(path), "%s%s%s", AUDIO_SD_ROOT, filename[0] == '/' ? "" : "/", filename);
 
-    FILE *f = fopen(path, "rb");
-    if (!f)
+    int f = open(path, O_RDONLY);
+    if (f < 0)
     {
         PRINT("Failed to open WAV file: %s\n", filename);
         return false;
@@ -2702,7 +2733,7 @@ bool audio_play_wav(const char *filename)
     if (!ok || num_channels == 0 || sample_rate == 0 || (bits_per_sample != 8 && bits_per_sample != 16 && bits_per_sample != 24))
     {
 #if defined(AUDIO_ESP32_I2S)
-        fclose(f);
+        close(f);
 #else
         mutex_enter_blocking(&wav_sd_mutex);
         fat32_close(f);
@@ -2719,14 +2750,19 @@ bool audio_play_wav(const char *filename)
 #if defined(AUDIO_ESP32_I2S)
     // The slot is idle, so the audio task does not touch it yet.
     wav_stream_t *w = &wav_streams[slot];
-    w->file = f;
+    w->fd = f;
+    w->underruns = 0;
     w->ring = MP_STATE_VM(audio_wav_ring)[slot];
     w->ring_head = w->ring_tail = 0;
     w->eof = false;
     w->done = false;
     w->buf_frames = 0;
     w->pos = 0;
-    audio_wav_fill(w); // read ahead before the task starts mixing it
+    // Scheduled callbacks cannot run during this synchronous open. Service
+    // earlier streams after parsing the header, before reading another ring.
+    audio_wav_service();
+    audio_wav_fill(w);
+    audio_wav_fill(w);
 
     xSemaphoreTake(audio_lock, portMAX_DELAY);
     if (!audio_wav_any_active())
@@ -2955,7 +2991,7 @@ void audio_stop(void)
     audio_mp3_esp32_close();
     for (int i = 0; i < MAX_WAV_STREAMS; i++)
     {
-        if (wav_streams[i].active || wav_streams[i].file)
+        if (wav_streams[i].active || wav_streams[i].fd >= 0)
             audio_wav_close(&wav_streams[i]);
     }
     xSemaphoreGive(audio_lock);

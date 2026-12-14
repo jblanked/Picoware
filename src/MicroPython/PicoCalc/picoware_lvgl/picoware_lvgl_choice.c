@@ -219,6 +219,7 @@ void picoware_lvgl_choice_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *desti
         }
         case MP_QSTR___del__:
             destination[0] = MP_OBJ_FROM_PTR(&picoware_lvgl_choice_del_obj);
+            destination[1] = self_in;
             break;
         default:
             destination[1] = MP_OBJ_SENTINEL;

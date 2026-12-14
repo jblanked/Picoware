@@ -491,25 +491,31 @@ void mp_fat32_file_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
         else if (attribute == MP_QSTR___del__)
         {
             destination[0] = MP_OBJ_FROM_PTR(&mp_fat32_file_del_obj);
+            destination[1] = self_in;
         }
     }
-    else if (destination[1] != MP_OBJ_NULL)
+    else
     {
-        if (attribute == MP_QSTR_position)
-        {
-            mp_int_t new_pos = mp_obj_get_int(destination[1]);
-            if (new_pos < 0)
-            {
-                mp_raise_ValueError(MP_ERROR_TEXT("position must be >= 0"));
-            }
-            if (self->handle != NULL && fseek(self->handle, (long)new_pos, SEEK_SET) != 0)
-            {
-                mp_raise_OSError(errno == 0 ? MP_EIO : errno);
-            }
-            self->file.position = (uint32_t)new_pos;
-            destination[0] = MP_OBJ_NULL;
-        }
+        destination[1] = MP_OBJ_SENTINEL;
     }
+}
+else if (destination[1] != MP_OBJ_NULL)
+{
+    if (attribute == MP_QSTR_position)
+    {
+        mp_int_t new_pos = mp_obj_get_int(destination[1]);
+        if (new_pos < 0)
+        {
+            mp_raise_ValueError(MP_ERROR_TEXT("position must be >= 0"));
+        }
+        if (self->handle != NULL && fseek(self->handle, (long)new_pos, SEEK_SET) != 0)
+        {
+            mp_raise_OSError(errno == 0 ? MP_EIO : errno);
+        }
+        self->file.position = (uint32_t)new_pos;
+        destination[0] = MP_OBJ_NULL;
+    }
+}
 }
 
 mp_obj_t mp_fat32_file_set_position(mp_obj_t self_in, mp_obj_t position_obj)

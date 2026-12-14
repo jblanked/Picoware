@@ -102,6 +102,11 @@ STATIC void touch_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destinatio
         else if (attribute == MP_QSTR___del__)
         {
             destination[0] = MP_OBJ_FROM_PTR(&touch_mp_del_obj);
+            destination[1] = self_in;
+        }
+        else
+        {
+            destination[1] = MP_OBJ_SENTINEL;
         }
     }
     else if (destination[1] != MP_OBJ_NULL)

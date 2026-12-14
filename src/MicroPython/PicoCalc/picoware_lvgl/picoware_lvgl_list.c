@@ -612,7 +612,6 @@ static const mp_rom_map_elem_t picoware_lvgl_list_locals_dict_table[] = {
     {MP_ROM_QSTR(MP_QSTR_item_count), MP_ROM_PTR(&picoware_lvgl_list_item_count_obj)},
     {MP_ROM_QSTR(MP_QSTR_selected_index), MP_ROM_PTR(&picoware_lvgl_list_selected_index_obj)},
     {MP_ROM_QSTR(MP_QSTR_list_height), MP_ROM_PTR(&picoware_lvgl_list_list_height_obj)},
-    {MP_ROM_QSTR(MP_QSTR___del__), MP_ROM_PTR(&picoware_lvgl_list_del_obj)},
     {MP_ROM_QSTR(MP_QSTR_deinit), MP_ROM_PTR(&picoware_lvgl_list_del_obj)},
 };
 static MP_DEFINE_CONST_DICT(picoware_lvgl_list_locals_dict, picoware_lvgl_list_locals_dict_table);

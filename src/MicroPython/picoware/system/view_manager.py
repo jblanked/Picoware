@@ -568,6 +568,8 @@ class ViewManager(view_manager.ViewManager):
     def alert(self, message: str, back: bool = False) -> bool:
         """Show an alert and wait for the user to acknowledge it.
 
+        On long messages, Up/Down scroll one line and Left/Right move one page.
+
         Args:
             message (str): The message to display in the alert.
             back (bool): Whether to navigate back after the alert is acknowledged. Defaults to False.
@@ -577,9 +579,15 @@ class ViewManager(view_manager.ViewManager):
         """
 
         from picoware.gui.alert import Alert
-        from picoware.system.buttons import BUTTON_BACK, BUTTON_ESCAPE
+        from picoware.system.buttons import (
+            BUTTON_BACK,
+            BUTTON_ESCAPE,
+            BUTTON_UP,
+            BUTTON_DOWN,
+            BUTTON_LEFT,
+            BUTTON_RIGHT,
+        )
 
-        self._draw.clear()
         _alert = Alert(
             self._draw,
             message,
@@ -597,14 +605,18 @@ class ViewManager(view_manager.ViewManager):
         while True:
             button = inp.button
             if button != -1:
-                _denied = button in (BUTTON_BACK, BUTTON_ESCAPE)
                 inp.reset()
+                if button in (BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT):
+                    direction = -1 if button in (BUTTON_UP, BUTTON_LEFT) else 1
+                    if _alert.scroll(direction, button in (BUTTON_LEFT, BUTTON_RIGHT)):
+                        continue
+                _denied = button in (BUTTON_BACK, BUTTON_ESCAPE)
                 break
 
         if back:
             self.back()
 
-        # back/escape button returns false, any other button returns true
+        # Back and Escape cancel. All other dismissal keys confirm.
         return not _denied
 
     def back(

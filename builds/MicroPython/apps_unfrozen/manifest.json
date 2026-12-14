@@ -1150,7 +1150,7 @@
             "picoware/apps_unfrozen/dust/render.py",
             "picoware/apps_unfrozen/dust/world.py"
         ],
-        "version": "1.0"
+        "version": "1.0.0-alpha.1"
     },
     {
         "title": "Example Game",

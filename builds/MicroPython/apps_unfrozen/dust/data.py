@@ -1,5 +1,7 @@
 # dust/data.py - static tables: tile legend, level map, enemy/weapon stats. Pure data, no Picoware imports.
 
+VERSION = "v1.0.0-alpha.1"
+
 # Terrain chars -> (name, height in levels, walkable)
 TILES = {
     ".": ("sand", 0, True),

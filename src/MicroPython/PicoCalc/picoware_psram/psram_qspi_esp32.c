@@ -97,7 +97,6 @@ psram_qspi_inst_t psram_qspi_init(void *unused, int sm, float clkdiv)
     psram_qspi_inst_t qspi = {
         .device = NULL,
         .size = PSRAM_SIZE,
-        .async_busy = false,
     };
     spi_device_interface_config_t device_config = {
         .clock_speed_hz = 40000000,
@@ -158,7 +157,6 @@ void psram_qspi_deinit(psram_qspi_inst_t *qspi)
         }
         qspi->device = NULL;
         qspi->size = 0;
-        qspi->async_busy = false;
     }
 }
 
@@ -258,29 +256,6 @@ uint32_t psram_qspi_read32(psram_qspi_inst_t *qspi, uint32_t addr)
     uint32_t value = 0;
     psram_qspi_read(qspi, addr, (uint8_t *)&value, sizeof(value));
     return value;
-}
-
-void psram_qspi_write32_async(psram_qspi_inst_t *qspi, uint32_t addr, uint32_t value)
-{
-    psram_qspi_write32(qspi, addr, value);
-}
-
-bool psram_qspi_async_is_busy(psram_qspi_inst_t *qspi)
-{
-    return qspi != NULL && qspi->async_busy;
-}
-
-void psram_qspi_async_wait(psram_qspi_inst_t *qspi)
-{
-    if (qspi != NULL)
-    {
-        qspi->async_busy = false;
-    }
-}
-
-void psram_qspi_write_async(psram_qspi_inst_t *qspi, uint32_t addr, uint8_t *src, size_t count)
-{
-    psram_qspi_write(qspi, addr, src, count);
 }
 
 int psram_qspi_test(psram_qspi_inst_t *qspi)

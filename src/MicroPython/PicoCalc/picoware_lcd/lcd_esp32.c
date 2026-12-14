@@ -74,8 +74,8 @@ static esp_err_t lcd_transmit(const uint8_t *data, size_t len)
 }
 
 static esp_err_t lcd_ppa_srm_copy_to_wire_buffer(const uint16_t *buffer, size_t width, size_t height,
-                                                  uint8_t *wire_buffer, size_t wire_buffer_bytes,
-                                                  ppa_trans_mode_t mode, void *user_data)
+                                                 uint8_t *wire_buffer, size_t wire_buffer_bytes,
+                                                 ppa_trans_mode_t mode, void *user_data)
 {
     if (lcd_srm_client == NULL || buffer == NULL || wire_buffer == NULL ||
         width == 0 || height == 0 ||
@@ -466,7 +466,6 @@ bool lcd_stream_begin(void)
     lcd_stream_active = true;
     lcd_stream_buffer_index = 0;
     gpio_set_level(LCD_DCX, 1);
-    gpio_set_level(LCD_CSX, 0);
     return true;
 }
 
@@ -554,6 +553,9 @@ void lcd_stream_write16(const uint16_t *buffer, uint16_t width, uint16_t height)
     lcd_stream_buffer_index ^= 1;
 }
 
+// LCD CS is asserted only for this write. The shared SPI2 clock/data lines are
+// mirrored to the LCD pins, so PSRAM transfers between writes would otherwise
+// be latched as pixel data and shift the display address counter.
 void lcd_stream_write(const uint8_t *bytes, size_t count)
 {
     if (!lcd_stream_active || bytes == NULL || count == 0)
@@ -561,6 +563,8 @@ void lcd_stream_write(const uint8_t *bytes, size_t count)
         return;
     }
 
+    gpio_set_level(LCD_DCX, 1);
+    gpio_set_level(LCD_CSX, 0);
     size_t offset = 0;
     while (offset < count)
     {
@@ -581,10 +585,12 @@ void lcd_stream_write(const uint8_t *bytes, size_t count)
         {
             lcd_transfer_error = err;
             ESP_LOGE(TAG, "SPI stream transfer failed: %s", esp_err_to_name(err));
+            gpio_set_level(LCD_CSX, 1);
             return;
         }
         offset += chunk;
     }
+    gpio_set_level(LCD_CSX, 1);
 }
 
 void lcd_stream_end(void)

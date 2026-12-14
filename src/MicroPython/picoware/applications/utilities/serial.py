@@ -14,6 +14,7 @@ message = ""
 _received = False
 _prev_callback = None
 
+
 def __uart_callback(uart_instance):
     """Callback for UART events.
 
@@ -124,7 +125,11 @@ def start(view_manager) -> bool:
         view_manager: The view manager for the app.
     """
     from picoware.system.buttons import BUTTON_BACK
-    from picoware.system.boards import BOARD_HAS_PICOCALC, BOARD_ID, BOARD_PICOCALC_ESP32_P4
+    from picoware.system.boards import (
+        BOARD_HAS_PICOCALC,
+        BOARD_ID,
+        BOARD_PICOCALC_ESP32_P4,
+    )
 
     global _textbox, _uart, state, _loading, _received, _prev_callback
 
@@ -142,7 +147,9 @@ def start(view_manager) -> bool:
     is_pico_calc = BOARD_HAS_PICOCALC == 1
     d = view_manager.draw
     if is_pico_calc and BOARD_ID != BOARD_PICOCALC_ESP32_P4 and d.mode != 1:
-        view_manager.alert("PicoCalc requires Heap mode. Change in: Settings -> LCD Mode -> Heap\nNote: This is really only possible on the Pico2/Pico2w/Pimoroni2w but may work on the Pico.")
+        view_manager.alert(
+            "PicoCalc requires Heap mode. Change in: Settings -> LCD Mode -> Heap\nNote: This is really only possible on the Pico2/Pico2w/Pimoroni2w but may work on the Pico."
+        )
         return False
     _uart = view_manager.uart
     _prev_callback = _uart.callback
@@ -155,8 +162,8 @@ def start(view_manager) -> bool:
     d._text(0, 0, "To connect to the device, use the following settings:", fg)
     d._text(0, sixteen, "Baudrate: 115200", fg)
     if not is_pico_calc:
-        d._text(0, sixteen * 2, "TX Pin: GP%s" % (_uart.tx_pin if _uart else 'N/A'), fg)
-        d._text(0, sixteen * 3, "RX Pin: GP%s" % (_uart.rx_pin if _uart else 'N/A'), fg)
+        d._text(0, sixteen * 2, "TX Pin: GP%s" % (_uart.tx_pin if _uart else "N/A"), fg)
+        d._text(0, sixteen * 3, "RX Pin: GP%s" % (_uart.rx_pin if _uart else "N/A"), fg)
     elif BOARD_ID == BOARD_PICOCALC_ESP32_P4:
         d._text(0, sixteen * 2, "TX Pin: GPIO29", fg)
         d._text(0, sixteen * 3, "RX Pin: GPIO28", fg)
@@ -166,7 +173,7 @@ def start(view_manager) -> bool:
     d._text(0, sixteen * 4, "Press the any button to continue...", fg)
     d.swap()
     inp = view_manager.input_manager
-    inp.reset()
+    view_manager.reset_input()
     while True:
         but = inp.button
         if but == BUTTON_BACK:
@@ -190,17 +197,15 @@ def run(view_manager) -> None:
     """
     from picoware.system.buttons import BUTTON_BACK, BUTTON_CENTER
 
-    inp = view_manager.input_manager
-    button = inp.button
+    button = view_manager.button
 
     global state, _loading
 
     if button == BUTTON_BACK:
-        inp.reset()
         view_manager.back()
         return
     if button == BUTTON_CENTER and state == STATE_VIEWING:
-        inp.reset()
+        view_manager.reset_input()
         __set_kb(view_manager, "Send a message")
         state = STATE_TYPING
 
@@ -222,7 +227,7 @@ def run(view_manager) -> None:
     elif state == STATE_VIEWING:
         global _received, message
         if _received:
-            _text =  "%s%s\n" % (_textbox.current_text, message)
+            _text = "%s%s\n" % (_textbox.current_text, message)
             _textbox.set_text(_text)
             _textbox.refresh()
             _received = False
@@ -250,7 +255,7 @@ def stop(view_manager) -> None:
         _uart.set_callback(_prev_callback)
         _prev_callback = None
     if view_manager.board_id != BOARD_FLIPPER_ZERO:
-        _uart = None # close our reference
+        _uart = None  # close our reference
     state = STATE_TYPING
     message = ""
     _received = False

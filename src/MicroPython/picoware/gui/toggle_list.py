@@ -43,7 +43,9 @@ class ToggleList:
         self._selected_index = 0
         self.max_visible_items = 8
         d = view_manager.draw
-        self.toggle_size = Vector(self.size.x - d.scale_x(20), int(self.size.y // 10.67))
+        self.toggle_size = Vector(
+            self.size.x - d.scale_x(20), int(self.size.y // 10.67)
+        )
         self.toggle_position = Vector(d.scale_x(10), d.scale_y(10))
         self.toggle_spacing = int(self.size.y // self.max_visible_items)
 
@@ -137,7 +139,9 @@ class ToggleList:
         self._selected_index = 0
         # Reset toggle position for next time toggles are added
         display = self.view_manager.draw
-        self.toggle_position.x, self.toggle_position.y = display.scale_x(10), display.scale_y(10)
+        self.toggle_position.x, self.toggle_position.y = display.scale_x(
+            10
+        ), display.scale_y(10)
         display.clear(self.position, self.size, self.background_color)
         display.swap()
 
@@ -170,20 +174,15 @@ class ToggleList:
             self._just_started = False
             self.__draw()
 
-        input_manager = self.view_manager.input_manager
-        button = input_manager.button
+        button = self.view_manager.button
 
         if button == BUTTON_BACK:
-            input_manager.reset()
             return False
         if button == BUTTON_UP:
-            input_manager.reset()
             self.__scroll_up()
         if button == BUTTON_DOWN:
-            input_manager.reset()
             self.__scroll_down()
         if button == BUTTON_CENTER:
-            input_manager.reset()
             self.__toggle()
         return True
 

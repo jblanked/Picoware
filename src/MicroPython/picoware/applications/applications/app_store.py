@@ -2009,6 +2009,7 @@ def run(view_manager) -> None:
             return
 
         if not _keyboard_just_started:
+            view_manager.reset_input()
             kb.run(force=True)
             _keyboard_just_started = True
         else:

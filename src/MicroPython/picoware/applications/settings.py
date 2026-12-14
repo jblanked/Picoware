@@ -459,6 +459,7 @@ def __open_date_picker() -> None:
         draw.size,
         current_time,
     )
+    _view_manager.reset_input()
     _date_picker.run()
     _mode = _MODE_DATE_PICKER
 

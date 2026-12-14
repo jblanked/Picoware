@@ -97,6 +97,9 @@ for module_path in \
     Flipper \
     flipper \
     engine \
+    view \
+    view_manager \
+    input \
     lcd \
     vector \
     response \
@@ -133,6 +136,9 @@ stage_module_dir "auto_complete"
 stage_module_dir "lcd"
 stage_module_dir "font"
 stage_module_dir "log"
+stage_module_dir "input"
+stage_module_dir "view"
+stage_module_dir "view_manager"
 stage_module_dir "vector"
 stage_module_dir "vt"
 stage_module_dir "response"
@@ -147,7 +153,7 @@ stage_module_dir "JPEGDEC"
 stage_module_dir "video"
 
 # Remove shared module .mk files — Flipper's top-level mk orchestrates everything
-for dir in auto_complete lcd font log vector vt response picoware_boards jsmn mjs engine textbox usb_video video; do
+for dir in auto_complete lcd font log vector vt response picoware_boards jsmn mjs engine textbox usb_video video view view_manager input; do
     rm -f "$micropython_dir/modules/$dir/micropython.mk"
     rm -f "$micropython_dir/modules/$dir/micropython.cmake"
 done

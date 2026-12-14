@@ -1579,7 +1579,7 @@ class _Adventure:
         effect.strength = int(self.player.strength * power)
         effect.sprite_scale = 1.0
         effect.direction_set(self.player.direction.x, self.player.direction.y)
-        effect.sprite.rotation_y = self.player.sprite.rotation_y
+        effect.sprite_3d.rotation_y = self.player.sprite_3d.rotation_y
         effect.is_visible = True
 
     def _finish_projectile(self, effect):

@@ -1135,9 +1135,9 @@ static int audio_wav_decode(wav_stream_t *w)
         int16_t l, r;
         if (w->bits_per_sample == 8)
         {
-            // 8-bit WAV is unsigned; shift to int16 range
-            l = (int16_t)(((int16_t)p[0] - 128) << 8);
-            r = w->num_channels > 1 ? (int16_t)(((int16_t)p[1] - 128) << 8) : l;
+            // Scale unsigned 8-bit PCM without left-shifting negative values.
+            l = (int16_t)(((int16_t)p[0] - 128) * 256);
+            r = w->num_channels > 1 ? (int16_t)(((int16_t)p[1] - 128) * 256) : l;
         }
         else if (w->bits_per_sample == 24)
         {
@@ -2766,7 +2766,16 @@ bool audio_play_wav(const char *filename)
 
     xSemaphoreTake(audio_lock, portMAX_DELAY);
     if (!audio_wav_any_active())
-        wav_active_sample_rate = sample_rate; // the first stream sets the output rate
+    {
+#ifdef AUDIO_ESP32_PDM
+        // Keep the P4 speaker clock at its normal rate. Low-rate game WAVs
+        // (e.g. 11025 Hz) otherwise retune the PDM DAC even for later tones.
+        // audio_mix already advances each WAV at its own source rate.
+        wav_active_sample_rate = AUDIO_PDM_DEFAULT_RATE;
+#else
+        wav_active_sample_rate = sample_rate;
+#endif
+    }
     w->active = true;
     is_playing = true;
     xSemaphoreGive(audio_lock);

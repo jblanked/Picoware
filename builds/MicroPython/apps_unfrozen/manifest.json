@@ -851,7 +851,7 @@
             "picoware/apps_unfrozen/games/dbound/wav/weak.wav",
             "picoware/apps_unfrozen/games/dbound/world.py"
         ],
-        "version": "1.1.2"
+        "version": "1.1.2-alpha.1"
     },
     {
         "title": "Flappy Bird",

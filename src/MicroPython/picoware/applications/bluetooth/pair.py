@@ -20,6 +20,7 @@ STATE_PAIRED = const(6)
 STATE_PAIR_FAILED = const(7)
 STATE_PASSKEY_INPUT = const(8)
 STATE_CHAT_READY = const(9)
+PASSKEY_ACTION_NONE = const(0)
 PASSKEY_ACTION_INPUT = const(2)
 PAIRING_TIMEOUT_MS = const(15000)
 DISCOVERY_TIMEOUT_MS = const(15000)
@@ -463,6 +464,9 @@ def run(view_manager) -> None:
             if _passkey_action == PASSKEY_ACTION_INPUT:
                 draw._text(5, 5 + _text_height, "Passkey input required", fg)
                 draw._text(5, draw.size.y - _text_height, "CENTER: Enter passkey", fg)
+            elif _passkey_action == PASSKEY_ACTION_NONE:
+                draw._text(5, 5 + _text_height, "Allow pairing?", fg)
+                draw._text(5, draw.size.y - _text_height * 2, "CENTER: Accept", fg)
             else:
                 draw._text(5, 5 + _text_height, "Confirm code:", fg)
                 draw._text(5, 5 + 2 * _text_height, "{:06d}".format(_passkey or 0), fg)

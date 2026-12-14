@@ -1692,24 +1692,19 @@ def run(view_manager) -> None:
         BUTTON_CENTER,
     )
 
-    inp = view_manager.input_manager
-    button = inp.button
+    button = view_manager.button
 
     global current_view, keyboard_index, connection_state, _terminal_dirty, _loading, _selected_index
 
     if current_view == VIEW_MAIN_MENU:
         if button == BUTTON_BACK:
             _selected_index = 0
-            inp.reset()
             view_manager.back()
         elif button == BUTTON_UP:
-            inp.reset()
             _menu.scroll_up()
         elif button == BUTTON_DOWN:
-            inp.reset()
             _menu.scroll_down()
         elif button == BUTTON_CENTER:
-            inp.reset()
             selected = _menu.selected_index
 
             if connection_state == STATE_DISCONNECTED:

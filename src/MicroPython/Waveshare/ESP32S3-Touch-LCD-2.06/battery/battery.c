@@ -7,6 +7,7 @@
 #include "esp_log.h"
 
 #include "driver/i2c_master.h"
+#include "py/runtime.h"
 
 static const char *TAG = "battery";
 
@@ -172,14 +173,14 @@ int readRegister(uint8_t regAddr)
 
 int writeRegister(uint8_t regAddr, uint8_t val)
 {
-    uint8_t *buffer = (uint8_t *)malloc(2);
+    uint8_t *buffer = (uint8_t *)m_malloc_maybe(2);
     if (!buffer)
         return -1;
     buffer[0] = regAddr;
     memcpy(&buffer[1], &val, 1);
 
     esp_err_t ret = i2c_master_transmit(pmu_dev_handle, buffer, 2, I2C_MASTER_TIMEOUT_MS);
-    free(buffer);
+    m_free(buffer);
 
     if (ret != ESP_OK)
     {

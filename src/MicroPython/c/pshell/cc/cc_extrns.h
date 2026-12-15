@@ -5,9 +5,11 @@
     {"atoi", 1, stdlib_defines, atoi, 0},
     {"calloc", 2, stdlib_defines, wrap_calloc, 0},
     {"cosf", 1 | (1 << 5) | (1 << 10), math_defines, c_mp_cosf, 1},
-    {"free", 1, stdlib_defines, wrap_free, 0},
 #if defined(ESP32) || defined(DESKTOP)
     {"delay_ms", 1, lib_defines, c_mp_delay_ms, 0},
+#endif
+    {"free", 1, stdlib_defines, wrap_free, 0},
+#if defined(ESP32) || defined(DESKTOP)
     {"input_get", 3, lib_defines, c_mp_get_input, 0},
     {"input_get_button", 0, lib_defines, c_mp_input_get_button, 0},
     {"input_get_char", 1, lib_defines, c_mp_input_get_char, 0},

@@ -1056,6 +1056,8 @@ static bool video_read_sample(video_mp_obj_t *self, video_mp4_track_t *track, ui
 
 static void video_stop_internal(video_mp_obj_t *self)
 {
+    if (!self)
+        return;
 #if VIDEO_HAS_AUDIO
     if (self->audio_stream_started)
     {
@@ -1467,7 +1469,8 @@ mp_obj_t video_mp_del(mp_obj_t self_in)
         return mp_const_none;
     video_stop_internal(self);
     video_release_sample_buffer(self);
-    m_free(self->path);
+    if (self->path)
+        m_free(self->path);
     self->path = NULL;
     return mp_const_none;
 }

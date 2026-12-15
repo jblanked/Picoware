@@ -41,9 +41,11 @@ public:
 
     bool add(float x, float y)
     {
-        if (count >= capacity)
+        if (count >= capacity || !order)
             return false;
 #ifdef SCENERY_PSRAM_ALLOWED
+        if (psramItems == TrianglePSRAM::INVALID)
+            return false;
         const Item item = {x, y};
         ENGINE_PSRAM_WRITE(psramItems + (uint32_t)count * (uint32_t)sizeof(Item), &item, sizeof(Item));
 #else
@@ -52,8 +54,6 @@ public:
         items[count].x = x;
         items[count].y = y;
 #endif
-        if (!order)
-            return false;
         order[count] = count;
         ++count;
         dirty = true;
@@ -127,7 +127,8 @@ public:
                 ENGINE_PSRAM_WRITE(address + (uint32_t)i * (uint32_t)sizeof(Item), &item, sizeof(Item));
             }
         }
-        TrianglePSRAM::retain();
+        if (psramItems == TrianglePSRAM::INVALID)
+            TrianglePSRAM::retain();
         psramItems = address;
 #else
         Item *newItems = (Item *)ENGINE_MEM_MALLOC(size * sizeof(Item));
@@ -206,6 +207,12 @@ private:
     void readItem(int index, Item &out) const
     {
 #ifdef SCENERY_PSRAM_ALLOWED
+        if (psramItems == TrianglePSRAM::INVALID)
+        {
+            out.x = 0.0f;
+            out.y = 0.0f;
+            return;
+        }
         ENGINE_PSRAM_READ(psramItems + (uint32_t)index * (uint32_t)sizeof(Item), &out, sizeof(Item));
 #else
         out = items[index];

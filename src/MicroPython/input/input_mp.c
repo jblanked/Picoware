@@ -108,6 +108,14 @@ mp_obj_t input_mp_key_to_button(mp_obj_t self_in, mp_obj_t key)
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(input_mp_key_to_button_obj, input_mp_key_to_button);
 
+mp_obj_t input_mp_reset(mp_obj_t self_in)
+{
+    input_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    self->was_capitalized = false;
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(input_mp_reset_obj, input_mp_reset);
+
 void input_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
 {
     input_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
@@ -133,13 +141,13 @@ void input_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
             break;
         };
     }
-    else
+    else if (destination[1] != MP_OBJ_NULL)
     {
         switch (attribute)
         {
         case MP_QSTR_was_capitalized:
         case MP_QSTR__was_capitalized:
-            self->was_capitalized = mp_obj_is_true(destination[0]);
+            self->was_capitalized = mp_obj_is_true(destination[1]);
             destination[0] = MP_OBJ_NULL;
             break;
         default:
@@ -155,6 +163,7 @@ static const mp_rom_map_elem_t input_mp_locals_dict_table[] = {
     {MP_ROM_QSTR(MP_QSTR_get_point), MP_ROM_PTR(&input_mp_get_point_obj)},
     {MP_ROM_QSTR(MP_QSTR_deinit), MP_ROM_PTR(&input_mp_deinit_obj)},
     {MP_ROM_QSTR(MP_QSTR_key_to_button), MP_ROM_PTR(&input_mp_key_to_button_obj)},
+    {MP_ROM_QSTR(MP_QSTR_reset), MP_ROM_PTR(&input_mp_reset_obj)},
 };
 static MP_DEFINE_CONST_DICT(input_mp_locals_dict, input_mp_locals_dict_table);
 

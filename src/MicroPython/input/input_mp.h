@@ -36,6 +36,7 @@ extern "C"
     mp_obj_t input_mp_get_last_button(mp_obj_t self_in);
     mp_obj_t input_mp_get_point(mp_obj_t self_in);
     mp_obj_t input_mp_key_to_button(mp_obj_t self_in, mp_obj_t key);
+    mp_obj_t input_mp_reset(mp_obj_t self_in);
 
 #ifdef __cplusplus
 }

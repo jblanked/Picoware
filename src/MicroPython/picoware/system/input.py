@@ -35,7 +35,3 @@ class Input(input_mp.Input):
             int: The button pressed.
         """
         return self.get_last_button()
-
-    def reset(self) -> None:
-        """Resets the input state."""
-        self._was_capitalized = False

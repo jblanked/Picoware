@@ -1162,6 +1162,16 @@ def _run_desktop_native_check(opts):
         del sprite
         gc.collect()
 
+        # Re-reserving one triangle at a time exhausts PSRAM far below the cap.
+        grown = Sprite3D(True)
+        for index in range(2000):
+            x = float(index % 100)
+            assert grown.add_triangle(x, 0.0, 0.0, x + 1.0, 0.0, 0.0, x, 1.0, 0.0)
+        assert grown.triangle_count == 2000
+        assert grown.get_triangle(1999).x2 == 100.0
+        del grown
+        gc.collect()
+
         from input_mp import Input as NativeInput
         from picoware.system.buttons import BUTTON_CENTER, BUTTON_UP
 

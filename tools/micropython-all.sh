@@ -26,6 +26,10 @@ bash "$picoware_dir"/tools/micropython-picocalc-pimoroni-2w.sh
 echo "Starting PicoCalc P4 build process..."
 bash "$picoware_dir"/tools/micropython-picocalc-p4.sh
 
+# PicoDuo
+echo "Starting PicoDuo build process..."
+bash "$picoware_dir"/tools/micropython-pico-duo-pico2-w.sh
+
 # Waveshare 1.28/1.69/1.43/3.49
 echo "Starting Waveshare 1.28 build process..."
 bash "$picoware_dir"/tools/micropython-waveshare-1.28.sh

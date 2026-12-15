@@ -478,6 +478,8 @@ Package layout:
 | `/usr/share/APPLaunch/applications/picoware_zero.desktop` | APPLaunch launcher entry. |
 | `/usr/share/APPLaunch/share/images/picoware*.png` | APPLaunch launcher icons/fallbacks. |
 | `/usr/lib/systemd/system/picoware_zero.service` | Optional systemd service for embedded autostart. |
+| `/usr/lib/picoware_zero/micropython` | aarch64 Picoware MicroPython runtime. |
+| `/usr/share/picoware_zero/picoware/` | Picoware tree seeded to the SD card: `simulator/`, `src/MicroPython/` (`main.py`, `picoware/`, game assets), `builds/MicroPython/` (`apps_unfrozen`, `assets`, `c`, `scripts`, `mmbasic`). |
 | `/usr/share/doc/picoware_zero/` | README and third-party asset license notes. |
 
 Build and package:
@@ -493,6 +495,9 @@ Or run the full configure, release build, and package flow with one workflow pre
 ```shell
 cmake --workflow --preset cp0-cross-package
 ```
+
+> [!NOTE]
+> The aarch64 runtime is built separately by `tools/micropython-device.sh` (or `tools/cardputer-zero.sh package` / `runtime`). It installs to `builds/MicroPython/device/micropython`; the runtime payload is skipped if that binary is absent.
 
 > [!NOTE]
 > Use Debian based Linux host with CPack generator 

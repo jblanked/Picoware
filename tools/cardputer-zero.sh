@@ -64,10 +64,18 @@ build_device() {
     echo "Device binary: $output_dir/picoware-zero-device"
 }
 
+# Build the aarch64 MicroPython runtime the package installs.
+build_runtime() {
+    setup_dirs
+    setup_cross
+    sh "$script_dir/micropython-device.sh" build
+}
+
 package_device() {
     setup_dirs
     setup_cross
     require_cmd dpkg-deb
+    build_runtime
     cd "$zero_dir"
     cmake --workflow --preset "$package_preset"
     deb=$(ls -t "$zero_dir"/dist/Picoware-Zero_*_arm64.deb | head -1)
@@ -114,6 +122,7 @@ Usage: tools/cardputer-zero.sh <command>
 
   desktop    Build the SDL desktop app (darwin-arm64 preset)
   device     Cross-compile for the device (cp0-cross)
+  runtime    Build the aarch64 MicroPython runtime (micropython-device.sh)
   package    Build the ARM64 .deb (cp0-cross-package workflow)
   deploy     Copy and install the .deb on the device
   sim        Run the Picoware simulator at 320x170 (cardputer-zero)
@@ -138,6 +147,7 @@ case "$command" in
     desktop) build_desktop "$@" ;;
     device) build_device "$@" ;;
     package) package_device "$@" ;;
+    runtime) build_runtime "$@" ;;
     deploy) deploy_device "$@" ;;
     sim) run_simulator "$@" ;;
     validate) validate "$@" ;;

@@ -72,6 +72,63 @@ install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/LICENSE.txt"
     RENAME "third-party-assets-license.txt"
 )
 
+# Picoware payload: the aarch64 runtime binary and the repository tree the
+# runtime seeds the SD card from.
+set(APP_PICOWARE_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../..")
+set(APP_PICOWARE_RUNTIME_FILE "" CACHE FILEPATH "Built aarch64 micropython runtime to install")
+if(NOT APP_PICOWARE_RUNTIME_FILE)
+    set(APP_PICOWARE_RUNTIME_FILE "${APP_PICOWARE_REPO_ROOT}/builds/MicroPython/device/micropython")
+endif()
+set(APP_PICOWARE_PAYLOAD_DIR "${CMAKE_INSTALL_DATADIR}/picoware_zero/picoware")
+
+if(APP_PICOWARE_RUNTIME_FILE AND EXISTS "${APP_PICOWARE_RUNTIME_FILE}")
+    install(FILES "${APP_PICOWARE_RUNTIME_FILE}"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/picoware_zero"
+        RENAME "micropython"
+    )
+endif()
+
+install(DIRECTORY "${APP_PICOWARE_REPO_ROOT}/simulator"
+    DESTINATION "${APP_PICOWARE_PAYLOAD_DIR}"
+    PATTERN "venv" EXCLUDE
+    PATTERN ".DS_Store" EXCLUDE
+)
+install(FILES "${APP_PICOWARE_REPO_ROOT}/src/MicroPython/main.py"
+    DESTINATION "${APP_PICOWARE_PAYLOAD_DIR}/src/MicroPython"
+)
+install(DIRECTORY "${APP_PICOWARE_REPO_ROOT}/src/MicroPython/picoware"
+    DESTINATION "${APP_PICOWARE_PAYLOAD_DIR}/src/MicroPython"
+    PATTERN ".DS_Store" EXCLUDE
+)
+install(DIRECTORY "${APP_PICOWARE_REPO_ROOT}/src/MicroPython/ghouls/Ghouls/src/assets"
+    DESTINATION "${APP_PICOWARE_PAYLOAD_DIR}/src/MicroPython/ghouls/Ghouls/src"
+    PATTERN ".DS_Store" EXCLUDE
+)
+install(DIRECTORY "${APP_PICOWARE_REPO_ROOT}/src/MicroPython/PicoGTA/PicoGTA/src/assets"
+    DESTINATION "${APP_PICOWARE_PAYLOAD_DIR}/src/MicroPython/PicoGTA/PicoGTA/src"
+    PATTERN ".DS_Store" EXCLUDE
+)
+install(DIRECTORY "${APP_PICOWARE_REPO_ROOT}/builds/MicroPython/apps_unfrozen"
+    DESTINATION "${APP_PICOWARE_PAYLOAD_DIR}/builds/MicroPython"
+    PATTERN ".DS_Store" EXCLUDE
+)
+install(DIRECTORY "${APP_PICOWARE_REPO_ROOT}/builds/MicroPython/assets"
+    DESTINATION "${APP_PICOWARE_PAYLOAD_DIR}/builds/MicroPython"
+    PATTERN ".DS_Store" EXCLUDE
+)
+install(DIRECTORY "${APP_PICOWARE_REPO_ROOT}/builds/MicroPython/c"
+    DESTINATION "${APP_PICOWARE_PAYLOAD_DIR}/builds/MicroPython"
+    PATTERN ".DS_Store" EXCLUDE
+)
+install(DIRECTORY "${APP_PICOWARE_REPO_ROOT}/builds/MicroPython/scripts"
+    DESTINATION "${APP_PICOWARE_PAYLOAD_DIR}/builds/MicroPython"
+    PATTERN ".DS_Store" EXCLUDE
+)
+install(DIRECTORY "${APP_PICOWARE_REPO_ROOT}/builds/MicroPython/mmbasic"
+    DESTINATION "${APP_PICOWARE_PAYLOAD_DIR}/builds/MicroPython"
+    PATTERN ".DS_Store" EXCLUDE
+)
+
 set(CPACK_GENERATOR "DEB")
 set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
 set(CPACK_OUTPUT_FILE_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/dist")

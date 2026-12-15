@@ -48,7 +48,7 @@ On the device:
 sudo apt install --no-install-recommends /home/<user>/Picoware-Zero_2.7.0_rev1_arm64.deb
 ```
 
-The package installs `/usr/bin/picoware_zero`, `/etc/picoware-zero.conf`, assets under `/usr/share/picoware_zero/`, an APPLaunch launcher entry, and a systemd service.
+The package installs `/usr/bin/picoware_zero`, `/etc/picoware-zero.conf`, assets under `/usr/share/picoware_zero/`, an APPLaunch launcher entry, a systemd service, the aarch64 Picoware runtime at `/usr/lib/picoware_zero/micropython`, and the Picoware tree (simulator, `src/MicroPython`, `builds/MicroPython` apps and assets) under `/usr/share/picoware_zero/picoware/`. `package` builds the runtime first via `tools/micropython-device.sh`.
 
 ## Picoware hosting
 

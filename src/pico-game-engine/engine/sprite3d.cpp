@@ -948,11 +948,14 @@ bool Sprite3D::reserveTriangles(uint16_t count)
         return false;
     if (count <= triangle_capacity)
         return true;
+    uint32_t target = triangle_capacity ? (uint32_t)triangle_capacity * 2 : count;
+    if (target > ENGINE_MAX_TRIANGLES_PER_SPRITE)
+        target = count;
 
 #ifdef ENGINE_USE_PSRAM
     if (psramAllowed)
     {
-        const uint32_t base = TrianglePSRAM::reserve(count);
+        const uint32_t base = TrianglePSRAM::reserve(target);
         if (base == TrianglePSRAM::INVALID)
             return false;
         const TrianglePSRAM replacement(base);
@@ -963,12 +966,12 @@ bool Sprite3D::reserveTriangles(uint16_t count)
                 return false;
         }
         psramTriangles = replacement;
-        triangle_capacity = count;
+        triangle_capacity = target;
         return true;
     }
 #endif
     Triangle3D *replacement = (Triangle3D *)ENGINE_MEM_MALLOC(
-        static_cast<size_t>(count) * sizeof(Triangle3D));
+        static_cast<size_t>(target) * sizeof(Triangle3D));
     if (!replacement)
         return false;
     if (triangle_count > 0)
@@ -976,7 +979,7 @@ bool Sprite3D::reserveTriangles(uint16_t count)
     if (triangles)
         ENGINE_MEM_FREE(triangles);
     triangles = replacement;
-    triangle_capacity = count;
+    triangle_capacity = target;
     return true;
 }
 

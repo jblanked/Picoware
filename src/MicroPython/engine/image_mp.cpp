@@ -136,6 +136,10 @@ void image_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
             destination[0] = MP_OBJ_FROM_PTR(&image_mp_del_obj);
             destination[1] = self_in;
         }
+        else
+        {
+            destination[1] = MP_OBJ_SENTINEL; // not found here; fall through to locals_dict
+        }
     }
     else if (destination[1] != MP_OBJ_NULL)
     {

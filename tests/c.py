@@ -7,27 +7,52 @@ vm = ViewManager()
 c = C()
 
 c.run("""// lcd test
+#define BUTTON_UP 0
+#define BUTTON_DOWN 1
+#define BUTTON_RIGHT 2
+#define BUTTON_LEFT 3
+#define BUTTON_CENTER 4
+#define BUTTON_BACK 5
+
 int main()
 {
-    int x = 12;
-    int direction = 3;
+    int was_capatilized = 0;
+    int button = -1;
+    char c;
+    int running = 1;
 
-    for (int frame = 0; frame < 180; frame++)
+    lcd_fill(0x0000);
+    lcd_text(10, 10, "Press any key...", 0xFFFF);
+    lcd_swap();
+
+    // Loop until the center button is pressed, printing what was pressed.
+    while (running)
     {
-        x += direction;
-        if (x > 205 || x < 12)
-            direction = -direction;
-
-        lcd_fill(0x0000);
-        lcd_fill_round_rectangle(8, 112, 304, 96, 16, 0x18E3);
-        lcd_rectangle(8, 112, 304, 96, 0x07FF);
-        lcd_fill_circle(36 + ((frame * 5) % 248), 72, 5, 0xFFE0);
-        lcd_fill_circle(260 - ((frame * 3) % 220), 250, 3, 0xF81F);
-        lcd_text(x, 150, "Hello Picoware", 0xFFFF);
-        lcd_swap();
-        
+        input_get(&was_capatilized, &button, &c);
+        if (button == BUTTON_CENTER)
+            running = 0;
+        else if (button != -1)
+        {
+            lcd_fill(0x0000);
+            lcd_char(10, 10, c, 0xFFFF);
+            lcd_swap();
+        }
     }
 
+    // Prompt the user to press back to exit.
+    lcd_fill(0x0000);
+    lcd_text(10, 40, "Press BACK to exit", 0xFFFF);
+    lcd_swap();
+    running = 1;
+    while (running)
+    {
+        input_get(&was_capatilized, &button, &c);
+        if (button == BUTTON_BACK)
+            running = 0;
+    }
+
+    lcd_fill(0x0000);
+    lcd_swap();
     return 0;
 }
 """)
@@ -58,3 +83,6 @@ print(new_res)
 del c
 c = None
 
+vm.__cleanup()
+del vm
+vm = None

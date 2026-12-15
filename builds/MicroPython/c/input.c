@@ -9,12 +9,11 @@ int main()
 {
     int was_capatilized = 0;
     int button = -1;
-    char c = '\0';
-    char text[3];
+    char c;
     int running = 1;
 
     lcd_fill(0x0000);
-    lcd_text(10, 40, "Press any key...", 0xFFFF);
+    lcd_text(10, 10, "Press any key...or center to exit!", 0xFFFF);
     lcd_swap();
 
     // Loop until the center button is pressed, printing what was pressed.
@@ -23,12 +22,10 @@ int main()
         input_get(&was_capatilized, &button, &c);
         if (button == BUTTON_CENTER)
             running = 0;
-        else
+        else if (button != -1)
         {
-            text[0] = c;
-            text[1] = 0;
             lcd_fill(0x0000);
-            lcd_text(10, 40, text, 0xFFFF);
+            lcd_char(10, 10, c, 0xFFFF);
             lcd_swap();
         }
     }

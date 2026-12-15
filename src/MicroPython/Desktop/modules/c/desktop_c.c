@@ -200,7 +200,35 @@ static uint32_t call_external(guest_t *g, unsigned index)
 
         // The table in cc_extrns.h supplies the names and argument counts.
 #define IS(fn) (strcmp(name, #fn) == 0)
-    if (IS(lcd_fill))
+    if (IS(delay_ms)) {
+        if ((int32_t)a[0] > 0)
+            c_mp_delay_ms((int32_t)a[0]);
+    } else if (IS(input_get_button)) {
+        return c_mp_input_get_button();
+    } else if (IS(input_get_char) || IS(input_get)) {
+        // Validate optional guest outputs before consuming a key. Copy integers
+        // from aligned locals since the guest addresses need not be aligned.
+        bool char_only = IS(input_get_char);
+        int capitalized, button;
+        char character;
+        void *cap_out = a[0] ? guest_ptr(g, a[0], sizeof(capitalized)) : NULL;
+        void *button_out = !char_only && a[1] ? guest_ptr(g, a[1], sizeof(button)) : NULL;
+        char *char_out = !char_only && a[2] ? guest_ptr(g, a[2], sizeof(character)) : NULL;
+        if (char_only)
+            character = c_mp_input_get_char(&capitalized);
+        else
+            c_mp_get_input(&capitalized, &button, &character);
+
+        // Match c_mp_get_input's write order when guest outputs overlap.
+        if (cap_out)
+            memcpy(cap_out, &capitalized, sizeof(capitalized));
+        if (char_out)
+            *char_out = character;
+        if (button_out)
+            memcpy(button_out, &button, sizeof(button));
+        // PicoCalc returns char as an unsigned byte, even on an empty read.
+        return char_only ? (uint8_t)character : 0;
+    } else if (IS(lcd_fill))
         c_mp_lcd_fill(a[0]);
     else if (IS(lcd_swap))
         c_mp_lcd_swap();

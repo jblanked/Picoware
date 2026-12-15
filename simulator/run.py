@@ -843,6 +843,7 @@ def _run_view_manager_input_check(opts):
     from picoware.system.view_manager import ViewManager
     from picoware.system.view import View
     from picoware.system.buttons import (
+        BUTTON_A,
         BUTTON_UP,
         BUTTON_DOWN,
         BUTTON_CENTER,
@@ -892,12 +893,14 @@ def _run_view_manager_input_check(opts):
             expected_button,
         ), observed[-1]
         assert manager.button == -1, "cached button leaked beyond the frame"
-        assert manager.input_manager._last_button == -1, "Input was not reset"
+        assert not manager.input_manager.was_capitalized, "Input was not reset"
 
     try:
         manager.add(View("input_parent", parent_run, lambda vm: True, None), True)
         manager.add(View("input_child", child_run, lambda vm: True, None))
         frame("parent", -1)
+        sim_runtime.push_key(ord("A"))
+        frame("parent", BUTTON_A)
         # Repeated reads must not consume the following queued key.
         sim_runtime.push_key(181)
         sim_runtime.push_key(182)
@@ -1288,6 +1291,8 @@ def _run_c_parity_check(opts):
     import lcd
     import sd_mp
     import sim_runtime
+    from input_mp import Input
+    from time import ticks_diff, ticks_ms
 
     engine = c.C()
     if os.system('test "$(uname -sm)" = "Linux x86_64"') != 0:
@@ -1319,7 +1324,38 @@ def _run_c_parity_check(opts):
         assert any(display._buffer)
         assert "Hello Picoware" in sim_runtime._recent_text
 
+        keyboard = Input()
+        try:
+            for key in (ord("A"), ord("b"), 13, 0xB5, 0xD4, ord("A"), ord("A")):
+                sim_runtime.push_key(key)
+            source = """
+                int main() {
+                    int caps, button;
+                    char c;
+                    input_get(&caps, &button, &c);
+                    if (caps != 1 || button != 7 || c != 'A') return 1;
+                    if (input_get_char(&caps) != 'b' || caps != 0) return 2;
+                    if (input_get_button() != 4) return 3;
+                    if (input_get_char(0) != 0xB5) return 4;
+                    if (input_get_char(&caps) != 0xD4 || caps != 0) return 5;
+                    // Overlapping outputs are written in caps, char, button order.
+                    input_get(&caps, 0, (char *)&caps);
+                    if (caps != 'A') return 6;
+                    input_get(&button, &button, (char *)&button);
+                    if (button != 7) return 7;
+                    if (input_get_char(0) != 255) return 8;
+                    if (input_get_button() != -1) return 9;
+                    return 0;
+                }
+            """
+            result = engine.run(source)
+            assert result == 0, ("C input check failed", result)
+        finally:
+            keyboard.deinit()
+
+        start = ticks_ms()
         assert engine.exec("picoware/c/storage.c") == 0
+        assert ticks_diff(ticks_ms(), start) >= 990, "storage.c skipped delay_ms"
         assert sd_mp.read("c-test.txt") == b"Hello, World!"
         assert "File created and written successfully." in sim_runtime._recent_text
         assert engine.exec("picoware/c/storage.c") == 0
@@ -1331,7 +1367,7 @@ def _run_c_parity_check(opts):
         sim_runtime.root = old_root
         sim_runtime.sd_root = old_sd
         gc.collect()
-    print("[sim-check:ok] C return values, animated LCD output, SD write and readback")
+    print("[sim-check:ok] C return values, LCD, input, delay, SD write and readback")
 
 
 def _run_ir_parity_check():
@@ -2498,7 +2534,6 @@ def _run_gpio_buttons_check():
 
     original_keys = sim_runtime._keys
     original_board = sim_runtime.board
-    original_id = input_module.BOARD_ID
     original_has_touch = input_module.BOARD_HAS_TOUCH
     original_native_touch = picoware_boards.BOARD_HAS_TOUCH
     original_profile = picoware_boards.BOARD_ID
@@ -2512,9 +2547,9 @@ def _run_gpio_buttons_check():
         sim_runtime._keys = []
         sim_runtime.clear_touch()
         sim_runtime.board = "waveshare-2.06"
-        input_module.BOARD_ID = picoware_boards.BOARD_WAVESHARE_2_06
         input_module.BOARD_HAS_TOUCH = 1
-        picoware_boards.BOARD_ID = boards.BOARD_ID = input_module.BOARD_ID
+        picoware_boards.BOARD_ID = picoware_boards.BOARD_WAVESHARE_2_06
+        boards.BOARD_ID = picoware_boards.BOARD_ID
         sim_runtime.headless = True
         picoware_boards.BOARD_HAS_TOUCH = 1
         gpio_buttons.init()
@@ -2599,7 +2634,6 @@ def _run_gpio_buttons_check():
             inp.__del__()
         gpio_buttons.deinit()
         picoware_boards.BOARD_HAS_TOUCH = original_native_touch
-        input_module.BOARD_ID = original_id
         input_module.BOARD_HAS_TOUCH = original_has_touch
         picoware_boards.BOARD_ID = original_profile
         boards.BOARD_ID = original_shared

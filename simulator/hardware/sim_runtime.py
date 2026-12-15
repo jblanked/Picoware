@@ -61,6 +61,7 @@ _wait_view = ""
 _assert_text = ""
 _seen_wait_view = False
 _seen_assert_text = False
+_expectation_error = ""
 _current_view_name = ""
 _recent_text = []
 _recent_input = []
@@ -189,7 +190,7 @@ def configure(_root, _sd_root, _apps_source, _scale, _board, _max_frames, _headl
     global sd_profile, network_mode, bluetooth_mode, audio_mode, flipper_wifi_attached
     global speed_mode, target_fps, _frame_interval_ms, _last_frame_ms, _viewer_key_offset, _last_status_ms, _control_offset, audio_muted
     global frame_count, loop_count, open_target, _keys, _delayed_keys, _held_keys, _held_key_order, _lcd
-    global _wait_view, _assert_text, _seen_wait_view, _seen_assert_text, _current_view_name, _recent_text
+    global _current_view_name, _recent_text
     global _recent_input, _record_text, _ir_waveform, _ir_rx_timestamps
     global _key_callback, _background_key_poll, _notifying_key
     root = _root
@@ -232,10 +233,7 @@ def configure(_root, _sd_root, _apps_source, _scale, _board, _max_frames, _headl
     _held_keys = {}
     _held_key_order = []
     _lcd = None
-    _wait_view = ""
-    _assert_text = ""
-    _seen_wait_view = False
-    _seen_assert_text = False
+    set_script_expectations()
     _current_view_name = ""
     _recent_text = []
     _recent_input = []
@@ -723,7 +721,8 @@ def get_ir_waveform():
 
 
 def set_script_expectations(wait_view="", assert_text=""):
-    global _wait_view, _assert_text, _seen_wait_view, _seen_assert_text
+    global _wait_view, _assert_text, _seen_wait_view, _seen_assert_text, _expectation_error
+    _expectation_error = ""
     _wait_view = str(wait_view or "")
     _assert_text = str(assert_text or "")
     _seen_wait_view = False if _wait_view else True
@@ -753,11 +752,16 @@ def note_text(text):
 
 
 def _check_expectations(final=False):
-    if final:
+    global _expectation_error
+    # A view may display the assertion's traceback, including the missing text.
+    # Keep the first failure across any subsequent swaps made by the alert.
+    if final and not _expectation_error:
         if _wait_view and not _seen_wait_view:
-            raise AssertionError("wait-view not reached: " + _wait_view + " current=" + _current_view_name)
-        if _assert_text and not _seen_assert_text:
-            raise AssertionError("assert-text not seen: " + _assert_text)
+            _expectation_error = "wait-view not reached: " + _wait_view + " current=" + _current_view_name
+        elif _assert_text and not _seen_assert_text:
+            _expectation_error = "assert-text not seen: " + _assert_text
+    if _expectation_error:
+        raise AssertionError(_expectation_error)
 
 
 def _log_event(text):

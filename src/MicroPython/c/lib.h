@@ -21,3 +21,5 @@ void c_mp_lcd_triangle(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1, uint1
 int c_mp_input_get_button(void);
 char c_mp_input_get_char(int *was_capatilized);
 void c_mp_get_input(int *was_capatilized, int *button, char *character);
+//
+void c_mp_delay_ms(int milliseconds);

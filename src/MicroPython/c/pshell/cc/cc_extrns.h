@@ -7,6 +7,7 @@
     {"cosf", 1 | (1 << 5) | (1 << 10), math_defines, c_mp_cosf, 1},
     {"free", 1, stdlib_defines, wrap_free, 0},
 #if defined(ESP32) || defined(DESKTOP)
+    {"delay_ms", 1, lib_defines, c_mp_delay_ms, 0},
     {"input_get", 3, lib_defines, c_mp_get_input, 0},
     {"input_get_button", 0, lib_defines, c_mp_input_get_button, 0},
     {"input_get_char", 1, lib_defines, c_mp_input_get_char, 0},
@@ -75,6 +76,7 @@
     {"close", 1, stdio_defines, wrap_close, 0},
     {"cosf", 1 | (1 << 5) | (1 << 10), math_defines, c_mp_cosf, 1},
     {"coshf", 1 | (1 << 5) | (1 << 10), math_defines, c_mp_coshf, 1},
+    {"delay_ms", 1, lib_defines, c_mp_delay_ms, 0},
     {"exit", 1, stdlib_defines, cc_exit, 0},
     {"fmodf", 2 | (2 << 5) | (0b11 << 10), math_defines, fmodf, 1},
     {"free", 1, stdlib_defines, wrap_free, 0},

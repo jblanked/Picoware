@@ -143,7 +143,7 @@ mp_obj_t picoware_lvgl_toggle_make_new(const mp_obj_type_t *type, size_t n_args,
 mp_obj_t picoware_lvgl_toggle_del(mp_obj_t self_in)
 {
     picoware_lvgl_toggle_obj_t *self = MP_OBJ_TO_PTR(self_in);
-    if (!self || self->freed)
+    if (!self)
     {
         return mp_const_none; // Already freed
     }

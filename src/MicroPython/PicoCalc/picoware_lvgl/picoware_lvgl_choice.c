@@ -155,7 +155,7 @@ mp_obj_t picoware_lvgl_choice_make_new(const mp_obj_type_t *type, size_t n_args,
 mp_obj_t picoware_lvgl_choice_del(mp_obj_t self_in)
 {
     picoware_lvgl_choice_obj_t *self = MP_OBJ_TO_PTR(self_in);
-    if (!self || self->freed)
+    if (!self)
     {
         return mp_const_none;
     }
@@ -247,7 +247,7 @@ mp_obj_t picoware_lvgl_choice_get_state(mp_obj_t self_in)
     picoware_lvgl_choice_obj_t *self = MP_OBJ_TO_PTR(self_in);
 
     // Sync state from dropdown if it exists
-    if (self->dropdown)
+    if (self && self->dropdown)
     {
         self->state = lv_dropdown_get_selected(self->dropdown);
     }

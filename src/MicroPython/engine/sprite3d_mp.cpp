@@ -12,7 +12,10 @@ mp_obj_t sprite3d_mp_init(void *context, bool psramAllowed)
     sprite3d->base.type = &sprite3d_mp_type;
     sprite3d->context = context ? context : ENGINE_MEM_NEW Sprite3D(psramAllowed);
     if (!sprite3d->context)
+    {
+        sprite3d->freed = true;
         mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("unable to allocate Sprite3D"));
+    }
     sprite3d->freed = false;
     Sprite3D *ctx = sprite3d_get_context(sprite3d);
     Vector pos = ctx->getPosition();

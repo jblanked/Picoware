@@ -28,7 +28,8 @@ Game::Game(
       fg_color(fg_color),
       _start(start),
       _stop(stop),
-      _update(update)
+      _update(update),
+      should_stop(false)
 {
     for (int i = 0; i < MAX_LEVELS; i++)
     {
@@ -126,7 +127,7 @@ void Game::level_switch(int index)
 
 void Game::render(bool clamp)
 {
-    if (this->current_level == nullptr)
+    if (this->current_level == nullptr || this->should_stop)
     {
         return;
     }
@@ -207,6 +208,11 @@ void Game::update()
     if (!this->is_active || this->current_level == nullptr)
     {
         ENGINE_LOG_INFO("Game::update called but game is not active or current level is null\n");
+        return;
+    }
+
+    if (this->should_stop)
+    {
         return;
     }
 

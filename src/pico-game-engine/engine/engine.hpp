@@ -62,6 +62,12 @@ public:
             game->update();
         }
 
+        if (game && game->should_stop)
+        {
+            stop();
+            return;
+        }
+
         if (shouldRender)
         {
             render();

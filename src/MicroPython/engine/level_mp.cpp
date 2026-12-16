@@ -141,9 +141,9 @@ mp_obj_t level_mp_del(mp_obj_t self_in)
     {
         if (self->owned)
         {
+            ctx->name = NULL;
             ENGINE_MEM_DELETE ctx;
         }
-        ctx->name = NULL;
         ctx = nullptr;
     }
     self->context = nullptr;

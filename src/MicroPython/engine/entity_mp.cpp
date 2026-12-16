@@ -450,9 +450,11 @@ mp_obj_t entity_mp_del(mp_obj_t self_in)
     Entity *ctx = entity_get_context(self);
     if (ctx)
     {
-        ctx->name = NULL;
         if (self->owned)
+        {
+            ctx->name = NULL;
             ENGINE_MEM_DELETE ctx;
+        }
         ctx = nullptr;
     }
     self->context = nullptr;

@@ -56,6 +56,7 @@ mp_obj_t scenery_mp_init(void *context)
     scenery->base.type = &scenery_mp_type;
     scenery->freed = false;
     scenery->context = context ? context : ENGINE_MEM_NEW Scenery();
+    scenery->owned = context ? false : true;
     if (!scenery->context)
     {
         scenery->freed = true;
@@ -89,7 +90,7 @@ mp_obj_t scenery_mp_del(mp_obj_t self_in)
     if (!self)
         return mp_const_none;
     Scenery *scenery = scenery_get_context(self);
-    if (scenery)
+    if (scenery && self->owned)
     {
         scenery->release();
         ENGINE_MEM_DELETE scenery;

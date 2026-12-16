@@ -23,6 +23,7 @@ extern "C"
         void *context; // Scenery* in C++
         bool freed;
         mp_obj_t draw; // callback
+        bool owned;
     } scenery_mp_obj_t;
 
     extern const mp_obj_type_t scenery_mp_type;

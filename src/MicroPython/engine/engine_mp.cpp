@@ -67,6 +67,7 @@ mp_obj_t engine_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
         mp_raise_TypeError(MP_ERROR_TEXT("expected Game"));
     game_mp_obj_t *game_mp = static_cast<game_mp_obj_t *>(MP_OBJ_TO_PTR(native_game));
     Game *game_ctx = static_cast<Game *>(game_mp->context);
+    game_mp->owned = false; // once Engine has it, it owns the memory
     self->game_obj = args[0];
     float fps = (float)mp_obj_get_int(args[1]);
     bool clamp = false;
@@ -77,6 +78,7 @@ mp_obj_t engine_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
     self->context = ENGINE_MEM_NEW GameEngine(game_ctx, fps, clamp);
     if (!self->context)
     {
+        game_mp->owned = true; // revert ownership if Engine creation fails
         self->game_obj = mp_const_none;
         self->freed = true;
         mp_raise_msg(&mp_type_RuntimeError, MP_ERROR_TEXT("Failed to create GameEngine"));
@@ -96,8 +98,10 @@ mp_obj_t engine_mp_del(mp_obj_t self_in)
         return mp_const_none;
     GameEngine *ctx = engine_get_context(self);
     if (ctx)
-        ctx->stop();
-    ctx = nullptr;
+    {
+        ENGINE_MEM_DELETE ctx;
+        ctx = nullptr;
+    }
     self->context = nullptr;
     if (engine_mp_game_global == self->game_obj)
         engine_mp_game_global = MP_OBJ_NULL;

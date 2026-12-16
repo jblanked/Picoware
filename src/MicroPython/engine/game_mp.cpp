@@ -167,6 +167,7 @@ mp_obj_t game_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw,
         camera_ctx = static_cast<Camera *>(cam_mp->context);
         if (!camera_ctx)
             mp_raise_ValueError(MP_ERROR_TEXT("camera has been freed"));
+        cam_mp->owned = false; // once Game has it, it owns the memory
         camera_obj = args[4];
     }
 
@@ -233,6 +234,7 @@ mp_obj_t game_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw,
     // Set last: if this allocation fails, the finaliser frees the Game
     Vector pos = ctx->pos;
     self->position_obj = vector_mp_init(pos.x, pos.y, pos.z, pos.integer);
+    self->owned = true;
     return MP_OBJ_FROM_PTR(self);
 }
 
@@ -243,10 +245,18 @@ mp_obj_t game_mp_del(mp_obj_t self_in)
         return mp_const_none;
     Game *ctx = game_get_context(self);
     if (ctx)
+    {
         ctx->name = NULL;
-    ctx = nullptr;
+        if (self->owned)
+            ENGINE_MEM_DELETE ctx;
+        ctx = nullptr;
+    }
     self->context = nullptr;
-    self->draw_ctx = nullptr;
+    if (self->draw_ctx)
+    {
+        ENGINE_MEM_DELETE self->draw_ctx;
+        self->draw_ctx = nullptr;
+    }
     self->freed = true;
     self->position_obj = MP_OBJ_NULL;
     self->size_obj = MP_OBJ_NULL;
@@ -400,6 +410,7 @@ mp_obj_t game_mp_set_camera(mp_obj_t self_in, mp_obj_t camera_in)
         mp_raise_ValueError(MP_ERROR_TEXT("camera has been freed"));
     ctx->setCamera(*cam_ctx);
     self->camera_obj = camera_in;
+    cam_mp->owned = false; // once Game has it, it owns the memory
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(game_mp_set_camera_obj, game_mp_set_camera);
@@ -429,6 +440,7 @@ mp_obj_t game_mp_level_add(mp_obj_t self_in, mp_obj_t level_in)
     if (!level_ctx)
         mp_raise_ValueError(MP_ERROR_TEXT("level has been freed"));
     ctx->level_add(level_ctx);
+    level->owned = false; // once Game has it, it owns the memory
     // Track the Python wrapper so level_switch can find it later
     for (int i = 0; i < MAX_LEVELS; i++)
     {
@@ -604,6 +616,7 @@ mp_obj_t game_mp_set_current_level(mp_obj_t self_in, mp_obj_t level_in)
     if (!level_ctx)
         mp_raise_ValueError(MP_ERROR_TEXT("level has been freed"));
     ctx->current_level = level_ctx;
+    level->owned = false; // once Game has it, it owns the memory
     self->current_level_obj = level_in;
     return mp_const_none;
 }

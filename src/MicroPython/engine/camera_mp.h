@@ -25,6 +25,7 @@ extern "C"
         mp_obj_t position_obj;
         mp_obj_t direction_obj;
         mp_obj_t plane_obj;
+        bool owned;
     } camera_mp_obj_t;
 
     extern const mp_obj_type_t camera_mp_type;

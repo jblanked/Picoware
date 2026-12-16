@@ -394,6 +394,7 @@ mp_obj_t entity_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
             mp_raise_TypeError(MP_ERROR_TEXT("expected Image for sprite_data"));
         image_mp_obj_t *img = static_cast<image_mp_obj_t *>(MP_OBJ_TO_PTR(native_img));
         sprite_data = static_cast<Image *>(img->context);
+        img->owned = false; // once Entity has it, it owns the memory
         self->sprite_obj = args[4];
     }
     if (n_args > 5 && args[5] != mp_const_none)
@@ -403,6 +404,7 @@ mp_obj_t entity_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
             mp_raise_TypeError(MP_ERROR_TEXT("expected Image for sprite_left"));
         image_mp_obj_t *img = static_cast<image_mp_obj_t *>(MP_OBJ_TO_PTR(native_img));
         sprite_left_data = static_cast<Image *>(img->context);
+        img->owned = false; // once Entity has it, it owns the memory
         self->sprite_left_obj = args[5];
     }
     if (n_args > 6 && args[6] != mp_const_none)
@@ -412,6 +414,7 @@ mp_obj_t entity_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
             mp_raise_TypeError(MP_ERROR_TEXT("expected Image for sprite_right"));
         image_mp_obj_t *img = static_cast<image_mp_obj_t *>(MP_OBJ_TO_PTR(native_img));
         sprite_right_data = static_cast<Image *>(img->context);
+        img->owned = false; // once Entity has it, it owns the memory
         self->sprite_right_obj = args[6];
     }
 
@@ -434,6 +437,8 @@ mp_obj_t entity_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
     self->end_position_obj = vector_mp_init(ctx->end_position.x, ctx->end_position.y, ctx->end_position.z, ctx->end_position.integer);
     self->sprite_3d_obj = sprite3d_mp_init(ctx->sprite_3d);
     ctx->mp_ctx = static_cast<void *>(self);
+    self->owned = true;
+    ctx->is_player = (entity_type == ENTITY_PLAYER);
     return MP_OBJ_FROM_PTR(self);
 }
 
@@ -444,8 +449,12 @@ mp_obj_t entity_mp_del(mp_obj_t self_in)
         return mp_const_none;
     Entity *ctx = entity_get_context(self);
     if (ctx)
+    {
         ctx->name = NULL;
-    ctx = nullptr;
+        if (self->owned)
+            ENGINE_MEM_DELETE ctx;
+        ctx = nullptr;
+    }
     self->context = nullptr;
     self->start = mp_const_none;
     self->stop = mp_const_none;
@@ -1208,6 +1217,7 @@ mp_obj_t entity_mp_set_sprite3d(mp_obj_t self_in, mp_obj_t sprite3d_obj)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Sprite3D"));
     sprite3d_mp_obj_t *sprite3d = static_cast<sprite3d_mp_obj_t *>(MP_OBJ_TO_PTR(native_sprite3d));
     ctx->sprite_3d = static_cast<Sprite3D *>(sprite3d->context);
+    sprite3d->owned = false; // once Entity has it, it owns the memory
     self->sprite_3d_obj = sprite3d_obj;
     return mp_const_none;
 }
@@ -1222,6 +1232,7 @@ mp_obj_t entity_mp_set_sprite(mp_obj_t self_in, mp_obj_t sprite_obj)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Image"));
     image_mp_obj_t *img = static_cast<image_mp_obj_t *>(MP_OBJ_TO_PTR(native_sprite));
     ctx->sprite = static_cast<Image *>(img->context);
+    img->owned = false; // once Entity has it, it owns the memory
     self->sprite_obj = sprite_obj;
     return mp_const_none;
 }
@@ -1236,6 +1247,7 @@ mp_obj_t entity_mp_set_sprite_left(mp_obj_t self_in, mp_obj_t sprite_left_obj)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Image"));
     image_mp_obj_t *img_left = static_cast<image_mp_obj_t *>(MP_OBJ_TO_PTR(native_sprite_left));
     ctx->sprite_left = static_cast<Image *>(img_left->context);
+    img_left->owned = false; // once Entity has it, it owns the memory
     self->sprite_left_obj = sprite_left_obj;
     return mp_const_none;
 }
@@ -1250,6 +1262,7 @@ mp_obj_t entity_mp_set_sprite_right(mp_obj_t self_in, mp_obj_t sprite_right_obj)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Image"));
     image_mp_obj_t *img_right = static_cast<image_mp_obj_t *>(MP_OBJ_TO_PTR(native_sprite_right));
     ctx->sprite_right = static_cast<Image *>(img_right->context);
+    img_right->owned = false; // once Entity has it, it owns the memory
     self->sprite_right_obj = sprite_right_obj;
     return mp_const_none;
 }
@@ -1270,6 +1283,7 @@ mp_obj_t entity_mp_set_billboard(size_t n_args, const mp_obj_t *args)
             mp_raise_TypeError(MP_ERROR_TEXT("expected Billboard"));
         billboard_mp_obj_t *asset = static_cast<billboard_mp_obj_t *>(MP_OBJ_TO_PTR(native));
         bb = static_cast<Billboard *>(asset->context);
+        asset->owned = false; // once Entity has it, it owns the memory
     }
     ctx->setBillboard(bb, height);
     return mp_const_none;

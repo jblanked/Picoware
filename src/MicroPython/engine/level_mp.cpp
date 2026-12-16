@@ -75,6 +75,7 @@ mp_obj_t level_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw
     level_mp_obj_t *self = mp_obj_malloc_with_finaliser(level_mp_obj_t, &level_mp_type);
     self->base.type = &level_mp_type;
     self->freed = false;
+    self->owned = true;
 
     // Parse name
     size_t name_len;
@@ -137,8 +138,14 @@ mp_obj_t level_mp_del(mp_obj_t self_in)
         return mp_const_none;
     Level *ctx = level_get_context(self);
     if (ctx)
+    {
+        if (self->owned)
+        {
+            ENGINE_MEM_DELETE ctx;
+        }
         ctx->name = NULL;
-    ctx = nullptr;
+        ctx = nullptr;
+    }
     self->context = nullptr;
     self->freed = true;
     self->start = mp_const_none;
@@ -230,6 +237,8 @@ mp_obj_t level_mp_entity_add(mp_obj_t self_in, mp_obj_t entity_in)
         mp_raise_ValueError(MP_ERROR_TEXT("Entity context is null"));
     }
     ctx->entity_add(entity_ctx);
+    if (!entity_ctx->is_player)
+        entity->owned = false; // once Level has it, it owns the memory
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(level_mp_entity_add_obj, level_mp_entity_add);

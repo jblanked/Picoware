@@ -92,6 +92,7 @@ mp_obj_t scenery_mp_del(mp_obj_t self_in)
     if (scenery)
     {
         scenery->release();
+        ENGINE_MEM_DELETE scenery;
         scenery = nullptr;
     }
     self->context = nullptr;

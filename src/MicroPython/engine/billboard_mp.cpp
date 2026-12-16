@@ -37,6 +37,7 @@ mp_obj_t billboard_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t 
         mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("unable to allocate Billboard"));
     ctx->setCounts(dirs, poses);
     self->context = ctx;
+    self->owned = true;
     return MP_OBJ_FROM_PTR(self);
 }
 
@@ -47,7 +48,11 @@ mp_obj_t billboard_mp_del(mp_obj_t self_in)
         return mp_const_none;
     Billboard *ctx = billboard_get_context(self);
     if (ctx)
+    {
+        if (self->owned)
+            ENGINE_MEM_DELETE ctx;
         ctx = nullptr;
+    }
     self->context = nullptr;
     return mp_const_none;
 }
@@ -112,6 +117,7 @@ mp_obj_t billboard_mp_set_direction_pose(size_t, const mp_obj_t *args)
             ENGINE_MEM_DELETE copy;
             mp_raise_ValueError(MP_ERROR_TEXT("expected RGB332 image"));
         }
+        image->owned = false; // once Billboard has it, it owns the memory
     }
     if (!bb->setDirectionPose(dir, pose, copy))
     {

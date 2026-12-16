@@ -103,6 +103,7 @@ mp_obj_t image_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw
 
     self->context = ctx;
     self->freed = false;
+    self->owned = true;
     return MP_OBJ_FROM_PTR(self);
 }
 
@@ -113,7 +114,11 @@ mp_obj_t image_mp_del(mp_obj_t self_in)
         return mp_const_none;
     Image *ctx = image_get_context(self);
     if (ctx)
+    {
+        if (self->owned)
+            ENGINE_MEM_DELETE ctx;
         ctx = nullptr;
+    }
     self->context = nullptr;
     self->freed = true;
     self->size_obj = MP_OBJ_NULL;

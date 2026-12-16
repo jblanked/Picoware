@@ -20,6 +20,7 @@ mp_obj_t sprite3d_mp_init(void *context, bool psramAllowed)
     Sprite3D *ctx = sprite3d_get_context(sprite3d);
     Vector pos = ctx->getPosition();
     sprite3d->position_obj = vector_mp_init(pos.x, pos.y, pos.z, pos.integer);
+    sprite3d->owned = context ? false : true;
     return MP_OBJ_FROM_PTR(sprite3d);
 }
 
@@ -66,7 +67,13 @@ mp_obj_t sprite3d_mp_del(mp_obj_t self_in)
         return mp_const_none;
     Sprite3D *ctx = sprite3d_get_context(self);
     if (ctx)
-        ctx = nullptr;
+    {
+        if (self->owned)
+        {
+            ENGINE_MEM_DELETE ctx;
+            ctx = nullptr;
+        }
+    }
     self->context = nullptr;
     self->freed = true;
     self->position_obj = MP_OBJ_NULL;

@@ -24,6 +24,7 @@ extern "C"
         void *context; // Sprite3D* in C++
         bool freed;
         mp_obj_t position_obj;
+        bool owned;
     } sprite3d_mp_obj_t;
 
     extern const mp_obj_type_t sprite3d_mp_type;

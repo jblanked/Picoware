@@ -101,6 +101,7 @@ mp_obj_t camera_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
         ctx->perspective = static_cast<CameraPerspective>(mp_obj_get_int(args[5]));
     }
     self->freed = false;
+    self->owned = true;
     return MP_OBJ_FROM_PTR(self);
 }
 
@@ -111,7 +112,11 @@ mp_obj_t camera_mp_del(mp_obj_t self_in)
         return mp_const_none;
     Camera *ctx = camera_get_context(self);
     if (ctx)
+    {
+        if (self->owned)
+            ENGINE_MEM_DELETE ctx;
         ctx = nullptr;
+    }
     self->context = nullptr;
     self->freed = true;
     self->position_obj = MP_OBJ_NULL;

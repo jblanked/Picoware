@@ -1125,7 +1125,7 @@ The engine module provides classes and functions for managing 3D game logic, ren
 
 #### picoware-engine-game
 - `Game(name, size, draw, input_manager, foreground_color=0xFFFF, background_color=0x0000, camera_context=None, start=None, stop=None, update=None)`: Create a game. `camera_context` is an optional `Camera`; when omitted, the wrapper creates one.
-- Writable attributes: `name`, `position`, `size`, `is_active`, `foreground_color`, `background_color`, `camera`, `input`, and `current_level`; `draw` is read-only. `camera` is a `Camera`, while `camera_context` is only a constructor argument.
+- Writable attributes: `name`, `position`, `size`, `is_active`, `should_stop`, `foreground_color`, `background_color`, `camera`, `input`, and `current_level`; `draw` is read-only. `camera` is a `Camera`, while `camera_context` is only a constructor argument.
 - Methods: `set_camera`, `set_input`, `level_add`, `level_remove` (removes and deletes the native level), `level_switch(index_or_name)`, `set_name`, `set_position`, `set_size`, `set_is_active`, `set_foreground_color`, `set_background_color`, `set_current_level(level_or_none)`, and `level_exists(name)`. `MAX_LEVELS` is 10.
 - Optional `start` and `stop` callbacks are supported; bound methods receive no arguments and plain functions receive the `Game`. Starting, updating, rendering, and stopping are driven by `GameEngine`, not exposed as direct `Game` methods.
 

@@ -6,7 +6,7 @@
 
 static inline Game *game_get_context(game_mp_obj_t *self)
 {
-    return static_cast<Game *>(self->context);
+    return self->context ? static_cast<Game *>(self->context) : nullptr;
 }
 
 // Returns the Level* behind a Python Level (or subclass) object, or nullptr
@@ -69,6 +69,8 @@ void game_mp_print(const mp_print_t *print, mp_obj_t self_in, mp_print_kind_t ki
     mp_obj_print_helper(print, mp_obj_new_float(ctx->size.z), PRINT_REPR);
     mp_print_str(print, "), is_active=");
     mp_obj_print_helper(print, ctx->is_active ? mp_const_true : mp_const_false, PRINT_REPR);
+    mp_print_str(print, ", should_stop=");
+    mp_obj_print_helper(print, ctx->should_stop ? mp_const_true : mp_const_false, PRINT_REPR);
     mp_print_str(print, ", foreground_color=");
     mp_obj_print_helper(print, mp_obj_new_int(ctx->fg_color), PRINT_REPR);
     mp_print_str(print, ", background_color=");
@@ -246,15 +248,18 @@ mp_obj_t game_mp_del(mp_obj_t self_in)
     Game *ctx = game_get_context(self);
     if (ctx)
     {
-        ctx->name = NULL;
         if (self->owned)
+        {
+            ctx->name = NULL;
             ENGINE_MEM_DELETE ctx;
+        }
         ctx = nullptr;
     }
     self->context = nullptr;
     if (self->draw_ctx)
     {
-        ENGINE_MEM_DELETE self->draw_ctx;
+        Draw *draw = static_cast<Draw *>(self->draw_ctx);
+        ENGINE_MEM_DELETE draw;
         self->draw_ctx = nullptr;
     }
     self->freed = true;
@@ -275,30 +280,6 @@ static MP_DEFINE_CONST_FUN_OBJ_1(game_mp_del_obj, game_mp_del);
 void game_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
 {
     game_mp_obj_t *self = static_cast<game_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-
-    if (self->freed)
-    {
-        // Freed: __del__ still resolves, is_active reports False, methods resolve
-        // through locals_dict (and no-op). Every other load/store is AttributeError.
-        if (destination[0] == MP_OBJ_NULL)
-        {
-            if (attribute == MP_QSTR___del__)
-            {
-                destination[0] = MP_OBJ_FROM_PTR(&game_mp_del_obj);
-                destination[1] = self_in;
-            }
-            else if (attribute == MP_QSTR_is_active)
-            {
-                destination[0] = mp_const_false;
-            }
-            else
-            {
-                destination[1] = MP_OBJ_SENTINEL;
-            }
-        }
-        return;
-    }
-
     if (destination[0] == MP_OBJ_NULL)
     {
         // Load attributes
@@ -316,6 +297,9 @@ void game_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
             break;
         case MP_QSTR_is_active:
             destination[0] = ctx->is_active ? mp_const_true : mp_const_false;
+            break;
+        case MP_QSTR_should_stop:
+            destination[0] = ctx->should_stop ? mp_const_true : mp_const_false;
             break;
         case MP_QSTR_foreground_color:
             destination[0] = mp_obj_new_int(ctx->fg_color);
@@ -371,6 +355,9 @@ void game_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
             break;
         case MP_QSTR_is_active:
             game_mp_set_is_active(self_in, destination[1]);
+            break;
+        case MP_QSTR_should_stop:
+            game_mp_set_should_stop(self_in, destination[1]);
             break;
         case MP_QSTR_foreground_color:
             game_mp_set_foreground_color(self_in, destination[1]);
@@ -574,6 +561,17 @@ mp_obj_t game_mp_set_is_active(mp_obj_t self_in, mp_obj_t is_active_obj)
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(game_mp_set_is_active_obj, game_mp_set_is_active);
 
+mp_obj_t game_mp_set_should_stop(mp_obj_t self_in, mp_obj_t should_stop_obj)
+{
+    game_mp_obj_t *self = static_cast<game_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
+    if (!self || self->freed)
+        return mp_const_none;
+    Game *ctx = game_get_context(self);
+    ctx->should_stop = mp_obj_is_true(should_stop_obj);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(game_mp_set_should_stop_obj, game_mp_set_should_stop);
+
 mp_obj_t game_mp_set_foreground_color(mp_obj_t self_in, mp_obj_t fg_color_obj)
 {
     game_mp_obj_t *self = static_cast<game_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
@@ -652,6 +650,7 @@ static const mp_rom_map_elem_t game_mp_locals_dict_table[] = {
     {MP_ROM_QSTR(MP_QSTR_set_position), MP_ROM_PTR(&game_mp_set_position_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_size), MP_ROM_PTR(&game_mp_set_size_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_is_active), MP_ROM_PTR(&game_mp_set_is_active_obj)},
+    {MP_ROM_QSTR(MP_QSTR_set_should_stop), MP_ROM_PTR(&game_mp_set_should_stop_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_foreground_color), MP_ROM_PTR(&game_mp_set_foreground_color_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_background_color), MP_ROM_PTR(&game_mp_set_background_color_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_current_level), MP_ROM_PTR(&game_mp_set_current_level_obj)},

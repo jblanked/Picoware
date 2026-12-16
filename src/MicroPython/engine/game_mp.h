@@ -53,6 +53,7 @@ extern "C"
     mp_obj_t game_mp_set_position(mp_obj_t self_in, mp_obj_t position_obj);
     mp_obj_t game_mp_set_size(mp_obj_t self_in, mp_obj_t size_obj);
     mp_obj_t game_mp_set_is_active(mp_obj_t self_in, mp_obj_t is_active_obj);
+    mp_obj_t game_mp_set_should_stop(mp_obj_t self_in, mp_obj_t should_stop_obj);
     mp_obj_t game_mp_set_foreground_color(mp_obj_t self_in, mp_obj_t fg_color_obj);
     mp_obj_t game_mp_set_background_color(mp_obj_t self_in, mp_obj_t bg_color_obj);
     mp_obj_t game_mp_set_current_level(mp_obj_t self_in, mp_obj_t level_in);

@@ -5,6 +5,7 @@
 #include "game_mp.h"
 #include "image_mp.h"
 #include "level_mp.h"
+#include "scenery_mp.h"
 #include "sprite3d_mp.h"
 #include "triangle3d_mp.h"
 #include "pico-game-engine/engine/engine.hpp"
@@ -244,6 +245,7 @@ static const mp_rom_map_elem_t engine_mp_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR_Game), MP_ROM_PTR(&game_mp_type)},
     {MP_ROM_QSTR(MP_QSTR_Image), MP_ROM_PTR(&image_mp_type)},
     {MP_ROM_QSTR(MP_QSTR_Level), MP_ROM_PTR(&level_mp_type)},
+    {MP_ROM_QSTR(MP_QSTR_Scenery), MP_ROM_PTR(&scenery_mp_type)},
     {MP_ROM_QSTR(MP_QSTR_Sprite3D), MP_ROM_PTR(&sprite3d_mp_type)},
     {MP_ROM_QSTR(MP_QSTR_Triangle3D), MP_ROM_PTR(&triangle3d_mp_type)},
 };

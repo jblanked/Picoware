@@ -1,5 +1,6 @@
 #include "level_mp.h"
 #include "game_mp.h"
+#include "scenery_mp.h"
 #include "sprite3d_mp.h"
 #include "pico-game-engine/engine/game.hpp"
 #include "pico-game-engine/engine/level.hpp"
@@ -124,6 +125,8 @@ mp_obj_t level_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw
     if (!self->context)
         mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Failed to allocate Level"));
 
+    Level *level_ctx = static_cast<Level *>(self->context);
+    self->scenery_obj = scenery_mp_init(&level_ctx->scenery);
     return MP_OBJ_FROM_PTR(self);
 }
 
@@ -141,6 +144,7 @@ mp_obj_t level_mp_del(mp_obj_t self_in)
     self->start = mp_const_none;
     self->stop = mp_const_none;
     self->size_obj = MP_OBJ_NULL;
+    self->scenery_obj = MP_OBJ_NULL;
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(level_mp_del_obj, level_mp_del);
@@ -165,6 +169,9 @@ void level_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
             break;
         case MP_QSTR_clear_allowed:
             destination[0] = mp_obj_new_bool(ctx->isClearAllowed());
+            break;
+        case MP_QSTR_scenery:
+            destination[0] = self->scenery_obj;
             break;
         case MP_QSTR___del__:
             destination[0] = MP_OBJ_FROM_PTR(&level_mp_del_obj);

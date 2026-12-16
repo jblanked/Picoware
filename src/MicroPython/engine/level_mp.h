@@ -26,6 +26,7 @@ extern "C"
         mp_obj_t start;
         mp_obj_t stop;
         mp_obj_t size_obj;
+        mp_obj_t scenery_obj;
     } level_mp_obj_t;
 
     extern const mp_obj_type_t level_mp_type;

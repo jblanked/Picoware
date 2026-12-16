@@ -49,6 +49,7 @@ public:
     CallbackVoid _start;
     CallbackVoid _stop;
     CallbackVoid _update;
+    bool should_stop;
 
 private:
 };

@@ -129,6 +129,7 @@ def stop(view_manager):
   - [picoware.engine.game](#picoware-engine-game)
   - [picoware.engine.image](#picoware-engine-image)
   - [picoware.engine.level](#picoware-engine-level)
+  - [picoware.engine.scenery](#picoware-engine-scenery)
   - [picoware.engine.sprite3d](#picoware-engine-sprite3d)
   - [picoware.engine.triangle3d](#picoware-engine-triangle3d)
 
@@ -1089,7 +1090,7 @@ Supported DuckyScript commands: `DELAY`, `DEFAULT_DELAY`, `STRING_DELAY`, `STRIN
     - `update_toggle(index, text, state)`: Update the text and state of a toggle. Returns True on success.
 
 ### Engine
-The engine module provides classes and functions for managing 3D game logic, rendering, and camera control. None of the class initializers accept keyword arguments. The engine’s first-person render path requiring a level entity marked `is_player`; it also interprets the camera’s ground plane as X/Z, with height stored separately in the `height` attribute.
+The engine module provides classes and functions for managing 3D game logic, rendering, and camera control. Class initializers take positional arguments; `Camera`, `Image`, `Sprite3D`, and `Triangle3D` also accept keyword arguments. The engine’s first-person render path requiring a level entity marked `is_player`; it also interprets the camera’s ground plane as X/Z, with height stored separately in the `height` attribute.
 
 #### picoware-engine-billboard
 - `Billboard(dirs=8, poses=1)`: Store directional and pose images. Both counts must be from 1 through 8.
@@ -1098,14 +1099,15 @@ The engine module provides classes and functions for managing 3D game logic, ren
 - `set_direction_pose_data(direction, pose, width, height, pixels, mask)`: Assign raw pixel and mask buffers. Returns a success boolean.
 
 #### picoware-engine-camera
-- `CAMERA_FIRST_PERSON` (0), `CAMERA_THIRD_PERSON` (1): Camera perspectives; available from both the camera and level modules.
-- `Camera(position=Vector(0, 0, 0), direction=Vector(1, 0, 0), plane=Vector(0, 0.66, 0), height=1.0, distance=2.0, perspective=CAMERA_FIRST_PERSON)`: 3D camera parameters.
+- `CAMERA_FIRST_PERSON` (0), `CAMERA_THIRD_PERSON` (1): Camera perspectives; exposed on the `Camera` class.
+- `Camera(position=Vector(0, 0, 0), direction=Vector(1, 0, 0), plane=Vector(0, 0.66, 0), height=1.6, distance=2.0, perspective=CAMERA_FIRST_PERSON)`: 3D camera parameters.
 - Writable attributes: `position`, `direction`, `plane`, `height`, `distance`, `perspective`.
 - Methods: `set_position`, `set_direction`, `set_plane`, `set_height`, `set_distance`, `set_perspective`; `position_set`, `direction_set`, and `plane_set` accept `x, y, [z, integer]`.
 
 #### picoware-engine-engine
 - `GameEngine(game, fps, clamp=False)`: Run a `Game` at the target frame rate, optionally clamping rendering.
-- `game`: The managed `Game`.
+- `game`: The managed `Game`, read-only.
+- `input`: Write-only property; assigning sets the game input, same as `update_game_input(input)`.
 - `render()`: Render the current game frame.
 - `run()`: Run the blocking update/render loop until the game stops, then call `stop()` and release the native game context.
 - `run_async(should_delay=False, should_render=True)`: Run one update/render tick and optionally delay for the frame rate.
@@ -1124,14 +1126,14 @@ The engine module provides classes and functions for managing 3D game logic, ren
 - The constructor callbacks are not callable entity methods: bound `start`/`stop`/`update` methods receive `game`; plain functions receive `(entity, game)`. Bound `render` methods receive `(draw, game)` and plain functions receive `(entity, draw, game)`. Bound `collision` methods receive `(other, game)` and plain functions receive `(entity, other, game)`.
 
 #### picoware-engine-game
-- `Game(name, size, draw, input_manager, foreground_color=0xFFFF, background_color=0x0000, camera_context=None, start=None, stop=None, update=None)`: Create a game. `camera_context` is an optional `Camera`; when omitted, the wrapper creates one.
+- `Game(name, size, foreground_color=0xFFFF, background_color=0x0000, camera_context=None, start=None, stop=None, update=None, draw=None)`: Create a game. `camera_context` is an optional `Camera`; when omitted, the wrapper creates one. `draw` is an optional `Draw` instance, exposed via the read-only `draw` attribute.
 - Writable attributes: `name`, `position`, `size`, `is_active`, `should_stop`, `foreground_color`, `background_color`, `camera`, `input`, and `current_level`; `draw` is read-only. `camera` is a `Camera`, while `camera_context` is only a constructor argument.
-- Methods: `set_camera`, `set_input`, `level_add`, `level_remove` (removes and deletes the native level), `level_switch(index_or_name)`, `set_name`, `set_position`, `set_size`, `set_is_active`, `set_foreground_color`, `set_background_color`, `set_current_level(level_or_none)`, and `level_exists(name)`. `MAX_LEVELS` is 10.
+- Methods: `set_camera`, `set_input`, `level_add`, `level_remove` (removes and deletes the native level), `level_switch(index_or_name)`, `set_name`, `set_position`, `set_size`, `set_is_active`, `set_should_stop`, `set_foreground_color`, `set_background_color`, `set_current_level(level_or_none)`, and `level_exists(name)`. `MAX_LEVELS` is 10.
 - Optional `start` and `stop` callbacks are supported; bound methods receive no arguments and plain functions receive the `Game`. Starting, updating, rendering, and stopping are driven by `GameEngine`, not exposed as direct `Game` methods.
 
 #### picoware-engine-level
 - `Level(name, size, game, start=None, stop=None)`: Create a level associated with a `Game`. Bound `start`/`stop` callbacks receive no arguments; plain functions receive the `Level`.
-- Writable attributes: `name`, `size`, and `clear_allowed`; `entity_count` is read-only. There is no exposed `entities` list.
+- Writable attributes: `name`, `size`, and `clear_allowed`; `entity_count` and `scenery` are read-only. `scenery` returns the level's `Scenery` object. There is no exposed `entities` list.
 - `entity_add(entity)`: Add and start an entity; the level marks it active.
 - `entity_remove(entity)`: Stop and remove an entity. Non-player entities are deleted; player entities are managed externally.
 - `clear()`: Stop all entities and delete non-player entities.
@@ -1142,10 +1144,19 @@ The engine module provides classes and functions for managing 3D game logic, ren
 - `Image(size, is_8bit, data=None, path="", mask=None, psram_address=None, psram_mask_address=None)`: Store image dimensions, optional pixel data/path, and optional mask or PSRAM addresses. Pixel data, masks, and paths are copied into native-owned storage.
 - Writable attribute: `size`; `set_size(size)` changes it, except for masked images whose size is fixed.
 
+#### picoware-engine-scenery
+- `Scenery()`: Create an empty scenery container of (x, y) positions; no arguments. Items render automatically during level rendering, interleaved with entities by depth relative to the camera. Reach one via `level.scenery`.
+- Attributes: `count` (read-only) - items currently added; 0 once freed or released.
+- `add(x, y)`: Add a scenery item at (x, y). Returns True on success, False if the container is full or freed. Call `reserve` first to size the buffer.
+- `reserve(count)`: Grow capacity to `count` items, preserving existing items. Returns True on success. Items live in PSRAM when PSRAM is enabled.
+- `clear()`: Remove all items; capacity is preserved.
+- `release()`: Free the backing storage and reset capacity and count.
+- `set_draw(callback)`: Set the per-item draw callback; returns True. Bound methods receive `(index, draw, game, camera)`; plain functions receive `(scenery, index, draw, game, camera)`. Without a callback, items draw nothing.
+
 #### picoware-engine-sprite3d
 - `SPRITE_HUMANOID` (0), `SPRITE_TREE` (1), `SPRITE_HOUSE` (2), `SPRITE_PILLAR` (3), `SPRITE_CUSTOM` (4): Constants for 3D sprite template types.
-- `Sprite3D(psramAllowed=True)`: Create an empty triangle mesh; this is not a billboard image.
-- Attributes: writable `position`, `rotation_y`, `scale_factor`, and `active`; read-only `type`, `triangle_count`, `has_texture`, and `MAX_TRIANGLES_PER_SPRITE`.
+- `Sprite3D(psramAllowed=True)`: Create an empty triangle mesh; this is not a billboard image. `psramAllowed` defaults to true when PSRAM is enabled.
+- Attributes: writable `position`, `rotation_y`, `scale_factor`, and `active`; read-only `type`, `triangle_count`, `has_texture`, `depth_sort_enabled`, and `MAX_TRIANGLES_PER_SPRITE`.
 - Mesh methods: `add_triangle(x1, y1, z1, x2, y2, z2, x3, y3, z3, color=0x0000, wireframe=False)`, `get_triangle(index)`, `update_triangle(index, x1, y1, z1, x2, y2, z2, x3, y3, z3, color=0x0000, wireframe=False)`, `clear()`, `clear_triangles()`, and `reserve_triangles(count)`.
 - Shape helpers: `create_humanoid`, `create_tree`, `create_house`, `create_pillar`, `create_wall`, `create_cube`, `create_cylinder`, `create_sphere`, and `create_triangular_prism`; `initialize_as_house`, `initialize_as_humanoid`, `initialize_as_pillar`, and `initialize_as_tree` initialize a template at a position.
 - Other methods: `set_depth_sort_enabled`, `set_position(position: Vector)`, `position_set(x, y, z)`, `set_rotation_y`, `set_scale`, `set_active`, `set_wireframe`, `from_path(path, wireframe=False)`, `from_uv_path(path)`, `from_texture_path(path, width, height)`, `get_texture(buffer)`, `get_triangle_uvs(index)`, `to_path(path)`, and `bake_transform()`.

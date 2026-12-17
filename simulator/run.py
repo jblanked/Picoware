@@ -1953,11 +1953,12 @@ def _run_uart_parity_check():
 
 
 def _run_engine_parity_check():
-    """Exercise the latest Level and Sprite3D native API additions."""
+    """Exercise native game state, level scenery and Sprite3D rendering."""
     import sd_mp
     import sim_runtime
     import ustruct
     from engine import Game, Level, Sprite3D
+    from picoware.engine.scenery import Scenery
     from picoware.gui.draw import Draw
     from picoware.system.vector import Vector
 
@@ -2012,9 +2013,24 @@ def _run_engine_parity_check():
         sim_runtime.headless = True
         draw = Draw()
         game = Game("sim-parity", Vector(10, 10, 10))
+        assert game.should_stop is False
+        game.should_stop = True
+        assert game.should_stop is True
+        game.set_should_stop(False)
+        assert game.should_stop is False
         position = Vector(0, 0, 0)
         direction = Vector(1, 0, 0)
         level = Level("sim-parity", Vector(10, 10, 10), game)
+        scenery = level.scenery
+        assert isinstance(scenery, Scenery) and scenery.count == 0
+        assert scenery.reserve(1) and scenery.add(1, 2)
+        assert not scenery.add(3, 4)
+        assert scenery.reserve(2) and scenery.add(3, 4)
+        assert level.scenery.count == 2
+        scenery.clear()
+        assert scenery.count == 0 and scenery.add(5, 6)
+        scenery.release()
+        assert scenery.count == 0 and not scenery.add(7, 8)
 
         def render(source, wireframe=False):
             draw._clear(0)
@@ -2044,7 +2060,7 @@ def _run_engine_parity_check():
         sd_mp.remove(path)
         sd_mp.remove(roundtrip)
         gc.collect()
-    print("[sim-check:ok] engine Level and Sprite3D parity")
+    print("[sim-check:ok] Game.should_stop, Level.scenery and Sprite3D parity")
 
 
 def _run_texture_parity_check():
@@ -2104,7 +2120,7 @@ def _run_billboard_parity_check():
     from engine import Game, Level
     from picoware.engine.engine import GameEngine as Engine
     from picoware.engine.billboard import Billboard
-    from picoware.engine.entity import Entity
+    from picoware.engine.entity import ENTITY_TYPE_ENEMY, Entity
     from picoware.engine.image import Image
     from picoware.gui.draw import Draw
     from picoware.system.vector import Vector
@@ -2142,7 +2158,8 @@ def _run_billboard_parity_check():
         rejects(lambda: asset.set_counts(0, 2))
         game = Game("billboard-parity", Vector(10, 10, 10), 0xFFFF, 0x001F)
         level = Level("billboard-parity", Vector(10, 10, 10), game)
-        entity = Entity("billboard", 0, Vector(4, 0, 0), Vector(1, 1, 1))
+        # A player would move the first-person camera to the billboard.
+        entity = Entity("billboard", ENTITY_TYPE_ENEMY, Vector(4, 0, 0), Vector(1, 1, 1))
         entity.set_billboard(asset, 2.0)
         level.entity_add(entity)
         # A borrowed current level avoids transferring ownership of its wrapper.

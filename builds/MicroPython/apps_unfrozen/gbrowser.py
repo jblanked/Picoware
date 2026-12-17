@@ -1,4 +1,4 @@
-# picoware Gopher protocol browser
+# picocalc Gopher protocol browser
 # ----------------------------------------------------
 # A Picoware app that browses Gopher servers (menus and
 # text files).  Copy to picoware/apps/ as gbrowser.mpy
@@ -6,7 +6,9 @@
 #
 # Controls (menu mode):
 #   UP / DOWN ........ walk the gopher items, one item per press
-#   RIGHT / CENTER ... open the selected item
+#   CENTER ........... open the selected item
+#   RIGHT / F3 ....... full details of the selected item
+#   F4 / F5 .......... page up / page down
 #   G ................ type a gopher URL and go straight to it
 #   P ................ jump to the next menu (type 1) item
 #   BACK / LEFT ...... go to previous menu / exit
@@ -42,6 +44,7 @@
 
 import socket
 import gc
+from array import array
 
 from picoware.gui.textbox import TextBox
 from picoware.system.settings import Settings
@@ -75,8 +78,8 @@ from picoware.system.colors import (
 
 DEFAULT_HOST = "gopher.black"
 DEFAULT_PORT = 70
-TITLE_BAND = 24          # pixels reserved for the title at the top
-HINT_TEXT = "G = URL   F1 = help"
+TITLE_BAND = 24  # pixels reserved for the title at the top
+HINT_TEXT = "G = URL   F3 = full   F1 = help"
 
 # Key list shown by the F1 help page.
 HELP_LINES = (
@@ -84,9 +87,11 @@ HELP_LINES = (
     "",
     "MENU",
     "  UP / DOWN   move selection",
-    "  RIGHT / OK  open item",
+    "  CENTER      open item",
+    "  F4 / F5     page up / page down",
     "  G           go to a URL",
     "  P           next menu item",
+    "  RIGHT / F3  full item details",
     "  BACK / LEFT previous menu / exit",
     "",
     "TEXT",
@@ -100,6 +105,18 @@ HELP_LINES = (
     "F1            show this help",
 )
 
+# Drawn directly (no TextBox) when the heap is exhausted, so the page
+# itself cannot fail to allocate.
+OOM_LINES = (
+    "Out of memory",
+    "",
+    "That page is too large for this",
+    "device.  Try a smaller menu or",
+    "a different server.",
+    "",
+    "BACK to exit",
+)
+
 TYPE_TEXT = "0"
 TYPE_MENU = "1"
 TYPE_ERROR = "3"
@@ -111,23 +128,48 @@ TYPE_INFO = "i"
 # The label of a row is the gopher display string only, so the
 # item type is told by the colour of the line instead.
 TYPE_COLORS = {
-    TYPE_TEXT:   TFT_BLUE,      # text file
-    TYPE_MENU:   TFT_GREEN,     # menu / directory
-    TYPE_ERROR:  TFT_RED,       # server error
-    TYPE_SEARCH: TFT_MAGENTA,   # search
-    TYPE_TELNET: TFT_ORANGE,    # telnet session
-    TYPE_HTML:   TFT_CYAN,      # html document
-    TYPE_INFO:   TFT_LIGHTGREY, # informational line
+    TYPE_TEXT: TFT_BLUE,  # text file
+    TYPE_MENU: TFT_GREEN,  # menu / directory
+    TYPE_ERROR: TFT_RED,  # server error
+    TYPE_SEARCH: TFT_MAGENTA,  # search
+    TYPE_TELNET: TFT_ORANGE,  # telnet session
+    TYPE_HTML: TFT_CYAN,  # html document
+    TYPE_INFO: TFT_LIGHTGREY,  # informational line
 }
-ITEM_COLOR = TFT_DARKGREY     # binary and anything unknown
+ITEM_COLOR = TFT_DARKGREY  # binary and anything unknown
 
 # Type characters a gopher menu (or an embedded link line
 # inside a text document) can start with.
 MENU_TYPES = "0123456789gGhHiIs"
 
+# ------------------------------------------------------------------
+# Memory budget
+# ------------------------------------------------------------------
+# The Pico 2W has a small MicroPython heap, so a menu is never kept
+# as a list of parsed tuples.  The raw response is stored once, as a
+# single bytearray, plus a compact array of line offsets.  Items are
+# decoded one at a time, only when a row is drawn or opened.
+#
+# These caps keep the worst case bounded instead of letting one huge
+# gopher directory exhaust the heap:
+MAX_MENU_BYTES = 131072  # 128 KiB of raw menu text
+MAX_MENU_ITEMS = 4000  # hard limit on menu entries
+MAX_TEXT_BYTES = 24576  # 24 KiB of document text
+KEEP_MENU_BYTES = 32768  # menus larger than this are dropped when
+# navigating away and re-fetched on BACK
+MAX_STACK = 8  # navigation history depth
 
-def _decode(raw):
-    return raw.decode("utf-8", "ignore")
+# Set to True to print gc.mem_free() around the big allocations.
+DEBUG_MEM = False
+
+
+def _mem(stage):
+    if DEBUG_MEM:
+        try:
+            gc.collect()
+            print("gbrowser mem", stage, gc.mem_free())
+        except Exception:
+            pass
 
 
 # ------------------------------------------------------------------
@@ -145,9 +187,9 @@ class _Reader:
             i = self._buf.find(b"\n")
             if i >= 0:
                 line = self._buf[: i + 1]
-                self._buf = self._buf[i + 1:]
+                self._buf = self._buf[i + 1 :]
                 return line
-            chunk = self._sock.recv(256)
+            chunk = self._sock.recv(1024)
             if not chunk:
                 if self._buf:
                     line = self._buf
@@ -157,21 +199,102 @@ class _Reader:
             self._buf += chunk
 
 
-def _fetch_lines(host, port, selector):
-    """Run one Gopher transaction.
+class _Menu:
+    """A gopher menu stored as one bytearray plus line offsets.
 
-    Returns (lines, None) on success, (None, error_message) on failure.
+    Parsing every line into a tuple up front needs several times the
+    raw response size and is what exhausted the heap on large
+    directories (e.g. sdf.org /maps/).  Here the raw text is kept once
+    and decoded lazily, one item at a time.
     """
+
+    __slots__ = ("blob", "offs", "count", "truncated")
+
+    def __init__(self, blob, offs, truncated):
+        self.blob = blob
+        self.offs = offs
+        self.count = len(offs)
+        self.truncated = truncated
+
+    def __len__(self):
+        return self.count
+
+    def type_at(self, index):
+        start = self.offs[index]
+        if start < len(self.blob):
+            return chr(self.blob[start])
+        return TYPE_INFO
+
+    def item(self, index):
+        start = self.offs[index]
+        if index + 1 < self.count:
+            end = self.offs[index + 1] - 1
+        else:
+            end = len(self.blob)
+            if end > start and self.blob[end - 1] == 10:
+                end -= 1
+        raw = self.blob[start:end]
+        return _parse_item(raw.decode("utf-8", "ignore"))
+
+    def __getitem__(self, index):
+        return self.item(index)
+
+
+def _menu_append(blob, offs, line):
+    offs.append(len(blob))
+    blob.extend(line)
+    blob.append(10)
+
+
+def _parse_item(text):
+    """Parse one gopher menu line into (display, selector, host, port, type)."""
+    if not text:
+        return ("", "", "", DEFAULT_PORT, TYPE_INFO)
+    itype = text[0]
+    fields = text[1:].split("\t")
+    display = fields[0] if fields else ""
+    selector = fields[1] if len(fields) > 1 else ""
+    host = fields[2] if len(fields) > 2 else ""
+    port = fields[3] if len(fields) > 3 else ""
+    try:
+        port = int(port)
+    except ValueError:
+        port = DEFAULT_PORT
+    return (display, selector, host, port, itype)
+
+
+def _fetch_page(host, port, selector, want=None):
+    """Run one Gopher transaction, streaming it into compact storage.
+
+    `want` is "menu" or "text" when the caller already knows the item
+    type; None lets the first non-empty line decide.
+
+    Returns (kind, page, None) on success, where kind is "menu" and
+    page is a _Menu, or kind is "text" and page is a str.
+    Returns (None, None, error_message) on failure.
+    """
+    _mem("fetch start")
     try:
         ai = socket.getaddrinfo(host, port)[0]
+    except MemoryError:
+        raise
     except Exception as e:
-        return None, "cannot resolve %s: %s" % (host, e)
+        return None, None, "cannot resolve %s: %s" % (host, e)
+
     s = socket.socket(ai[0], socket.SOCK_STREAM)
     s.settimeout(5)
+
+    blob = bytearray()
+    offs = array("I")
+    kind = want
+    truncated = False
+    pending = None  # text: the last line is the tag line, drop it
+    text_len = 0
+    first_line = True
+
     try:
         s.connect(ai[4])
         s.sendall((selector + "\r\n").encode("utf-8"))
-        lines = []
         r = _Reader(s)
         while True:
             raw = r.readline()
@@ -179,39 +302,66 @@ def _fetch_lines(host, port, selector):
                 break
             if raw.strip(b"\r\n") == b".":
                 break
-            lines.append(raw)
-        return lines, None
+            line = raw.strip(b"\r\n")
+
+            if kind is None:
+                if not line:
+                    continue
+                if b"\t" in line and chr(line[0]) in MENU_TYPES:
+                    kind = "menu"
+                else:
+                    kind = "text"
+
+            if kind == "menu":
+                if not line:
+                    continue
+                if (
+                    len(blob) + len(line) + 1 > MAX_MENU_BYTES
+                    or len(offs) >= MAX_MENU_ITEMS
+                ):
+                    truncated = True
+                    break
+                _menu_append(blob, offs, line)
+            else:
+                if pending is not None:
+                    extra = len(pending) + (0 if first_line else 1)
+                    if text_len + extra > MAX_TEXT_BYTES:
+                        truncated = True
+                        break
+                    if not first_line:
+                        blob.append(10)
+                    blob.extend(pending)
+                    text_len += extra
+                    first_line = False
+                pending = line
+    except MemoryError:
+        raise
     except Exception as e:
-        return None, "cannot talk to %s:%d: %s" % (host, port, e)
+        return None, None, "cannot talk to %s:%d: %s" % (host, port, e)
     finally:
         s.close()
 
+    if kind is None:
+        kind = "text"
 
-def _parse_menu(lines):
-    """Parse Gopher menu lines into (display, selector, host, port, type)."""
-    items = []
-    for raw in lines:
-        text = _decode(raw).strip("\r\n")
-        if not text:
-            continue
-        itype = text[0]
-        fields = text[1:].split("\t")
-        display = fields[0] if fields else ""
-        selector = fields[1] if len(fields) > 1 else ""
-        host = fields[2] if len(fields) > 2 else ""
-        port = fields[3] if len(fields) > 3 else ""
-        try:
-            port = int(port)
-        except ValueError:
-            port = DEFAULT_PORT
-        items.append((display, selector, host, port, itype))
-    return items
+    if kind == "menu":
+        if truncated:
+            _menu_append(blob, offs, b"i[truncated: menu too large]\tfake\tfake\t1")
+        _mem("fetch menu done")
+        return "menu", _Menu(blob, offs, truncated), None
 
-
-def _parse_text(lines):
-    """Turn raw Gopher file lines into display text (drop the tag line)."""
-    body = lines[:-1] if len(lines) > 1 else lines
-    return "\n".join(_decode(r).strip("\r\n") for r in body)
+    # Text: the final line is the tag line and is deliberately dropped,
+    # matching the original _parse_text() behaviour.  Lines are joined
+    # as they arrive, so no trailing bytearray.pop() is needed
+    # (MicroPython bytearray has no pop()).
+    if pending is not None and first_line and not truncated:
+        blob.extend(pending)
+    if truncated:
+        if blob:
+            blob.extend(b"\n\n")
+        blob.extend(b"[truncated: document too large]")
+    _mem("fetch text done")
+    return "text", blob.decode("utf-8", "ignore"), None
 
 
 def _parse_url(url):
@@ -225,7 +375,7 @@ def _parse_url(url):
     lowered = text.lower()
     for scheme in ("gopher://", "gopher:", "//"):
         if lowered.startswith(scheme):
-            text = text[len(scheme):]
+            text = text[len(scheme) :]
             break
     if not text:
         return None, "no host given"
@@ -250,17 +400,6 @@ def _parse_url(url):
     if not 0 < port < 65536:
         return None, "port out of range: %d" % (port,)
     return (host, port, sel), None
-
-
-def _looks_like_menu(lines):
-    """Tell a menu listing from a text file body."""
-    for raw in lines:
-        text = _decode(raw).strip("\r\n")
-        if not text:
-            continue
-        if "\t" in text and text[0] in MENU_TYPES:
-            return True
-    return False
 
 
 def _looks_like_menu_link(line):
@@ -360,8 +499,10 @@ def _build_wrap(text, cpl):
             line_length += 1
             i += 1
 
-    if line_length > 0 or len(wrapped) == 0 or (
-        str_len > 0 and text[str_len - 1] == "\n"
+    if (
+        line_length > 0
+        or len(wrapped) == 0
+        or (str_len > 0 and text[str_len - 1] == "\n")
     ):
         wrapped.append(line_start)
         if line_length > 0 and _looks_like_menu_link(text[p_start:]):
@@ -381,23 +522,24 @@ class GopherBrowser:
         self.bg = vm.background_color
         self.sel = vm.selected_color
 
-        self.mode = "menu"          # "menu", "text" or "input"
+        self.mode = "menu"  # "menu", "text" or "input"
         self.title = ""
 
         self.host = DEFAULT_HOST
         self.port = DEFAULT_PORT
         self.sel_path = ""
 
-        self.menu = None            # current list of parsed items
+        self.menu = None  # current list of parsed items
         self.selected = 0
-        self.top = 0                # index of the first drawn item
-        self.stack = []             # (host, port, selector, title, items, selected)
+        self.top = 0  # index of the first drawn item
+        self.stack = []  # (host, port, selector, title, selected, menu|None)
 
         self._textbox = None
         self._keyboard = None
         self._input_kind = "url"
         self._return_mode = "menu"
         self._help_return = "menu"
+        self._detail = False
         self._search_target = (DEFAULT_HOST, DEFAULT_PORT, "")
         self._search_display = ""
         self.last_query = ""
@@ -405,15 +547,13 @@ class GopherBrowser:
         draw = self.draw
         cell_w = max(1, draw.font_size.x)
         cell_h = max(1, draw.font_size.y)
-        self._cols = max(8, draw.size.x // cell_w)   # characters per line
+        self._cols = max(8, draw.size.x // cell_w)  # characters per line
         self._cpl = max(1, int(draw.size.x // cell_w) - 1)
         self._cell_h = cell_h
-        self._row_h = cell_h + 2                     # one gopher item per row
+        self._row_h = cell_h + 2  # one gopher item per row
         self._row_pad = (self._row_h - cell_h) // 2
         # the last row of the screen is kept for the help line
-        self._rows = max(
-            1, (draw.size.y - TITLE_BAND - self._row_h) // self._row_h
-        )
+        self._rows = max(1, (draw.size.y - TITLE_BAND - self._row_h) // self._row_h)
         self._title_y = (TITLE_BAND - cell_h) // 2
 
     # ---- drawing -------------------------------------------------
@@ -488,15 +628,24 @@ class GopherBrowser:
 
     def _draw_menu(self):
         draw = self.draw
+        self._detail = False
         draw.fill_rectangle(Vector(0, 0), Vector(draw.size.x, draw.size.y), self.bg)
         self._draw_title()
-        last = min(len(self.menu), self.top + self._rows)
-        for index in range(self.top, last):
-            self._draw_row(index)
+        if self.menu is not None:
+            last = min(len(self.menu), self.top + self._rows)
+            for index in range(self.top, last):
+                self._draw_row(index)
         self._draw_hint()
         draw.swap()
 
+    def _free_textbox(self):
+        """Release the native text buffer; it can be several KB."""
+        if self._textbox is not None:
+            self._textbox = None
+            gc.collect()
+
     def _show_menu(self, title, items, selected=0):
+        self._free_textbox()
         self.title = title
         self.menu = items
         self.mode = "menu"
@@ -531,6 +680,9 @@ class GopherBrowser:
     # ---- selection ------------------------------------------------
     def _sync_top(self):
         """Scroll the window by whole items so the selection stays visible."""
+        if self.menu is None:
+            self.top = 0
+            return
         count = len(self.menu)
         if count <= self._rows:
             self.top = 0
@@ -570,49 +722,96 @@ class GopherBrowser:
         if not self.menu:
             return
         for index in range(self.selected + 1, len(self.menu)):
-            if self.menu[index][4] == TYPE_MENU or self.menu[index][4] == TYPE_TEXT or self.menu[index][4] == TYPE_SEARCH or self.menu[index][4] == "2":
+            itype = self.menu.type_at(index)
+            if itype in (TYPE_MENU, TYPE_TEXT, TYPE_SEARCH, "2"):
                 self._select(index)
                 return
 
-    # ---- navigation ----------------------------------------------
-    def _push_frame(self):
-        self.stack.append(
-            (self.host, self.port, self.sel_path, self.title, self.menu, self.selected)
-        )
-        self.selected = 0
-        self.top = 0
+    def _menu_page(self, direction):
+        """Page the menu up (-1) or down (+1) by one screenful."""
+        if not self.menu:
+            return
+        target = self.selected + direction * self._rows
+        if target < 0:
+            target = 0
+        elif target > len(self.menu) - 1:
+            target = len(self.menu) - 1
+        if target != self.selected:
+            self._select(target)
 
+    # ---- navigation ----------------------------------------------
     def _pop_frame(self):
         if not self.stack:
             return False
-        self.host, self.port, self.sel_path, self.title, self.menu, self.selected = (
-            self.stack.pop()
-        )
-        self.top = 0
-        self._sync_top()
+        frame = self.stack.pop()
+        host, port, selector, title, selected, menu = frame
+        if menu is None:
+            # The previous menu was too large to keep; fetch it again.
+            self.menu = None
+            gc.collect()
+            kind, page, err = _fetch_page(host, port, selector, "menu")
+            if err is not None:
+                self.stack.append(frame)
+                self._show_text(title, "Error: " + err)
+                return True
+            menu = page
+        self.host, self.port, self.sel_path = host, port, selector
+        self._show_menu(title, menu, selected)
         return True
+
+    def _enter_menu(self, host, port, selector, title, want="menu"):
+        """Fetch and show a menu, keeping the current one only if small."""
+        old = (self.host, self.port, self.sel_path, self.title, self.selected)
+        keep = self.menu is not None and len(self.menu.blob) <= KEEP_MENU_BYTES
+        saved = self.menu if keep else None
+        if not keep:
+            self.menu = None
+            gc.collect()
+
+        kind, page, err = _fetch_page(host, port, selector, want)
+        if err is not None:
+            if saved is not None:
+                self.menu = saved
+                self._show_text(title, "Error: " + err)
+            else:
+                # Try to get the previous menu back so BACK still works.
+                _k, prev, _e = _fetch_page(old[0], old[1], old[2], "menu")
+                if prev is not None:
+                    self.menu = prev
+                    self._show_text(title, "Error: " + err)
+                else:
+                    self._show_text(title, "Error: " + err + "\n\n(BACK to exit)")
+            return
+        if kind != "menu":
+            if saved is not None:
+                self.menu = saved
+            self._show_text(title, page)
+            return
+
+        self.stack.append(old + (saved,))
+        if len(self.stack) > MAX_STACK:
+            self.stack.pop(0)
+        self.host, self.port, self.sel_path = host, port, selector
+        self.selected = 0
+        self.top = 0
+        self._show_menu(title, page)
 
     def _open(self, idx):
         if self.menu is None or not (0 <= idx < len(self.menu)):
             return
         display, selector, host, port, itype = self.menu[idx]
-        host = host or self.host
+        if not host or host == "null.host":
+            host = self.host
         port = int(port or DEFAULT_PORT)
 
         if itype in (TYPE_TEXT, TYPE_HTML):
-            lines, err = _fetch_lines(host, port, selector)
-            if lines is None:
+            kind, page, err = _fetch_page(host, port, selector, "text")
+            if err is not None:
                 self._show_text(display, "Error: " + err)
             else:
-                self._show_text(display, _parse_text(lines))
+                self._show_text(display, page)
         elif itype == TYPE_MENU:
-            lines, err = _fetch_lines(host, port, selector)
-            if lines is None:
-                self._show_text(display, "Error: " + err)
-            else:
-                self._push_frame()
-                self.host, self.port, self.sel_path = host, port, selector
-                self._show_menu(display, _parse_menu(lines))
+            self._enter_menu(host, port, selector, display)
         elif itype == TYPE_SEARCH:
             self._search_target = (host, port, selector)
             self._search_display = display
@@ -635,6 +834,7 @@ class GopherBrowser:
         if self.menu is None:
             self.vm.back()
         else:
+            self._free_textbox()
             self._draw_menu()
 
     # ---- help page ------------------------------------------------
@@ -668,6 +868,77 @@ class GopherBrowser:
             self.mode = "menu"
             self.vm.back()
 
+    # ---- detail overlay -------------------------------------------
+    def _wrap_plain(self, text, width):
+        """Word-wrap text to width characters (no link bookkeeping)."""
+        lines = []
+        line = ""
+        for word in text.split(" "):
+            while len(word) > width:
+                if line:
+                    lines.append(line)
+                    line = ""
+                lines.append(word[:width])
+                word = word[width:]
+            if not line:
+                line = word
+            elif len(line) + 1 + len(word) <= width:
+                line = line + " " + word
+            else:
+                lines.append(line)
+                line = word
+        lines.append(line)
+        return lines
+
+    def _draw_detail(self):
+        """Show the full text of the selected item, wrapped to the screen."""
+        if self.mode != "menu" or self.menu is None:
+            return
+        if not (0 <= self.selected < len(self.menu)):
+            return
+        item = self.menu[self.selected]
+        draw = self.draw
+        inner = max(8, self._cols - 2)
+        lines = self._wrap_plain(item[0].rstrip(), inner)
+        lines.append("")
+        route = "type %s  %s:%d" % (item[4], item[2], item[3])
+        selector = item[1].replace("\t", " ")
+        if selector:
+            route = route + "  " + selector
+        lines.extend(self._wrap_plain(route, inner))
+
+        top = TITLE_BAND + 3
+        panel_h = len(lines) * self._row_h + self._row_pad * 2 + 4
+        max_h = draw.size.y - top - 3
+        if panel_h > max_h:
+            panel_h = max_h
+        left = 3
+        width = draw.size.x - 6
+
+        draw.fill_rectangle(
+            Vector(0, TITLE_BAND),
+            Vector(draw.size.x, draw.size.y - TITLE_BAND),
+            self.bg,
+        )
+        draw.fill_rectangle(Vector(left, top), Vector(width, 2), self.fg)
+        draw.fill_rectangle(Vector(left, top + panel_h - 2), Vector(width, 2), self.fg)
+        draw.fill_rectangle(Vector(left, top), Vector(2, panel_h), self.fg)
+        draw.fill_rectangle(Vector(left + width - 2, top), Vector(2, panel_h), self.fg)
+
+        y = top + 2 + self._row_pad
+        for line in lines:
+            if y + self._cell_h > top + panel_h - 2:
+                break
+            draw.text(Vector(left + 4, y), line[:inner], self.fg)
+            y += self._row_h
+
+        self._detail = True
+        draw.swap()
+
+    def _close_detail(self):
+        self._detail = False
+        self._draw_menu()
+
     # ---- text document navigation ---------------------------------
     def _text_page(self, direction):
         """Scroll the text viewport by one screen (direction: -1 / +1)."""
@@ -696,6 +967,34 @@ class GopherBrowser:
             new = total - 1
         if new != cur:
             tb.set_current_line(new)
+
+    def _text_scroll(self, direction):
+        """Scroll the text viewport by one line (direction: -1 / +1)."""
+        tb = self._textbox
+        if tb is None:
+            return
+        try:
+            if direction < 0:
+                tb.scroll_up()
+            else:
+                tb.scroll_down()
+            return
+        except Exception:
+            pass
+        # older firmware TextBox may not expose scroll_up/scroll_down
+        try:
+            total = tb.total_lines
+            cur = tb.current_line
+            new = cur + direction
+            if new < 0:
+                new = 0
+            elif new > total - 1:
+                new = total - 1
+            if new != cur:
+                tb.set_current_line(new)
+                tb.refresh()
+        except Exception:
+            pass
 
     def _text_to_top(self):
         tb = self._textbox
@@ -753,6 +1052,8 @@ class GopherBrowser:
             if off > owner:
                 target = wi
                 break
+        del wrapped, phys, links
+        gc.collect()
         if target is None:
             return
         new = target + lps - 1
@@ -767,6 +1068,7 @@ class GopherBrowser:
     def _begin_keyboard(self, title, initial, kind):
         """Open the keyboard; kind is "url" or "search"."""
         kb = self.vm.keyboard
+        self.vm.reset_input()
         kb.reset()
         kb.title = title
         kb.response = initial
@@ -826,8 +1128,16 @@ class GopherBrowser:
             return
         host, port, selector = target
 
-        lines, err = _fetch_lines(host, port, selector)
-        if lines is None:
+        # A large menu is not worth keeping while we fetch the new page.
+        keep = self.menu is not None and len(self.menu.blob) <= KEEP_MENU_BYTES
+        saved = self.menu if keep else None
+        if not keep:
+            self.menu = None
+            gc.collect()
+
+        kind, page, err = _fetch_page(host, port, selector, None)
+        if err is not None:
+            self.menu = saved
             self._show_text(host, "Error: " + err)
             return
 
@@ -835,10 +1145,10 @@ class GopherBrowser:
         self.host, self.port, self.sel_path = host, port, selector
         self.selected = 0
         self.top = 0
-        if _looks_like_menu(lines):
-            self._show_menu(selector or host, _parse_menu(lines))
+        if kind == "menu":
+            self._show_menu(selector or host, page)
         else:
-            self._show_text(selector or host, _parse_text(lines))
+            self._show_text(selector or host, page)
         gc.collect()
 
     def _do_search(self, query):
@@ -849,35 +1159,69 @@ class GopherBrowser:
             self._show_text(self._search_display, "Search needs a query.")
             return
         self.last_query = query
-
-        lines, err = _fetch_lines(host, port, selector + "\t" + query)
-        if lines is None:
-            self._show_text(self._search_display, "Error: " + err)
-            return
-
-        self._push_frame()
-        self.host, self.port, self.sel_path = host, port, selector + "\t" + query
-        self._show_menu(self._search_display, _parse_menu(lines))
-        gc.collect()
+        self._enter_menu(
+            host, port, selector + "\t" + query, self._search_display, "menu"
+        )
 
     # ---- lifecycle hooks -----------------------------------------
     def start(self):
-        ok, message = self._wifi_ready()
-        if not ok:
-            self._show_text("Gopher Browser", message + "\n\n(BACK to exit)")
-            return True
-        lines, err = _fetch_lines(DEFAULT_HOST, DEFAULT_PORT, "")
-        if lines is None:
-            self._show_text("Gopher Browser", "Could not load %s\n\n%s" % (DEFAULT_HOST, err))
-            return True
-        self._show_menu(DEFAULT_HOST, _parse_menu(lines))
+        try:
+            ok, message = self._wifi_ready()
+            if not ok:
+                self._show_text("Gopher Browser", message + "\n\n(BACK to exit)")
+                return True
+            kind, page, err = _fetch_page(DEFAULT_HOST, DEFAULT_PORT, "", "menu")
+            if err is not None:
+                self._show_text(
+                    "Gopher Browser",
+                    "Could not load %s\n\n%s" % (DEFAULT_HOST, err),
+                )
+                return True
+            self._show_menu(DEFAULT_HOST, page)
+        except MemoryError:
+            self._show_oom()
         return True
 
+    def _show_oom(self):
+        """Last-resort page drawn without TextBox or menu allocations."""
+        self.menu = None
+        self.stack = []
+        self._textbox = None
+        self._keyboard = None
+        self._detail = False
+        self.mode = "menu"
+        self.selected = 0
+        self.top = 0
+        gc.collect()
+        try:
+            draw = self.draw
+            draw.fill_rectangle(Vector(0, 0), Vector(draw.size.x, draw.size.y), self.bg)
+            y = TITLE_BAND + self._row_pad
+            for line in OOM_LINES:
+                draw.text(Vector(0, y), line[: self._cols], self.fg)
+                y += self._row_h
+            draw.swap()
+        except Exception:
+            pass
+
     def run(self):
+        try:
+            self._handle()
+        except MemoryError:
+            self._show_oom()
+
+    def _handle(self):
         button = self.vm.button
         if self.mode == "input":
             self._run_keyboard()
             return
+
+        if self._detail and self.mode == "menu":
+            if button in (BUTTON_F3, BUTTON_BACK, BUTTON_LEFT, BUTTON_CENTER):
+                self._close_detail()
+                return
+            if button != BUTTON_F1:
+                return
 
         if self.mode == "help":
             if button in (BUTTON_BACK, BUTTON_LEFT, BUTTON_F1):
@@ -893,8 +1237,6 @@ class GopherBrowser:
                 self._leave_text()
             elif not self._pop_frame():
                 self.vm.back()
-            else:
-                self._draw_menu()
             return
 
         if self.mode == "text":
@@ -904,6 +1246,10 @@ class GopherBrowser:
                 self._text_page(-1)
             elif button == BUTTON_F5:
                 self._text_page(1)
+            elif button == BUTTON_UP:
+                self._text_scroll(-1)
+            elif button == BUTTON_DOWN:
+                self._text_scroll(1)
             elif button == BUTTON_F2:
                 self._text_to_top()
             elif button == BUTTON_F3:
@@ -912,10 +1258,7 @@ class GopherBrowser:
                 self._text_next_link()
             elif button == BUTTON_G:
                 self._prompt_url()
-            elif button == BUTTON_UP:
-                self._textbox.scroll_up()
-            elif button == BUTTON_DOWN:
-                self._textbox.scroll_down()
+
             return
 
         # menu mode: the arrow pad walks the gopher items, never the lines
@@ -927,15 +1270,23 @@ class GopherBrowser:
             self._select(self.selected - 1)
         elif button == BUTTON_DOWN:
             self._select(self.selected + 1)
-        elif button in (BUTTON_RIGHT, BUTTON_CENTER):
+        elif button == BUTTON_CENTER:
             self._open(self.selected)
+        elif button in (BUTTON_RIGHT, BUTTON_F3):
+            self._draw_detail()
+        elif button == BUTTON_F4:
+            self._menu_page(-1)
+        elif button == BUTTON_F5:
+            self._menu_page(1)
 
     def stop(self):
         self._textbox = None
         self._keyboard = None
         self.menu = None
+        self.stack = []
         self.selected = 0
         self.top = 0
+        self._detail = False
         gc.collect()
 
     # ---- wifi ----------------------------------------------------
@@ -950,8 +1301,7 @@ class GopherBrowser:
                     "LVGL mode, then reopen Gopher."
                 )
             return False, (
-                "This device has no WiFi radio,\n"
-                "so Gopher browsing is not possible."
+                "This device has no WiFi radio,\n" "so Gopher browsing is not possible."
             )
         if w.is_connected():
             return True, ""
@@ -966,20 +1316,28 @@ class GopherBrowser:
         w.timeout = 5
         if w.connect(ssid, creds.get("password", "")):
             return True, ""
-        return False, "Could not connect to WiFi: %s" % (w.last_error or "unknown error")
+        return False, "Could not connect to WiFi: %s" % (
+            w.last_error or "unknown error"
+        )
 
 
 # ------------------------------------------------------------------
 # Picoware hooks
 # ------------------------------------------------------------------
+_browser = None
+
+
 def start(view_manager):
-    view_manager.browser = GopherBrowser(view_manager)
-    return view_manager.browser.start()
+    global _browser
+    _browser = GopherBrowser(view_manager)
+    return _browser.start()
 
 
 def run(view_manager):
-    view_manager.browser.run()
+    global _browser
+    _browser.run()
 
 
 def stop(view_manager):
-    view_manager.browser.stop()
+    global _browser
+    _browser.stop()

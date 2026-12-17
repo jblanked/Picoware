@@ -404,7 +404,7 @@ By default, the debian package is copied to '$HOME' folder, normally it's under 
 On your device, install the copied package with `apt` and replace the package file name with the one you copied:
 
 ```shell
-sudo apt install --no-install-recommends ./Picoware-Zero_2.7.0_rev1_arm64.deb
+sudo apt install --reinstall --no-install-recommends ./Picoware-Zero_2.7.0_rev1_arm64.deb
 ```
 
 

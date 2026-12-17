@@ -82,7 +82,7 @@ endif()
 set(APP_PICOWARE_PAYLOAD_DIR "${CMAKE_INSTALL_DATADIR}/picoware_zero/picoware")
 
 if(APP_PICOWARE_RUNTIME_FILE AND EXISTS "${APP_PICOWARE_RUNTIME_FILE}")
-    install(FILES "${APP_PICOWARE_RUNTIME_FILE}"
+    install(PROGRAMS "${APP_PICOWARE_RUNTIME_FILE}"
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/picoware_zero"
         RENAME "micropython"
     )
@@ -99,6 +99,10 @@ install(FILES "${APP_PICOWARE_REPO_ROOT}/src/MicroPython/main.py"
 install(DIRECTORY "${APP_PICOWARE_REPO_ROOT}/src/MicroPython/picoware"
     DESTINATION "${APP_PICOWARE_PAYLOAD_DIR}/src/MicroPython"
     PATTERN ".DS_Store" EXCLUDE
+)
+install(DIRECTORY "${APP_PICOWARE_REPO_ROOT}/src/MicroPython/font"
+    DESTINATION "${APP_PICOWARE_PAYLOAD_DIR}/src/MicroPython"
+    FILES_MATCHING REGEX "/font[0-9]+\\.c$"
 )
 install(DIRECTORY "${APP_PICOWARE_REPO_ROOT}/src/MicroPython/ghouls/Ghouls/src/assets"
     DESTINATION "${APP_PICOWARE_PAYLOAD_DIR}/src/MicroPython/ghouls/Ghouls/src"

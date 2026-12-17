@@ -45,7 +45,7 @@ The first `cp0-cross` configure downloads `sdk_bsp.tar.gz` (about 415 MB) into `
 On the device:
 
 ```shell
-sudo apt install --no-install-recommends /home/<user>/Picoware-Zero_2.7.0_rev1_arm64.deb
+sudo apt install --reinstall --no-install-recommends /home/<user>/Picoware-Zero_2.7.0_rev1_arm64.deb
 ```
 
 The package installs `/usr/bin/picoware_zero`, `/etc/picoware-zero.conf`, assets under `/usr/share/picoware_zero/`, an APPLaunch launcher entry, a systemd service, the aarch64 Picoware runtime at `/usr/lib/picoware_zero/micropython`, and the Picoware tree (simulator, `src/MicroPython`, `builds/MicroPython` apps and assets) under `/usr/share/picoware_zero/picoware/`. `package` builds the runtime first via `tools/micropython-device.sh`.

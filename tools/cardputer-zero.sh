@@ -94,7 +94,7 @@ deploy_device() {
     [ -n "$remote_dir" ] || remote_dir="/home/$remote_user"
     scp "$deb" "$remote_user@$remote_host:$remote_dir"
     ssh "$remote_user@$remote_host" \
-        "sudo apt install --no-install-recommends -y '$remote_dir/$(basename "$deb")'"
+        "sudo apt install --reinstall --no-install-recommends -y '$remote_dir/$(basename "$deb")'"
 }
 
 run_simulator() {

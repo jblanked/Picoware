@@ -88,9 +88,9 @@ Strings and memory: `strcmp`, `strcpy`, `strncpy`, `strcat`, `strncat`, `strchr`
 
 Math: `sqrt`, `powf`, `fmodf`, `log10f`, `sin/cos/tanf`, `asin/acos/atanf`, plus hyperbolics (`sinh/cosh/tanhf`, `asinh/acosh/atanhf`) on Pico builds.
 
-Time: `delay_ms`, `sleep_ms`, `sleep_us`, `time_us_32`.
+Time: `delay_ms`, `time_ms`.
 
-Output: `printf`, `sprintf`, `putchar`, `getchar`, `getchar_timeout_us` (UART console).
+Output: `sprintf`, `putchar`, `getchar`, `getchar_timeout_us` (UART console).
 
 ## Hardware SDK functions
 

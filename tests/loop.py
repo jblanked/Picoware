@@ -53,7 +53,7 @@ print(f"MicroPython Finished: {duration_py:.2f} ms\n")
 # 4. C
 c_code = "int main { int count_c = 0; while(c < 100000){ c++; } return 0; }"
 
-print("Starting CLoop Test...")
+print("Starting C Loop Test...")
 
 start_c = utime.ticks_us()
 

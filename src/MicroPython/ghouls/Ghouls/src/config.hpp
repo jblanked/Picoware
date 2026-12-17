@@ -24,24 +24,6 @@
 
 #define ENEMY_SPAWN_MAX 25
 
-// time
-#if defined(CARDPUTER) || defined(ESP_PLATFORM) || defined(CROWPANEL_10_1) || defined(WAVESHARE_2_06) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM) || defined(WAVESHARE_C6_2_06) || defined(PICOCALC_ESP32_P4)
-#include "esp_timer.h"
-#define TIME_INCLUDE "esp_timer.h"
-#define TIME_MILLIS esp_timer_get_time() / 1000
-#elif defined(DESKTOP)
-extern "C"
-{
-#include "py/mphal.h"
-}
-#define TIME_INCLUDE "py/mphal.h"
-#define TIME_MILLIS mp_hal_ticks_ms()
-#else
-#include "pico/time.h"
-#define TIME_INCLUDE "pico/time.h"
-#define TIME_MILLIS to_ms_since_boot(get_absolute_time())
-#endif
-
 // buttons
 #define INPUT_KEY_UP 0
 #define INPUT_KEY_DOWN 1

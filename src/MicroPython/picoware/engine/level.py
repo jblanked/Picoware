@@ -12,6 +12,7 @@ Attributes:
     size (Vector): Level world size. Writable.
     entity_count (int): Number of entities in the level. Read-only.
     clear_allowed (bool): Whether level clearing is allowed. Writable.
+    scenery (Scenery): The level's scenery container. Read-only.
 
 Methods:
     - clear(): Clear the level's non-player entities.

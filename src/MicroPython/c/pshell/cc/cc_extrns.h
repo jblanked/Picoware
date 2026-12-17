@@ -40,6 +40,7 @@
     {"storage_file_size", 1, lib_defines, storage_file_size, 0},
     {"storage_file_write", 3, lib_defines, storage_file_write, 0},
 #endif
+    {"time_ms", 0, time_defines, c_mp_time_ms, 0},
     {"wfi", 0, sync_defines, wrap_wfi, 0},
 #else
 // clang-format off
@@ -301,6 +302,7 @@
     {"strtol", 3, string_defines, strtol, 0},
     {"tanf", 1 | (1 << 5) | (1 << 10), math_defines, c_mp_tanf, 1},
     {"tanhf", 1 | (1 << 5) | (1 << 10), math_defines, c_mp_tanhf, 1},
+    {"time_ms", 0, time_defines, c_mp_time_ms, 0},
     {"time_us_32", 0, time_defines, time_us_32, 0},
     {"uart_default_tx_wait_blocking", 0, uart_defines,uart_default_tx_wait_blocking, 0},
     {"uart_deinit", 1, uart_defines, uart_deinit, 0},

@@ -10,18 +10,8 @@
 #include "../input/input.h"
 #include INPUT_MP_INCLUDE
 
-#if defined(DESKTOP)
-#define C_DELAY_INCLUDE "py/mphal.h"
-#define C_DELAY_MS(ms) mp_hal_delay_ms(ms)
-#elif defined(ESP_PLATFORM)
-#define C_DELAY_INCLUDE "freertos/FreeRTOS.h"
-#define C_DELAY_MS(ms) vTaskDelay(pdMS_TO_TICKS(ms))
-#else
-#define C_DELAY_INCLUDE "py/runtime.h"
-#define C_DELAY_MS(ms) sleep_ms(ms)
-#endif
-
-#include C_DELAY_INCLUDE
+#include "../log/log_time.h"
+#include TIME_INCLUDE
 
 void c_mp_lcd_char(uint16_t x, uint16_t y, char c, uint16_t color)
 {
@@ -130,5 +120,10 @@ void c_mp_get_input(int *was_capatilized, int *button, char *character)
 
 void c_mp_delay_ms(int milliseconds)
 {
-    C_DELAY_MS(milliseconds);
+    TIME_DELAY_MS(milliseconds);
+}
+
+int c_mp_time_ms(void)
+{
+    return (int)TIME_MILLIS;
 }

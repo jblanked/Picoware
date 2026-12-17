@@ -23,3 +23,4 @@ char c_mp_input_get_char(int *was_capatilized);
 void c_mp_get_input(int *was_capatilized, int *button, char *character);
 //
 void c_mp_delay_ms(int milliseconds);
+int c_mp_time_ms(void);

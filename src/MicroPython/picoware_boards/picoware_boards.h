@@ -296,7 +296,7 @@ Source: https://github.com/jblanked/Picoware
 #define BOARD_HAS_RP2350 0
 #endif
 
-#if defined(CARDPUTER) || defined(CROWPANEL_10_1) || defined(CROWPANEL_WATCH_2_01) || defined(WAVESHARE_2_06) || defined(PANCAKE) || defined(V8) || defined(POOM) || defined(WAVESHARE_C6_2_06) || defined(WAVESHARE_C5_3_5) || defined(PICOCALC_ESP32_P4)
+#if defined(ESP_PLATFORM) || defined(CARDPUTER) || defined(CROWPANEL_10_1) || defined(CROWPANEL_WATCH_2_01) || defined(WAVESHARE_2_06) || defined(PANCAKE) || defined(V8) || defined(POOM) || defined(WAVESHARE_C6_2_06) || defined(WAVESHARE_C5_3_5) || defined(PICOCALC_ESP32_P4)
 #define BOARD_HAS_ESP32 1
 #else
 #define BOARD_HAS_ESP32 0

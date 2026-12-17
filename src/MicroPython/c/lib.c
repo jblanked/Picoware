@@ -13,7 +13,7 @@
 #if defined(DESKTOP)
 #define C_DELAY_INCLUDE "py/mphal.h"
 #define C_DELAY_MS(ms) mp_hal_delay_ms(ms)
-#elif defined(ESP32)
+#elif defined(ESP_PLATFORM)
 #define C_DELAY_INCLUDE "freertos/FreeRTOS.h"
 #define C_DELAY_MS(ms) vTaskDelay(pdMS_TO_TICKS(ms))
 #else

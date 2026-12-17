@@ -12,7 +12,7 @@
 #define CC_FULLY_SUPPORTED 1
 #endif
 
-#if defined(DESKTOP) || defined(ESP32) || defined(ESP_PLATFORM) || defined(WAVESHARE_2_06) || defined(CARDPUTER) || defined(V8) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(POOM) || defined(WAVESHARE_C6_2_06)
+#if defined(DESKTOP) || defined(ESP_PLATFORM) || defined(ESP_PLATFORM) || defined(WAVESHARE_2_06) || defined(CARDPUTER) || defined(V8) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(POOM) || defined(WAVESHARE_C6_2_06)
 #define CC_HALF_SUPPORTED 1
 #endif
 
@@ -202,30 +202,30 @@ static char *p UDATA, *lp UDATA;     // current position in source code
 static char *data UDATA;             // data/bss pointer
 static char *data_base UDATA;        // data/bss pointer
 // static int *base_sp UDATA;           // stack
-static uint16_t *le UDATA;           //
-static uint16_t *ecas UDATA;         // case statement patch-up pointer
-static int *ncas UDATA;              // case statement patch-up pointer
-static uint16_t *def UDATA;          // default statement patch-up pointer
-static struct patch_s *brks UDATA;   // break statement patch-up pointer
-static struct patch_s *cnts UDATA;   // continue statement patch-up pointer
-static struct patch_s *pcrel UDATA;  // pc relative address patch-up pointer
-static uint16_t *pcrel_1st UDATA;    // first relative load address in group
-static int pcrel_count UDATA;        // first relative load address in group
-static int swtc UDATA;               // !0 -> in a switch-stmt context
-static int brkc UDATA;               // !0 -> in a break-stmt context
-static int cntc UDATA;               // !0 -> in a continue-stmt context
-static int *tsize UDATA;             // array (indexed by type) of type sizes
-static int tnew UDATA;               // next available type
-static int tk UDATA;                 // current token
-static int ty UDATA;                 // current expression type
-                                     // bit 0:1 - tensor rank, eg a[4][4][4]
-                                     // 0=scalar, 1=1d, 2=2d, 3=3d
-                                     //   1d etype -- bit 0:30)
-                                     //   2d etype -- bit 0:15,16:30 [32768,65536]
-                                     //   3d etype -- bit 0:10,11:20,21:30 [1024,1024,2048]
-                                     // bit 2:9 - type
-                                     // bit 10:11 - ptr level
-static int compound UDATA;           // manage precedence of compound assign expressions
+static uint16_t *le UDATA;          //
+static uint16_t *ecas UDATA;        // case statement patch-up pointer
+static int *ncas UDATA;             // case statement patch-up pointer
+static uint16_t *def UDATA;         // default statement patch-up pointer
+static struct patch_s *brks UDATA;  // break statement patch-up pointer
+static struct patch_s *cnts UDATA;  // continue statement patch-up pointer
+static struct patch_s *pcrel UDATA; // pc relative address patch-up pointer
+static uint16_t *pcrel_1st UDATA;   // first relative load address in group
+static int pcrel_count UDATA;       // first relative load address in group
+static int swtc UDATA;              // !0 -> in a switch-stmt context
+static int brkc UDATA;              // !0 -> in a break-stmt context
+static int cntc UDATA;              // !0 -> in a continue-stmt context
+static int *tsize UDATA;            // array (indexed by type) of type sizes
+static int tnew UDATA;              // next available type
+static int tk UDATA;                // current token
+static int ty UDATA;                // current expression type
+                                    // bit 0:1 - tensor rank, eg a[4][4][4]
+                                    // 0=scalar, 1=1d, 2=2d, 3=3d
+                                    //   1d etype -- bit 0:30)
+                                    //   2d etype -- bit 0:15,16:30 [32768,65536]
+                                    //   3d etype -- bit 0:10,11:20,21:30 [1024,1024,2048]
+                                    // bit 2:9 - type
+                                    // bit 10:11 - ptr level
+static int compound UDATA;          // manage precedence of compound assign expressions
 static int rtf UDATA,
     rtt UDATA;                        // return flag and return type for current function
 static int loc UDATA;                 // local variable offset

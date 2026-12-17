@@ -15,7 +15,7 @@ target_sources(usermod_c INTERFACE
 	${CMAKE_CURRENT_LIST_DIR}/pshell/disassembler/armdisasm.c
 )
 
-if(ESP32)
+if(ESP_PLATFORM)
 target_sources(usermod_c INTERFACE
 	${CMAKE_CURRENT_LIST_DIR}/pshell/cc/cc_printf_desktop.c
 )
@@ -36,10 +36,10 @@ target_compile_definitions(usermod_c INTERFACE
 )
 
 # ESP32: lcd* externs, state in DRAM (cc.c UDATA).
-if(ESP32)
+if(ESP_PLATFORM)
 target_compile_definitions(usermod_c INTERFACE
 	PSHELL_UDATA_NOINIT
-	ESP32
+	ESP_PLATFORM
 )
 endif()
 

@@ -26,12 +26,15 @@ static button_handle_t bottom_btn;
 static void button_event_cb(void *arg, void *data)
 {
     button_event_t event = iot_button_get_event(arg);
-    if(event == BUTTON_SINGLE_CLICK){
-        if((int)data == BOTTOM_BTN){
+    if (event == BUTTON_SINGLE_CLICK)
+    {
+        if ((int)data == BOTTOM_BTN)
+        {
             key_available = true;
             last_key = 13; // ENTER
         }
-        else if((int)data == TOP_BTN){
+        else if ((int)data == TOP_BTN)
+        {
             key_available = true;
             last_key = 0x08; // BACKSPACE
         }
@@ -40,7 +43,8 @@ static void button_event_cb(void *arg, void *data)
 
 esp_err_t gpio_buttons_init(void)
 {
-    if(top_btn != NULL || bottom_btn != NULL){
+    if (top_btn != NULL || bottom_btn != NULL)
+    {
         return ESP_OK;
     }
     const button_config_t btn_cfg = {
@@ -59,11 +63,13 @@ esp_err_t gpio_buttons_init(void)
     };
 
     esp_err_t err = iot_button_new_gpio_device(&btn_cfg, &top_btn_gpio_cfg, &top_btn);
-    if(err != ESP_OK){
+    if (err != ESP_OK)
+    {
         return err;
     }
     err = iot_button_new_gpio_device(&btn_cfg, &bottom_btn_gpio_cfg, &bottom_btn);
-    if(err != ESP_OK){
+    if (err != ESP_OK)
+    {
         return err;
     }
 
@@ -75,17 +81,21 @@ esp_err_t gpio_buttons_init(void)
 
 esp_err_t gpio_buttons_deinit(void)
 {
-    if(top_btn == NULL || bottom_btn == NULL){
+    if (top_btn == NULL || bottom_btn == NULL)
+    {
         return ESP_OK;
     }
 
     iot_button_delete(top_btn);
     iot_button_delete(bottom_btn);
+    top_btn = NULL;
+    bottom_btn = NULL;
 
     return ESP_OK;
 }
 
-esp_err_t gpio_buttons_key_available(bool *has_key){
+esp_err_t gpio_buttons_key_available(bool *has_key)
+{
     *has_key = key_available;
     return ESP_OK;
 }

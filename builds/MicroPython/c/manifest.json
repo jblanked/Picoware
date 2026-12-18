@@ -30,5 +30,13 @@
             "picoware/c/fire-effect.c"
         ],
         "version": "1.0"
+    },
+    {
+        "title": "FPS",
+        "description": "Frames per second script",
+        "file_structure": [
+            "picoware/c/fps.c"
+        ],
+        "version": "1.0"
     }
 ]

@@ -260,7 +260,7 @@ void *storage_file_open(const char *filename)
             return NULL;
         }
     }
-    fat32_file_t *file = (fat32_file_t *)m_malloc(sizeof(fat32_file_t));
+    fat32_file_t *file = (fat32_file_t *)m_malloc_maybe(sizeof(fat32_file_t));
     if (!file)
     {
         PRINT("Failed to allocate file handle\n");
@@ -287,7 +287,7 @@ void *storage_file_write_open(const char *filename)
             return NULL;
         }
     }
-    fat32_file_t *file = (fat32_file_t *)m_malloc(sizeof(fat32_file_t));
+    fat32_file_t *file = (fat32_file_t *)m_malloc_maybe(sizeof(fat32_file_t));
     if (!file)
     {
         PRINT("Failed to allocate file handle\n");

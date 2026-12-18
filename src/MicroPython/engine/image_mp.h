@@ -23,6 +23,7 @@ extern "C"
         void *context; // Image* in C++
         bool freed;
         mp_obj_t size_obj;
+        bool owned;
     } image_mp_obj_t;
 
     extern const mp_obj_type_t image_mp_type;

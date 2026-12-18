@@ -2,7 +2,11 @@
 
 from micropython import const
 from picoware.system.colors import TFT_WHITE, TFT_BLACK
-from picoware.system.decorator import storage_required, wifi_required, server_settings_required
+from picoware.system.decorator import (
+    storage_required,
+    wifi_required,
+    server_settings_required,
+)
 
 from json import dumps as json_dumps
 
@@ -138,6 +142,7 @@ MAX_COMMENTS = const(20)  # Maximum number of comments per feed item
 
 _flip_social_run_instance = None
 
+
 class FlipSocialRun:
     """Class to manage the FlipSocial application"""
 
@@ -147,8 +152,12 @@ class FlipSocialRun:
         from picoware.system.settings import Settings
 
         _settings = Settings(view_manager.storage)
-        self.username = _settings.server_settings.get("username")  # username from storage
-        self.password = _settings.server_settings.get("password")  # password from storage
+        self.username = _settings.server_settings.get(
+            "username"
+        )  # username from storage
+        self.password = _settings.server_settings.get(
+            "password"
+        )  # password from storage
 
         self.comments_index: int = 0  # current comment index
         self.comment_is_valid: bool = False  # is the current comment valid
@@ -196,8 +205,8 @@ class FlipSocialRun:
         self.keyboard_ran: bool = False  # has the keyboard run at least once
         self.should_clear_screen: bool = True  # should clear the screen
 
-        self._loaded_data = None # cached loaded data
-        self.max_characters = 100 # maximum number of characters allowed in post    
+        self._loaded_data = None  # cached loaded data
+        self.max_characters = 100  # maximum number of characters allowed in post
 
     def __del__(self) -> None:
         if self.http:
@@ -306,16 +315,26 @@ class FlipSocialRun:
                                             )
                                         if self.comments_index < total_comments - 1:
                                             canvas._text(
-                                                canvas.size.x - canvas.len("Next >") - 1,
+                                                canvas.size.x
+                                                - canvas.len("Next >")
+                                                - 1,
                                                 navigation_y,
                                                 "Next >",
                                                 TFT_WHITE,
                                             )
 
                                         # Draw comment counter
-                                        counter_text = f"{self.comments_index + 1}/{total_comments}"
+                                        counter_text = "%d/%d" % (
+                                            self.comments_index + 1,
+                                            total_comments,
+                                        )
                                         text_vec_x, text_vec_y = canvas.scale(112, 10)
-                                        canvas._text(text_vec_x, text_vec_y, counter_text, TFT_WHITE)
+                                        canvas._text(
+                                            text_vec_x,
+                                            text_vec_y,
+                                            counter_text,
+                                            TFT_WHITE,
+                                        )
                                     else:
                                         self.comments_status = COMMENTS_PARSE_ERROR
                                         return
@@ -324,14 +343,31 @@ class FlipSocialRun:
                                     if self.comments_index > 0:
                                         self.comments_index -= 1
                             else:
-                                canvas._text(0, canvas.scale_y(10), "No comments found for this post.", TFT_WHITE)
-                                canvas._text(0, canvas.scale_y(60), "Be the first, click DOWN", TFT_WHITE)
+                                canvas._text(
+                                    0,
+                                    canvas.scale_y(10),
+                                    "No comments found for this post.",
+                                    TFT_WHITE,
+                                )
+                                canvas._text(
+                                    0,
+                                    canvas.scale_y(60),
+                                    "Be the first, click DOWN",
+                                    TFT_WHITE,
+                                )
                     except Exception as e:
-                        self.view_manager.log(f"Error parsing comments: {e}")
+                        self.view_manager.log("Error parsing comments: %s" % str(e))
                         self.comments_status = COMMENTS_PARSE_ERROR
                 else:
-                    canvas._text(0, canvas.scale_y(10), "No comments found for this post.", TFT_WHITE)
-                    canvas._text(0, canvas.scale_y(60), "Be the first, click DOWN", TFT_WHITE)
+                    canvas._text(
+                        0,
+                        canvas.scale_y(10),
+                        "No comments found for this post.",
+                        TFT_WHITE,
+                    )
+                    canvas._text(
+                        0, canvas.scale_y(60), "Be the first, click DOWN", TFT_WHITE
+                    )
         elif self.comments_status == COMMENTS_REQUEST_ERROR:
             line_height = canvas.font_size.y
             line_y = canvas.scale_y(10)
@@ -422,7 +458,9 @@ class FlipSocialRun:
             storage = self.view_manager.storage
             data = storage.deserialize("picoware/flip_social/explore.json")
             if data is None:
-                canvas._text(0, canvas.scale_x(30), "Failed to load explore data.", TFT_WHITE)
+                canvas._text(
+                    0, canvas.scale_x(30), "Failed to load explore data.", TFT_WHITE
+                )
                 self.explore_status = EXPLORE_PARSE_ERROR
                 return
             explore_users = []
@@ -431,7 +469,9 @@ class FlipSocialRun:
                     explore_users = data["users"]
             except Exception as e:
                 self.view_manager.log("Failed to parse explore data: {}".format(e))
-                canvas._text(0, canvas.scale_x(30), "Failed to parse explore data.", TFT_WHITE)
+                canvas._text(
+                    0, canvas.scale_x(30), "Failed to parse explore data.", TFT_WHITE
+                )
                 self.explore_status = EXPLORE_PARSE_ERROR
                 return
             if not explore_users:
@@ -528,7 +568,7 @@ class FlipSocialRun:
             canvas._text(text_vec_x, text_vec_y, username, TFT_WHITE)
         self.draw_feed_message(canvas, message, 0, canvas.scale_y(40))
         flip_message = "flip" if flip_count == 1 else "flips"
-        canvas._text(0, bottom_y, f"{flip_count} {flip_message}", TFT_WHITE)
+        canvas._text(0, bottom_y, "%d %s" % (flip_count, flip_message), TFT_WHITE)
         flip_status = "Unflip" if is_flipped else "Flip"
         _x = canvas.scale_x(110 if is_flipped else 115)
         canvas._text(_x, bottom_y, flip_status, TFT_WHITE)
@@ -544,7 +584,7 @@ class FlipSocialRun:
             _x = canvas.scale_x(170)
             canvas._text(_x, bottom_y, "Comment", TFT_WHITE)
             _x = canvas.scale_x(245)
-            canvas._text(_x, bottom_y, f"({comments})", TFT_WHITE)
+            canvas._text(_x, bottom_y, "(%s)" % comments, TFT_WHITE)
 
         else:
             # draw in bottom-right corner for comments
@@ -627,7 +667,7 @@ class FlipSocialRun:
                             else:
                                 self.feed_status = FEED_PARSE_ERROR
                 except Exception as e:
-                    self.view_manager.log(f"Error parsing feed: {e}")
+                    self.view_manager.log("Error parsing feed: %s" % str(e))
                     self.feed_status = FEED_PARSE_ERROR
 
         elif self.feed_status == FEED_REQUEST_ERROR:
@@ -687,7 +727,9 @@ class FlipSocialRun:
                                         "picoware/flip_social/feed.json", updated_data
                                     )
                         except Exception as e:
-                            self.view_manager.log(f"Error updating flip status: {e}")
+                            self.view_manager.log(
+                                "Error updating flip status: %s" % str(e)
+                            )
 
                     self.feed_status = FEED_SUCCESS
                 else:
@@ -855,16 +897,16 @@ class FlipSocialRun:
             content_top = top_pattern_y + canvas.scale_y(10)
             content_bottom = dot_y - canvas.scale_y(10)
             max_text_width = canvas.scale_x(270) - box_padding_x * 2
-            max_lines = max(1, (content_bottom - content_top - box_padding_y * 2) // line_height)
+            max_lines = max(
+                1, (content_bottom - content_top - box_padding_y * 2) // line_height
+            )
             item_lines = self._fit_text_lines(
                 canvas,
                 self._wrap_text(canvas, current_item, max_text_width),
                 max_lines,
                 max_text_width,
             )
-            item_width = max(
-                [canvas.len(line) for line in item_lines] or [0]
-            )
+            item_width = max([canvas.len(line) for line in item_lines] or [0])
             box_w = item_width + box_padding_x * 2
             box_x = (canvas.size.x - box_w) // 2
             text_height = len(item_lines) * line_height
@@ -883,10 +925,14 @@ class FlipSocialRun:
             # Draw navigation arrows
             if selected_index > 0:
                 _x = canvas.scale_x(5)
-                canvas._text(_x, box_y + (box_h - canvas.font_size.y) // 2, "<", TFT_WHITE)
+                canvas._text(
+                    _x, box_y + (box_h - canvas.font_size.y) // 2, "<", TFT_WHITE
+                )
             if selected_index < len(menu_items) - 1:
                 _x = canvas.size.x - canvas.scale_x(15)
-                canvas._text(_x, box_y + (box_h - canvas.font_size.y) // 2, ">", TFT_WHITE)
+                canvas._text(
+                    _x, box_y + (box_h - canvas.font_size.y) // 2, ">", TFT_WHITE
+                )
 
             # Draw indicator dots
             _dot_s = dot_size
@@ -898,13 +944,9 @@ class FlipSocialRun:
                 for i in range(len(menu_items)):
                     dot_x = dots_start_x + (i * _dot_spacing)
                     if i == selected_index:
-                        canvas._fill_rectangle(
-                            dot_x, _dot_y, _dot_s, _dot_s, TFT_WHITE
-                        )
+                        canvas._fill_rectangle(dot_x, _dot_y, _dot_s, _dot_s, TFT_WHITE)
                     else:
-                        canvas._rectangle(
-                            dot_x, _dot_y, _dot_s, _dot_s, TFT_WHITE
-                        )
+                        canvas._rectangle(dot_x, _dot_y, _dot_s, _dot_s, TFT_WHITE)
 
             # Draw decorative bottom pattern (full width)
             _dot_y += _dot_s + _dot_spacing
@@ -964,7 +1006,9 @@ class FlipSocialRun:
 
                                 # Draw underline for title
                                 _y += canvas.font_size.y
-                                canvas._line(title_x, _y, title_x + title_width, _y, TFT_WHITE)
+                                canvas._line(
+                                    title_x, _y, title_x + title_width, _y, TFT_WHITE
+                                )
 
                                 # Draw decorative horizontal pattern (full width)
                                 _decor_y = _y + canvas.scale_y(10)
@@ -982,7 +1026,11 @@ class FlipSocialRun:
                                 max_text_width = box_w - content_padding_x * 2
                                 max_lines = max(
                                     1,
-                                    (content_bottom - content_top - content_padding_y * 2)
+                                    (
+                                        content_bottom
+                                        - content_top
+                                        - content_padding_y * 2
+                                    )
                                     // line_height,
                                 )
                                 content_lines = self._fit_text_lines(
@@ -997,9 +1045,10 @@ class FlipSocialRun:
                                     text_height + content_padding_y * 2,
                                 )
                                 box_x = (SW - box_w) // 2
-                                box_y = content_top + (
-                                    content_bottom - content_top - box_h
-                                ) // 2
+                                box_y = (
+                                    content_top
+                                    + (content_bottom - content_top - box_h) // 2
+                                )
 
                                 # Draw message content box
                                 canvas._fill_rectangle(
@@ -1037,8 +1086,9 @@ class FlipSocialRun:
 
                                 # Message counter
                                 total_messages = len(convos)
-                                message_counter = (
-                                    f"{self.messages_index + 1}/{total_messages}"
+                                message_counter = "%d/%d" % (
+                                    self.messages_index + 1,
+                                    total_messages,
                                 )
                                 counter_width = canvas.len(message_counter)
                                 counter_x = (SW - counter_width) // 2
@@ -1058,7 +1108,7 @@ class FlipSocialRun:
                                 canvas._text(reply_x, _y, reply_text, TFT_WHITE)
 
                 except Exception as e:
-                    self.view_manager.log(f"Error parsing messages: {e}")
+                    self.view_manager.log("Error parsing messages: %s" % str(e))
                     self.messages_status = MESSAGES_PARSE_ERROR
 
         elif self.messages_status == MESSAGES_REQUEST_ERROR:
@@ -1147,20 +1197,28 @@ class FlipSocialRun:
         elif self.message_users_status == MESSAGE_USERS_SUCCESS:
             if self._loaded_data is None:
                 storage = self.view_manager.storage
-                self._loaded_data = storage.deserialize("picoware/flip_social/message_users.json")
+                self._loaded_data = storage.deserialize(
+                    "picoware/flip_social/message_users.json"
+                )
             if self._loaded_data is not None:
                 try:
-                    if "users" in self._loaded_data and isinstance(self._loaded_data["users"], list):
+                    if "users" in self._loaded_data and isinstance(
+                        self._loaded_data["users"], list
+                    ):
                         users = self._loaded_data["users"]
                         if users:
                             self.draw_menu(canvas, self.message_user_index, users)
                         else:
-                            canvas._text(0, canvas.scale_y(30), "No messages found.", TFT_WHITE)
+                            canvas._text(
+                                0, canvas.scale_y(30), "No messages found.", TFT_WHITE
+                            )
                 except Exception as e:
-                    self.view_manager.log(f"Error parsing message users: {e}")
+                    self.view_manager.log("Error parsing message users: %s" % str(e))
                     self.message_users_status = MESSAGE_USERS_PARSE_ERROR
             else:
-                canvas._text(0, canvas.scale_y(30), "Failed to load messages.", TFT_WHITE)
+                canvas._text(
+                    0, canvas.scale_y(30), "Failed to load messages.", TFT_WHITE
+                )
 
         elif self.message_users_status == MESSAGE_USERS_REQUEST_ERROR:
             line_height = canvas.font_size.y
@@ -1336,9 +1394,7 @@ class FlipSocialRun:
             for i in range(PROFILE_ELEMENT_MAX):
                 dot_x = dots_start_x + (i * _dot_spacing)
                 if i == self.current_profile_element:
-                    canvas._fill_rectangle(
-                        dot_x, _dot_y, _dot_s, _dot_s, TFT_WHITE
-                    )
+                    canvas._fill_rectangle(dot_x, _dot_y, _dot_s, _dot_s, TFT_WHITE)
                 else:
                     canvas._rectangle(dot_x, _dot_y, _dot_s, _dot_s, TFT_WHITE)
 
@@ -1348,7 +1404,7 @@ class FlipSocialRun:
                 canvas._pixel(i, _decor_y, TFT_WHITE)
 
         except Exception as e:
-            self.view_manager.log(f"Error parsing profile: {e}")
+            self.view_manager.log("Error parsing profile: %s" % str(e))
             canvas._text(0, canvas.scale_y(30), "Incomplete profile data.", TFT_WHITE)
 
     def draw_registration_view(self, canvas) -> None:
@@ -1442,7 +1498,9 @@ class FlipSocialRun:
 
         elif self.user_info_status == USER_INFO_CREDENTIALS_MISSING:
             canvas._text(0, canvas.scale_x(10), "Missing credentials!", TFT_WHITE)
-            canvas._text(0, canvas.scale_x(20), "Please update your username", TFT_WHITE)
+            canvas._text(
+                0, canvas.scale_x(20), "Please update your username", TFT_WHITE
+            )
             canvas._text(0, canvas.scale_x(30), "and password in settings.", TFT_WHITE)
 
         elif self.user_info_status == USER_INFO_REQUEST_ERROR:
@@ -1482,7 +1540,7 @@ class FlipSocialRun:
                 if 0 <= index < len(users):
                     return users[index]
         except Exception as e:
-            self.view_manager.log(f"Error parsing message user list: {e}")
+            self.view_manager.log("Error parsing message user list: %s" % str(e))
 
         return ""
 
@@ -1563,23 +1621,43 @@ class FlipSocialRun:
         storage = self.view_manager.storage
 
         if request_type == REQUEST_TYPE_LOGIN:
-            payload = '{"username":"' + self.username + '","password":"' + self.password + '"}'
+            payload = (
+                '{"username":"'
+                + self.username
+                + '","password":"'
+                + self.password
+                + '"}'
+            )
             if not self.http.post_async(
-                "https://www.jblanked.com/flipper/api/user/login/", json_dumps(payload), headers
+                "https://www.jblanked.com/flipper/api/user/login/",
+                json_dumps(payload),
+                headers,
             ):
                 self.view_manager.log(self.http.error)
                 self.login_status = LOGIN_REQUEST_ERROR
 
         elif request_type == REQUEST_TYPE_REGISTRATION:
-            payload = '{"username":"' + self.username + '","password":"' + self.password + '"}'
+            payload = (
+                '{"username":"'
+                + self.username
+                + '","password":"'
+                + self.password
+                + '"}'
+            )
             if not self.http.post_async(
-                "https://www.jblanked.com/flipper/api/user/register/", json_dumps(payload), headers
+                "https://www.jblanked.com/flipper/api/user/register/",
+                json_dumps(payload),
+                headers,
             ):
                 self.view_manager.log(self.http.error)
                 self.registration_status = REGISTRATION_REQUEST_ERROR
 
         elif request_type == REQUEST_TYPE_USER_INFO:
-            url = "https://www.jblanked.com/flipper/api/user/profile/" + self.username + "/"
+            url = (
+                "https://www.jblanked.com/flipper/api/user/profile/"
+                + self.username
+                + "/"
+            )
             if not self.http.get_async(url, headers):
                 self.view_manager.log(self.http.error)
                 self.user_info_status = USER_INFO_REQUEST_ERROR
@@ -1601,7 +1679,9 @@ class FlipSocialRun:
         elif request_type == REQUEST_TYPE_FLIP_POST:
             payload = {"username": self.username, "post_id": str(self.feed_item_id)}
             if not self.http.post_async(
-                "https://www.jblanked.com/flipper/api/feed/flip/", json_dumps(payload), headers
+                "https://www.jblanked.com/flipper/api/feed/flip/",
+                json_dumps(payload),
+                headers,
             ):
                 self.view_manager.log(self.http.error)
                 self.feed_status = FEED_REQUEST_ERROR
@@ -1676,7 +1756,11 @@ class FlipSocialRun:
                 self.messages_status = MESSAGES_PARSE_ERROR
                 return
 
-            url = "https://www.jblanked.com/flipper/api/messages/" + self.username + "/post/"
+            url = (
+                "https://www.jblanked.com/flipper/api/messages/"
+                + self.username
+                + "/post/"
+            )
             payload = {"receiver": message_user, "content": message}
             if not self.http.post_async(url, json_dumps(payload), headers):
                 self.view_manager.log(self.http.error)
@@ -1707,7 +1791,9 @@ class FlipSocialRun:
 
             payload = {"username": self.username, "content": user_message}
             if not self.http.post_async(
-                "https://www.jblanked.com/flipper/api/feed/post/", json_dumps(payload), headers
+                "https://www.jblanked.com/flipper/api/feed/post/",
+                json_dumps(payload),
+                headers,
             ):
                 self.view_manager.log(self.http.error)
                 self.post_status = POST_REQUEST_ERROR
@@ -1724,12 +1810,14 @@ class FlipSocialRun:
                 "post_id": str(self.feed_item_id),
             }
             if not self.http.post_async(
-                "https://www.jblanked.com/flipper/api/feed/comment/", json_dumps(payload), headers
+                "https://www.jblanked.com/flipper/api/feed/comment/",
+                json_dumps(payload),
+                headers,
             ):
                 self.view_manager.log(self.http.error)
                 self.comments_status = COMMENTS_REQUEST_ERROR
         else:
-            self.view_manager.log(f"Unknown request type: {request_type}")
+            self.view_manager.log("Unknown request type: %s" % str(request_type))
             self.login_status = LOGIN_REQUEST_ERROR
             self.registration_status = REGISTRATION_REQUEST_ERROR
             self.user_info_status = USER_INFO_REQUEST_ERROR
@@ -1774,9 +1862,8 @@ class FlipSocialRun:
             return
         draw = view_manager.draw
         self.update_draw(draw)
-        inp = view_manager.input_manager
-        self.update_input(inp.button)
-        inp.reset()
+        self.update_input(view_manager.button)
+        view_manager.reset_input()
         draw.swap()
 
     def stop(self, view_manager) -> None:
@@ -1934,7 +2021,6 @@ class FlipSocialRun:
                         if selected_post and keyboard:
                             keyboard.response = selected_post
                             self.post_status = POST_KEYBOARD
-    
 
         elif self.current_view == SOCIAL_VIEW_MESSAGE_USERS:
             if self.last_input == BUTTON_BACK:
@@ -2105,6 +2191,7 @@ class FlipSocialRun:
 
         self.last_input = -1
 
+
 @storage_required
 @wifi_required
 @server_settings_required
@@ -2115,7 +2202,9 @@ def start(view_manager) -> bool:
     kb.reset()
     view_manager.storage.mkdir("picoware/flip_social")
     _flip_social_run_instance = FlipSocialRun(view_manager)
-    return _flip_social_run_instance is not None and _flip_social_run_instance.start(view_manager)
+    return _flip_social_run_instance is not None and _flip_social_run_instance.start(
+        view_manager
+    )
 
 
 def run(view_manager) -> None:
@@ -2136,4 +2225,3 @@ def stop(view_manager) -> None:
         _flip_social_run_instance = None
 
     collect()
-    

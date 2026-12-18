@@ -5,7 +5,10 @@
 
 #include "py/mperrno.h"
 
-#if defined(PICOCALC) || defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(WAVESHARE_1_43) || defined(WAVESHARE_3_49) || defined(FLIPPER_ZERO) || defined(POOM)
+#if defined(PICOCALC_ESP32_P4)
+#define VIDEO_HAS_STORAGE 1
+#define VIDEO_HAS_JPEG 1
+#elif defined(PICOCALC) || defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(WAVESHARE_1_43) || defined(WAVESHARE_3_49) || defined(FLIPPER_ZERO) || defined(POOM)
 #define VIDEO_HAS_STORAGE 1
 #define VIDEO_HAS_JPEG 1
 #else
@@ -13,14 +16,18 @@
 #define VIDEO_HAS_JPEG 0
 #endif
 
-#if defined(PICOCALC) || defined(WAVESHARE_1_28) || defined(WAVESHARE_1_43) || defined(WAVESHARE_1_69) || defined(WAVESHARE_3_49)
+#if defined(PICOCALC) || defined(PICOCALC_ESP32_P4) || defined(WAVESHARE_1_28) || defined(WAVESHARE_1_43) || defined(WAVESHARE_1_69) || defined(WAVESHARE_3_49)
 #define VIDEO_HAS_AUDIO 1
 #else
 #define VIDEO_HAS_AUDIO 0
 #endif
 
 #if VIDEO_HAS_STORAGE
+#if defined(PICOCALC_ESP32_P4)
+#include "../PicoCalc/sd/storage.h"
+#else
 #include "../sd/storage.h"
+#endif
 #endif
 
 #include "../lcd/lcd_config.h"
@@ -196,7 +203,7 @@ static void *video_alloc_array(size_t count, size_t element_size)
     {
         return NULL;
     }
-    return m_malloc(count * element_size);
+    return m_malloc_maybe(count * element_size);
 }
 
 static bool video_mp4_next_atom(const uint8_t *data, size_t limit, size_t *cursor, video_mp4_atom_t *atom)
@@ -930,7 +937,7 @@ static int video_mp4_load(const char *path, video_mp4_movie_t *movie)
                 video_mp4_movie_clear(movie);
                 return VIDEO_ERROR_MEMORY;
             }
-            uint8_t *moov_data = m_malloc((size_t)atom_size);
+            uint8_t *moov_data = m_malloc_maybe((size_t)atom_size);
             if (!moov_data)
             {
                 video_mp4_movie_clear(movie);
@@ -991,7 +998,7 @@ static bool video_ensure_sample_buffer(video_mp_obj_t *self, size_t size)
     {
         return true;
     }
-    uint8_t *buffer = m_realloc(self->sample_buffer, size);
+    uint8_t *buffer = m_realloc_maybe(self->sample_buffer, size, true);
     if (!buffer)
     {
         return false;
@@ -1049,6 +1056,8 @@ static bool video_read_sample(video_mp_obj_t *self, video_mp4_track_t *track, ui
 
 static void video_stop_internal(video_mp_obj_t *self)
 {
+    if (!self)
+        return;
 #if VIDEO_HAS_AUDIO
     if (self->audio_stream_started)
     {
@@ -1118,7 +1127,7 @@ static int video_start_internal(video_mp_obj_t *self)
         return result;
     }
 
-    self->movie = m_malloc(sizeof(loaded_movie));
+    self->movie = m_malloc_maybe(sizeof(loaded_movie));
     if (!self->movie)
     {
         video_mp4_movie_clear(&loaded_movie);
@@ -1159,7 +1168,7 @@ static int video_start_internal(video_mp_obj_t *self)
     }
 #if VIDEO_HAS_JPEG
 #if defined(FLIPPER_ZERO)
-    self->jpeg_context = m_malloc(sizeof(JPEGIMAGE));
+    self->jpeg_context = m_malloc_maybe(sizeof(JPEGIMAGE));
 #else
     self->jpeg_context = jpegdec_context_alloc();
 #endif
@@ -1192,7 +1201,7 @@ static int video_start_internal(video_mp_obj_t *self)
         {
             audio_stop();
         }
-        video_audio_state_t *audio_state = m_malloc(sizeof(*audio_state));
+        video_audio_state_t *audio_state = m_malloc_maybe(sizeof(*audio_state));
         if (!audio_state)
         {
             video_stop_internal(self);
@@ -1201,7 +1210,7 @@ static int video_start_internal(video_mp_obj_t *self)
         }
         memset(audio_state, 0, sizeof(*audio_state));
         mp3dec_init(&audio_state->decoder);
-        audio_state->pcm = m_malloc(MINIMP3_MAX_SAMPLES_PER_FRAME * sizeof(*audio_state->pcm));
+        audio_state->pcm = m_malloc_maybe(MINIMP3_MAX_SAMPLES_PER_FRAME * sizeof(*audio_state->pcm));
         if (!audio_state->pcm)
         {
             m_free(audio_state);
@@ -1439,7 +1448,7 @@ mp_obj_t video_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw
         mp_raise_msg(&mp_type_RuntimeError, MP_ERROR_TEXT("scale must be 1, 0.5, 0.25, or 0.125"));
     }
 
-    self->path = m_malloc(path_length + 1);
+    self->path = m_malloc_maybe(path_length + 1);
     if (!self->path)
     {
         mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("not enough memory for video path"));
@@ -1460,7 +1469,8 @@ mp_obj_t video_mp_del(mp_obj_t self_in)
         return mp_const_none;
     video_stop_internal(self);
     video_release_sample_buffer(self);
-    m_free(self->path);
+    if (self->path)
+        m_free(self->path);
     self->path = NULL;
     return mp_const_none;
 }
@@ -1507,15 +1517,12 @@ void video_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
         }
         case MP_QSTR___del__:
             destination[0] = MP_OBJ_FROM_PTR(&video_mp_del_obj);
+            destination[1] = self_in;
             break;
         default:
             destination[1] = MP_OBJ_SENTINEL;
             break;
         };
-    }
-    else
-    {
-        destination[1] = MP_OBJ_SENTINEL;
     }
 }
 

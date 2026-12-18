@@ -1,5 +1,10 @@
 #include "battery.h"
 #include "hardware/gpio.h"
+#include "../../../log/log_mp.h"
+
+#ifndef PRINT
+#define PRINT(...) LOG_MESSAGE(__VA_ARGS__)
+#endif
 
 static bool initialized = false;
 
@@ -37,7 +42,7 @@ uint8_t battery_get_percentage()
 {
     if (!initialized)
     {
-        printf("Battery not initialized. Call battery_init() first.\n");
+        PRINT("Battery not initialized. Call battery_init() first.\n");
         return 0;
     }
     int voltage = battery_get_voltage();
@@ -54,7 +59,7 @@ int battery_get_voltage()
 {
     if (!initialized)
     {
-        printf("Battery not initialized. Call battery_init() first.\n");
+        PRINT("Battery not initialized. Call battery_init() first.\n");
         return 0;
     }
     static uint16_t result = 0;
@@ -84,7 +89,7 @@ uint16_t battery_read(void)
 {
     if (!initialized)
     {
-        printf("Battery not initialized. Call battery_init() first.\n");
+        PRINT("Battery not initialized. Call battery_init() first.\n");
         return 0;
     }
     uint16_t samples[BATTERY_ADC_SIZE];

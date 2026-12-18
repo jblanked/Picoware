@@ -73,8 +73,6 @@ def run(view_manager) -> None:
     """
     global gb, _file_browser, _state
 
-    button = view_manager.button
-
     if _state == STATE_BROWSER:
         if _file_browser is None:
             view_manager.back()
@@ -99,25 +97,20 @@ def run(view_manager) -> None:
                 return
 
             _state = STATE_PLAYING
-            view_manager.alert(
-                f"Starting game: {selected_path}. Press BACK to start (this may take a moment)..."
-            )
-            view_manager.draw.erase()
-            view_manager.draw.swap()
-            gb.start(selected_path)
+            if view_manager.alert(
+                "Starting game: %s. Press BACK to cancel, otherwise wait (this may take a moment...)"
+                % selected_path
+            ):
+                view_manager.draw.erase()
+                view_manager.draw.swap()
+                gb.start(selected_path)
+            else:
+                view_manager.back()
         return
 
-    # STATE_PLAYING
-    if button == 5:  # back
-        if gb is not None:
-            gb.stop()
-            del gb
-            gb = None
-        view_manager.back()
-        return
-
-    if gb is not None:
-        gb.run(button)
+    while gb is not None and gb.running:
+        gb.run()
+    view_manager.back()
 
 
 def stop(view_manager) -> None:

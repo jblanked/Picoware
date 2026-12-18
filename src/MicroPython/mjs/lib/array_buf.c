@@ -14,11 +14,12 @@ struct array_buf_hdr
 
 mjs_val_t mjs_mk_array_buf(struct mjs *mjs, const void *ptr, size_t len)
 {
-    struct array_buf_hdr *hdr = (struct array_buf_hdr *)m_malloc0(sizeof(*hdr));
+    struct array_buf_hdr *hdr = (struct array_buf_hdr *)m_malloc_maybe(sizeof(*hdr));
     if (hdr == NULL)
     {
         return MJS_UNDEFINED;
     }
+    memset(hdr, 0, sizeof(*hdr));
     hdr->magic = ARRAY_BUF_MAGIC;
     hdr->ptr = ptr;
     hdr->len = len;

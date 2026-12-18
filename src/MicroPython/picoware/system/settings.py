@@ -15,7 +15,7 @@ class Settings:
         
         """
         from picoware.system.buttons import BUTTON_BACK
-        from picoware.system.boards import BOARD_HAS_KEYBOARD
+        from picoware.system.boards import BOARD_HAS_KEYBOARD, BOARD_ID, BOARD_PICOCALC_ESP32_P4 
 
         self._storage = storage
         self._path = "picoware/settings/picoware.json"
@@ -28,7 +28,7 @@ class Settings:
             "gemini_api_key": "",
             "gmt_offset": 0,
             "jblanked_api_key": "",
-            "lcd_mode": 0,
+            "lcd_mode": 1 if BOARD_ID == BOARD_PICOCALC_ESP32_P4 else 0,
             "local_url": "http://127.0.0.1:8080/v1/chat/completions",
             "lvgl_mode": False,
             "mcp_servers": [],
@@ -53,7 +53,7 @@ class Settings:
                 "gemini_api_key": "",
                 "gmt_offset": int(self.__fetch_setting("picoware/settings/gmt_offset.json", "gmt_offset", 0)),
                 "jblanked_api_key": "",
-                "lcd_mode": 0,
+                "lcd_mode": 1 if BOARD_ID == BOARD_PICOCALC_ESP32_P4 else 0,
                 "local_api_key": "",
                 "local_url": "http://127.0.0.1:8080/v1/chat/completions",
                 "lvgl_mode": bool(self.__fetch_setting("picoware/settings/lvgl_mode.json", "lvgl_mode", False)),

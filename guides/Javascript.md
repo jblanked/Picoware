@@ -172,32 +172,22 @@ pin.value(); // 0
 
 ### input
 
-`import('input')` — button and keyboard input.
-
-**Properties** (read-only)
-
-| Name | Type | Description |
-|------|------|-------------|
-| `button` | number | Current button code |
-| `battery` | number | Battery level |
-| `wasCapitalized` | boolean | Shift was active |
+`import('input')` — button and keyboard input. Game loops read input themselves via the engine (see the Game Engine section).
 
 **Methods**
 
 | Name | Returns | Description |
 |------|---------|-------------|
-| `buttonToChar(code)` | string | Map button code to character |
-| `read()` | number | Blocking key read |
-| `readNonBlocking()` | number | Non-blocking key read (-1 if none) |
-| `reset()` | void | Reset input state |
+| `buttonToChar(code)` | string | Map a button code to a single character (`''` when unmapped) |
+| `read()` | number | Current button code (-1 if none pressed) |
 
 **Example** (`tests/js-input.py`):
 
 ```javascript
 let input = import('input');
-let code = input.button;
-let char = input.buttonToChar(code);
-input.reset();
+
+let char = input.buttonToChar(7);   // 'a'
+let code = input.read();            // -1 when no key is pressed
 ```
 
 ---
@@ -375,6 +365,12 @@ Color values must be hex strings (`'#FF0000'`) or raw numbers. Default color is 
 background is black (0x0000).
 
 Font sizes (optional last parameter): use `1` or omit for default.
+
+**Properties** (read-only)
+
+| Name | Type | Description |
+|------|------|-------------|
+| `size` | object | `{width, height}` — display size in pixels |
 
 **Methods**
 
@@ -660,13 +656,331 @@ modifiers (`BUTTON_CONTROL`, `BUTTON_ALT`, `BUTTON_CAPS_LOCK`, `BUTTON_DELETE`,
 let btns = import('buttons');
 let input = import('input');
 
-if (input.button === btns.BUTTON_A) {
+if (input.read() === btns.BUTTON_A) {
     log('A pressed');
 }
-if (input.button === btns.BUTTON_ENTER) {
+if (input.read() === btns.BUTTON_ENTER) {
     log('Enter pressed');
 }
 ```
+
+---
+
+### battery
+
+`import('battery')` — battery state.
+
+**Properties** (read-only)
+
+| Name | Type | Description |
+|------|------|-------------|
+| `percentage` | number | Battery percentage |
+| `hasVoltage` | boolean | Voltage reading is valid |
+| `voltage` | number | Battery voltage |
+
+---
+
+### Game Engine
+
+The game engine modules mirror the C++ Pico Game Engine: a `Game` owns levels and entities, an `Engine` runs the update/render loop, and sprites come from 2D `image`s or built/loaded 3D geometry (`sprite3d`, `triangle3d`). Conventions shared by all engine objects:
+
+- Vectors are plain `{x, y, z}` objects; colors accept hex strings (`'0xFFFF'`) or numbers.
+- Every object supports `get(name)` / `set(key, value)` where noted, plus a matching `destroy()` that must be called when done.
+- Unknown property names return `undefined` (or error on set).
+
+Typical flow (W/H come from `draw.size`, see `builds/MicroPython/scripts/engine-example.js` for full pixel data):
+
+```javascript
+let game = import('game', 'Example', { 'x': W, 'y': H, 'z': 0 }, '0x0000', '0xFFFF');
+let level = import('level', 'Example Level', { 'x': W, 'y': H, 'z': 0 }, game);
+let sprite = import('image', {'width': 20, 'height': 16}, true, bird_pixels);
+let player = import('entity', 'Player', 0, {'x': W / 2, 'y': H / 2, 'z': 0}, {'x': 20, 'y': 16, 'z': 0}, sprite, sprite_left, sprite_right);
+level.entityAdd(player);
+game.levelAdd(level);
+
+let engine = import('engine', game, 240, false);
+engine.runAsync(false);          // start the game and render one frame
+
+while (is_active) {
+    let button = game.get('input');   // last button code read by the engine, -1 if none
+    ...
+    player.set('position', p);
+    player.updatePosition();          // recompute AABB after moving
+    engine.runAsync(false);           // update + render one frame
+}
+
+engine.stop();                        // also frees the game
+engine.destroy();
+```
+
+---
+
+### game
+
+`import('game', name, size, [fgColor], [bgColor])` — create a Game. `size` is `{x, y, z}` (default 640×480×0); colors default to black. A game becomes active when started or when an engine runs it.
+
+**Properties via `game.get(name)`**
+
+| Name | Returns | Description |
+|------|---------|-------------|
+| `name` | string | Game name |
+| `size` | vector | `{x, y, z}` |
+| `position`, `oldPosition` | vector | Current / previous position |
+| `input` | number | Last button code read by the engine (-1 if none) |
+| `isActive` | boolean | Whether the game is active |
+| `camera` | Camera | Assigned camera object, undefined when none |
+| `currentLevel` | Level | Current level object, undefined when none |
+
+**Setters via `game.set(key, value)`**: `name`, `size`, `position`, `oldPosition`, `isActive`, `fgColor`, `bgColor`, `camera` (Camera object), `input`.
+
+**Methods**
+
+| Name | Returns | Description |
+|------|---------|-------------|
+| `levelAdd(level)` | boolean | Add a Level to the game |
+| `levelRemove(level)` | boolean | Remove a Level from the game |
+| `levelSwitch(indexOrName)` | void | Switch levels by index or name |
+| `start()`, `stop()` | boolean | Activate / deactivate the game |
+| `render()`, `update()` | boolean | Render or update one frame manually |
+| `destroy()` | void | Free the Game |
+
+**Example** (`tests/js-engine-game.py`):
+
+```javascript
+let game = import('game', 'arena', {'x': 320, 'y': 240, 'z': 0}, '0x0000', '0xFFFF');
+let level = import('level', 'dungeon', {'x': 320, 'y': 240, 'z': 0}, game);
+game.levelAdd(level);
+game.start();
+log(game.get('isActive'));    // true
+game.destroy();
+```
+
+---
+
+### level
+
+`import('level', name, size, [game])` — create a Level. Passing `game` associates the level with that game; otherwise add it later with `game.levelAdd()`.
+
+**Properties via `level.get(name)`**
+
+| Name | Returns | Description |
+|------|---------|-------------|
+| `name` | string | Level name |
+| `size` | vector | `{x, y, z}` |
+| `entityCount` | number | Number of entities in the level |
+| `lightDirection` | vector | Normalized light direction |
+| `shadowColor` | number | Shadow color (number) |
+| `isClearAllowed` | boolean | Whether clearing is allowed |
+| `get('entity', index)` | Entity | Entity at an index, undefined when out of range |
+
+**Setters via `level.set(key, value)`**: `name`, `size`, `lightDirection`, `shadowColor`, `clearAllowed`.
+
+**Methods**
+
+| Name | Returns | Description |
+|------|---------|-------------|
+| `entityAdd(entity)` | void | Add an entity to the level |
+| `entityRemove(entity)` | void | Remove an entity from the level |
+| `hasCollided(entity)` | boolean | Whether the entity has collided with anything in the level |
+| `clear()` | void | Remove all entities |
+| `destroy()` | void | Free the Level |
+
+**Example** (`tests/js-engine-level.py`):
+
+```javascript
+let game = import('game', 'test');
+let level = import('level', 'main', {'x': 320, 'y': 240, 'z': 0}, game);
+let entity = import('entity', 'hero', 0, {'x': 10, 'y': 20, 'z': 0}, {'x': 8, 'y': 8, 'z': 2});
+
+level.entityAdd(entity);
+game.levelAdd(level);
+log(level.get('entityCount'));   // 1
+```
+
+---
+
+### entity
+
+`import('entity', name, type, position, size, [spriteData], [spriteLeftData], [spriteRightData], [sprite3DType], [sprite3DColor])` — create an Entity. `type` uses the constants below; sprite arguments are `image` objects (left/right sprites enable directional animation). Default size is 64×64×0.
+
+Constants attached to every entity object:
+
+- Types: `ENTITY_PLAYER` (0), `ENTITY_ENEMY` (1), `ENTITY_ICON` (2), `ENTITY_NPC` (3), `ENTITY_3D_SPRITE` (4)
+- States: `ENTITY_IDLE`, `ENTITY_MOVING`, `ENTITY_MOVING_TO_START`, `ENTITY_MOVING_TO_END`, `ENTITY_ATTACKING`, `ENTITY_ATTACKED`, `ENTITY_DEAD` (0–6)
+- 3D sprites: `SPRITE_3D_NONE` (0), `SPRITE_3D_HUMANOID`, `SPRITE_3D_TREE`, `SPRITE_3D_HOUSE`, `SPRITE_3D_PILLAR`, `SPRITE_3D_CUSTOM` (0–5)
+
+**Properties via `entity.get(name)`**
+
+| Name | Returns | Description |
+|------|---------|-------------|
+| `name`, `type`, `state` | string / number | Name, entity type, state |
+| `position`, `oldPosition` | vector | Current / previous position |
+| `size` | vector | `{x, y, z}` sprite size |
+| `direction`, `plane` | vector | Facing direction and plane |
+| `startPosition`, `endPosition` | vector | Patrol endpoints |
+| `aabbMin`, `aabbMax` | vector | Collision bounding box |
+| `is8bit` | boolean | Sprite pixel format is 8-bit |
+| `isActive`, `isVisible`, `isPlayer` | boolean | State flags |
+| `aabbDirty`, `moved`, `hasChangedPosition` | boolean | Change flags |
+| `has3DSprite` | boolean | Has a 3D sprite assigned |
+| `moveTimer`, `elapsedMoveTimer` | number | Movement timers (seconds) |
+| `radius`, `speed` | number | Collision radius, movement speed |
+| `attackTimer`, `elapsedAttackTimer` | number | Attack timers (seconds) |
+| `strength`, `health`, `maxHealth`, `level`, `healthRegen` | number | Combat stats |
+| `spriteRotation`, `spriteScale` | number | 3D sprite rotation / scale |
+| `sprite3DType`, `billboardPose`, `billboardWorldHeight` | number | 3D sprite mode, billboard pose, world height |
+| `sprite3D` | Sprite3D | Assigned 3D sprite object, undefined when none |
+
+**Setters via `entity.set(key, value)`**: `name`, `position`, `oldPosition`, `direction`, `plane`, `startPosition`, `endPosition`, `aabbMin`, `aabbMax`, `size`, `isActive`, `isVisible`, `isPlayer`, `moveTimer`, `elapsedMoveTimer`, `radius`, `speed`, `attackTimer`, `elapsedAttackTimer`, `strength`, `health`, `maxHealth`, `level`, `xp`, `healthRegen`, `elapsedHealthRegen`, `state`, `type`, `sprite3DType`, `rotation`, `scale` (3D sprite), `billboardPose`, `billboardWorldHeight`, `sprite3D` (Sprite3D object).
+
+**Methods**
+
+| Name | Returns | Description |
+|------|---------|-------------|
+| `updatePosition()` | void | Recompute the collision AABB after moving the entity |
+| `destroy()` | void | Free the Entity |
+
+**Example** (`tests/js-engine-level.py`):
+
+```javascript
+let entity = import('entity', 'hero', 0, {'x': 10, 'y': 20, 'z': 0}, {'x': 8, 'y': 8, 'z': 2});
+let p = entity.get('position');
+p.x += 5;
+entity.set('position', p);
+entity.updatePosition();
+```
+
+---
+
+### image
+
+`import('image', size, is8bit, [data], [path], [mask])` — create a 2D image. `size` is `{width, height}` (max 1024), `is8bit` selects the pixel format. Provide pixel values in `data` (array of numbers or hex strings like `'0x1F'`) or load from SD with `path`; `mask` adds a per-pixel mask (requires 8-bit + data).
+
+**Properties via `image.get(name)`**
+
+| Name | Returns | Description |
+|------|---------|-------------|
+| `width`, `height` | number | Image dimensions in pixels |
+| `size` | object | `{width, height}` |
+| `dataSize`, `maskSize` | number | Pixel / mask data size in bytes |
+| `hasMask` | boolean | Whether a mask is attached |
+| `data`, `mask` | array buffer | Pixel and mask data (mask undefined when absent) |
+
+**Methods**: `destroy()` — free the Image.
+
+**Example** (`tests/js-engine-image.py`):
+
+```javascript
+let image = import('image', {'width': 20, 'height': 16}, true, bird_pixels);
+log(image.get('hasMask'));   // false
+image.destroy();
+```
+
+---
+
+### triangle3d
+
+`import('triangle3d', {x1, y1, z1, x2, y2, z2, x3, y3, z3, [color], [wireframe]})` — create a 3D triangle from nine corner coordinates.
+
+**Properties via `get(name)` / settable with `set(key, value)`**: `x1`–`z3` (number), `color` (number), `wireframe` (boolean).
+
+**Methods**: `destroy()` — free the Triangle3D.
+
+**Example** (`tests/js-engine-triangle3d.py`):
+
+```javascript
+let tri = import('triangle3d', {'x1': 0, 'y1': 0, 'z1': 0, 'x2': 1, 'y2': 0, 'z2': 0, 'x3': 0, 'y3': 1, 'z3': 0});
+tri.set('color', 0xFF00);
+tri.destroy();
+```
+
+---
+
+### sprite3d
+
+`import('sprite3d', [psramAllowed])` — create a 3D sprite mesh built from triangles (default PSRAM placement follows the engine setting).
+
+**Properties via `sprite3d.get(name)`**: `position`, `rotation`, `scale`, `type`, `triangleCount`, `active`; `get('triangle', index)` returns a Triangle3D object, undefined when invalid.
+
+**Setters via `sprite3d.set(key, value)`**: `active` (boolean), `position` (`{x, y, z}`), `rotation` (float), `scale` (float), `wireframe` (boolean).
+
+**Methods**
+
+| Name | Returns | Description |
+|------|---------|-------------|
+| `addTriangle(x1..z3, [color], [wireframe])` | boolean | Append a triangle to the mesh |
+| `updateTriangle(index, x1..z3, [color], [wireframe])` | boolean | Replace one triangle |
+| `clearTriangles()` | void | Remove all triangles |
+| `reserveTriangles(count)` | boolean | Preallocate room for `count` triangles |
+| `bakeTransform()` | void | Bake the current transform into the vertices |
+| `fromPath(path, [wireframe])` | boolean | Load mesh from an SD file (wireframe defaults true) |
+| `toPath(path)` | boolean | Save mesh to an SD file |
+| `createHumanoid([height], [color])` | void | Built-in humanoid (default height 1.8) |
+| `createTree([height], [color])` | void | Built-in tree (default height 2.0) |
+| `createHouse([width], [height], [color])` | void | Built-in house (defaults 2.0 × 2.5) |
+| `createPillar([height], [radius], [color])` | void | Built-in pillar (defaults height 3.0, radius 0.3) |
+| `createWall(x, y, z, [width], [height], [depth], [color])` | void | Wall at a position (defaults 4 × 1.5 × 0.2) |
+| `createCube(x, y, z, w, h, d, color)` | void | Cube at a position |
+| `createCylinder(x, y, z, r, height, [segments], color)` | void | Cylinder (default 16 segments) |
+| `createSphere(x, y, z, r, [segments], color)` | void | Sphere (default 16 segments) |
+| `createTriangularPrism(x, y, z, w, h, d, color)` | void | Triangular prism |
+| `destroy()` | void | Free the Sprite3D |
+
+**Example** (`tests/js-engine-sprite3d.py`):
+
+```javascript
+let sprite = import('sprite3d');
+sprite.createTree();
+log(sprite.get('triangleCount'));   // > 0
+sprite.set('position', {'x': 1, 'y': 2, 'z': 3});
+sprite.destroy();
+```
+
+---
+
+### billboard
+
+`import('billboard')` — create an empty billboard (camera-facing sprite sheet). Only `set` is exposed.
+
+**Setters via `billboard.set(name, ...)`**:
+
+- `'counts'` with `(directions, poses)` — number of directions and poses
+- `'directionPose'` with `{direction, pose, width, height, pixels, mask}` — one direction/pose frame
+
+**Methods**: `destroy()` — free the Billboard.
+
+---
+
+### camera
+
+`import('camera', [position], [direction], [plane], [height], [distance], [perspective])` — create a 3D camera. If `position` is given, `direction` and `plane` must also be `{x, y, z}` objects. Assign to a game with `game.set('camera', camera)` (read back via `game.get('camera')`).
+
+**Properties via `camera.get(name)` / settable with `set(key, value)`**: `position`, `direction`, `plane` (vectors), `height`, `distance` (floats), `perspective` (int).
+
+**Methods**: `destroy()` — free the Camera.
+
+---
+
+### engine
+
+`import('engine', game, [fps], [clamp])` — create an Engine that drives a Game. The Game must exist first; `fps` defaults to 30 and must be positive; `clamp` keeps rendering inside the game bounds (default false).
+
+**Properties via `engine.get(name)`**: `game` → Game object, `clamp` → boolean, `input` → number.
+
+**Setters via `engine.set(key, value)`**: `clamp` (boolean), `input` (number).
+
+**Methods**
+
+| Name | Returns | Description |
+|------|---------|-------------|
+| `run()` | void | Blocking loop: update and render at fps until stopped |
+| `runAsync([shouldDelay])` | void | One iteration: start the game if inactive, read input, update, render. `shouldDelay` (default false) paces to fps |
+| `stop()` | void | Stop the engine; also frees the game |
+| `setClamp(clamp)` | void | Toggle rendering clamp |
+| `updateGameInput(input)` | void | Feed a button code into the game |
+| `destroy()` | void | Free the Engine |
+
+**Example**: see `builds/MicroPython/scripts/engine-example.js` and the Game Engine overview above.
 
 ---
 

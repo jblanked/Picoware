@@ -13,7 +13,9 @@
 
 const mp_obj_type_t textbox_mp_type;
 
-#if defined(WAVESHARE_1_43) || defined(WAVESHARE_3_49) || defined(PICOCALC) || defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM)
+#if defined(PICOCALC_ESP32_P4)
+#include "../PicoCalc/sd/storage.h"
+#elif defined(WAVESHARE_1_43) || defined(WAVESHARE_3_49) || defined(PICOCALC) || defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM)
 #include "../sd/storage.h"
 #elif defined(FLIPPER_ZERO)
 #include "../Flipper/sd/storage.h"
@@ -247,7 +249,9 @@ static void textbox_display(textbox_mp_obj_t *self)
     uint16_t text_x = 1;
 
     // Render each visible line
-    char *line_buf = (char *)m_malloc(256); // temporary buffer for one line (max 255 chars + null terminator)
+    char *line_buf = (char *)m_malloc_maybe(256); // temporary buffer for one line (max 255 chars + null terminator)
+    if (!line_buf)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Memory allocation failed"));
     for (uint16_t i = first; i < last; i++)
     {
         uint32_t s = self->lines[i].start;
@@ -665,7 +669,7 @@ static MP_DEFINE_CONST_FUN_OBJ_1(textbox_mp_delete_char_obj, textbox_mp_delete_c
 mp_obj_t textbox_mp_load_file(mp_obj_t self_in, mp_obj_t filename)
 {
     const char *fn = mp_obj_str_get_str(filename);
-#if defined(WAVESHARE_1_43) || defined(WAVESHARE_3_49) || defined(PICOCALC) || defined(CARDPUTER) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM)
+#if defined(WAVESHARE_1_43) || defined(WAVESHARE_3_49) || defined(PICOCALC) || defined(PICOCALC_ESP32_P4) || defined(CARDPUTER) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM)
     textbox_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
     size_t file_size = storage_file_size(fn);
     size_t new_capacity = file_size + 1;
@@ -743,6 +747,7 @@ void textbox_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
             break;
         case MP_QSTR___del__:
             destination[0] = MP_OBJ_FROM_PTR(&textbox_mp_del_obj);
+            destination[1] = self_in;
             break;
         default:
             destination[1] = MP_OBJ_SENTINEL;

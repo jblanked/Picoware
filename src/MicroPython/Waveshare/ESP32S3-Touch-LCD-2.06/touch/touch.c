@@ -12,6 +12,11 @@
 #include <rom/ets_sys.h>          // ESP ROM system functions (e.g., delay)
 #include "driver/i2c_master.h"    // ESP-IDF I2C master driver API
 #include "touch.h"                // Include the display BSP header
+#include "../../../log/log_mp.h"
+
+#ifndef PRINT
+#define PRINT(...) LOG_MESSAGE(__VA_ARGS__)
+#endif
 
 static esp_lcd_touch_handle_t tp = NULL;              // Handle for the GT911 touch panel
 static esp_lcd_panel_io_handle_t tp_io_handle = NULL; // Handle for I2C panel I/O
@@ -98,7 +103,7 @@ bool touch_init(void)
     }
     if (i2c_err != ESP_OK)
     {
-        printf("touch: I2C initialization failed, %s\n", esp_err_to_name(i2c_err));
+        PRINT("touch: I2C initialization failed, %s\n", esp_err_to_name(i2c_err));
         return false;
     }
 
@@ -127,7 +132,7 @@ bool touch_init(void)
     const esp_err_t io_err = esp_lcd_new_panel_io_i2c((i2c_master_bus_handle_t)i2c_bus_handle, &io_config, &tp_io_handle);
     if (io_err != ESP_OK)
     {
-        printf("touch: Failed to create I2C panel IO, %s\n", esp_err_to_name(io_err));
+        PRINT("touch: Failed to create I2C panel IO, %s\n", esp_err_to_name(io_err));
         return false;
     }
 
@@ -135,7 +140,7 @@ bool touch_init(void)
     const esp_err_t touch_err = esp_lcd_touch_new_i2c_ft5x06(tp_io_handle, &tp_cfg, &tp);
     if (touch_err != ESP_OK)
     {
-        printf("touch: Failed to initialize touch, %s\n", esp_err_to_name(touch_err));
+        PRINT("touch: Failed to initialize touch, %s\n", esp_err_to_name(touch_err));
         return false;
     }
 
@@ -154,7 +159,7 @@ bool touch_read(void)
     last_read_err = esp_lcd_touch_read_data(tp);
     if (last_read_err != ESP_OK)
     {
-        printf("touch: GT911 read error, %s\n", esp_err_to_name(last_read_err));
+        PRINT("touch: GT911 read error, %s\n", esp_err_to_name(last_read_err));
         return false;
     }
 

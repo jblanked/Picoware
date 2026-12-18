@@ -1,4 +1,5 @@
 #include "triangle3d_mp.h"
+#include "pico-game-engine/engine_config.hpp"
 #include "pico-game-engine/engine/triangle3d.hpp"
 
 static inline Triangle3D *triangle3d_get_context(triangle3d_mp_obj_t *self)
@@ -10,7 +11,9 @@ mp_obj_t triangle3d_mp_init(void *context)
 {
     triangle3d_mp_obj_t *self = mp_obj_malloc_with_finaliser(triangle3d_mp_obj_t, &triangle3d_mp_type);
     self->base.type = &triangle3d_mp_type;
-    self->context = context ? context : new Triangle3D();
+    self->context = context ? context : ENGINE_MEM_NEW Triangle3D();
+    if (!self->context)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Failed to allocate Triangle3D"));
     self->freed = false;
     return MP_OBJ_FROM_PTR(self);
 }
@@ -51,7 +54,9 @@ mp_obj_t triangle3d_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t
     mp_arg_check_num(n_args, n_kw, 0, 11, true);
     triangle3d_mp_obj_t *self = mp_obj_malloc_with_finaliser(triangle3d_mp_obj_t, &triangle3d_mp_type);
     self->base.type = &triangle3d_mp_type;
-    self->context = new Triangle3D();
+    self->context = ENGINE_MEM_NEW Triangle3D();
+    if (!self->context)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Failed to allocate Triangle3D"));
     Triangle3D *ctx = triangle3d_get_context(self);
     ctx->x1 = n_args > 0 ? mp_obj_get_float(args[0]) : 0.0f;
     ctx->y1 = n_args > 1 ? mp_obj_get_float(args[1]) : 0.0f;
@@ -64,6 +69,7 @@ mp_obj_t triangle3d_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t
     ctx->z3 = n_args > 8 ? mp_obj_get_float(args[8]) : 0.0f;
     ctx->color = n_args > 9 ? static_cast<uint16_t>(mp_obj_get_int(args[9])) : 0x0000;
     ctx->wireframe = n_args > 10 ? mp_obj_is_true(args[10]) : false;
+    self->freed = false;
     return MP_OBJ_FROM_PTR(self);
 }
 
@@ -72,13 +78,12 @@ mp_obj_t triangle3d_mp_del(mp_obj_t self_in)
     triangle3d_mp_obj_t *self = static_cast<triangle3d_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     if (!self)
         return mp_const_none;
-    if (self->freed)
-    {
-        return mp_const_none;
-    }
     Triangle3D *ctx = triangle3d_get_context(self);
     if (ctx)
-        delete ctx;
+    {
+        ENGINE_MEM_DELETE ctx;
+        ctx = nullptr;
+    }
     self->context = nullptr;
     self->freed = true;
     return mp_const_none;
@@ -88,10 +93,6 @@ static MP_DEFINE_CONST_FUN_OBJ_1(triangle3d_mp_del_obj, triangle3d_mp_del);
 void triangle3d_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
 {
     triangle3d_mp_obj_t *self = static_cast<triangle3d_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (self->freed)
-    {
-        return;
-    }
     if (destination[0] == MP_OBJ_NULL)
     {
         // Load attributes
@@ -133,6 +134,7 @@ void triangle3d_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
             break;
         case MP_QSTR___del__:
             destination[0] = MP_OBJ_FROM_PTR(&triangle3d_mp_del_obj);
+            destination[1] = self_in;
             break;
         default:
             destination[1] = MP_OBJ_SENTINEL;
@@ -199,10 +201,9 @@ mp_obj_t triangle3d_mp_is_facing_camera(mp_obj_t self_in, mp_obj_t camera_pos_ve
 {
     triangle3d_mp_obj_t *self = static_cast<triangle3d_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     Triangle3D *ctx = triangle3d_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(camera_pos_vector, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(camera_pos_vector));
+    if (!vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
     return mp_obj_new_bool(ctx->isFacingCamera(Vector(vec->x, vec->y, vec->z, vec->integer)));
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(triangle3d_mp_is_facing_camera_obj, triangle3d_mp_is_facing_camera);

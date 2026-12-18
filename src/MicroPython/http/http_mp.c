@@ -22,7 +22,7 @@ Source: https://github.com/jblanked/Picoware
 #if defined(WAVESHARE_1_43) || defined(WAVESHARE_3_49) || defined(PICOCALC)
 #include "../sd/fat32.h"
 #define SD_AVAILABLE 1
-#elif defined(CARDPUTER) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM) || defined(WAVESHARE_C6_2_06)
+#elif defined(CARDPUTER) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM) || defined(WAVESHARE_C6_2_06) || defined(PICOCALC_ESP32_P4)
 /* Cardputer and Pancake use POSIX VFS */
 #include <stdio.h>
 #define SD_AVAILABLE 1
@@ -30,7 +30,7 @@ Source: https://github.com/jblanked/Picoware
 #define SD_AVAILABLE 0
 #endif
 
-#if defined(CARDPUTER) || (MICROPY_PY_LWIP && !defined(NO_QSTR)) || defined(WAVESHARE_2_06) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM) || defined(WAVESHARE_C6_2_06)
+#if defined(CARDPUTER) || (MICROPY_PY_LWIP && !defined(NO_QSTR)) || defined(WAVESHARE_2_06) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM) || defined(WAVESHARE_C6_2_06) || defined(PICOCALC_ESP32_P4)
 /* URL / HTTP parsing helpers */
 
 static bool parse_url(const char *url,
@@ -63,7 +63,7 @@ static bool parse_url(const char *url,
     if (colon)
     {
         size_t name_len = (size_t)(colon - p);
-        *hostname_out = (char *)m_malloc(name_len + 1);
+        *hostname_out = (char *)m_malloc_maybe(name_len + 1);
         if (!*hostname_out)
             return false;
         memcpy(*hostname_out, p, name_len);
@@ -72,7 +72,7 @@ static bool parse_url(const char *url,
     }
     else
     {
-        *hostname_out = (char *)m_malloc(host_len + 1);
+        *hostname_out = (char *)m_malloc_maybe(host_len + 1);
         if (!*hostname_out)
             return false;
         memcpy(*hostname_out, p, host_len);
@@ -82,7 +82,7 @@ static bool parse_url(const char *url,
     if (slash)
     {
         size_t path_len = strlen(slash);
-        *path_out = (char *)m_malloc(path_len + 1);
+        *path_out = (char *)m_malloc_maybe(path_len + 1);
         if (!*path_out)
         {
             m_free(*hostname_out);
@@ -94,7 +94,7 @@ static bool parse_url(const char *url,
     }
     else
     {
-        *path_out = (char *)m_malloc(2);
+        *path_out = (char *)m_malloc_maybe(2);
         if (!*path_out)
         {
             m_free(*hostname_out);
@@ -133,7 +133,7 @@ static const char *find_body(const char *resp, size_t len, size_t *body_len)
 
 static char *decode_chunked(const char *body, size_t body_len, size_t *out_len)
 {
-    char *decoded = (char *)m_malloc(body_len + 1);
+    char *decoded = (char *)m_malloc_maybe(body_len + 1);
     if (!decoded)
         return NULL;
 
@@ -197,7 +197,7 @@ static bool header_contains(const char *headers, size_t hdr_len, const char *nee
 }
 #endif
 
-#if (MICROPY_PY_LWIP && !defined(NO_QSTR)) || defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM) || defined(WAVESHARE_C6_2_06)
+#if (MICROPY_PY_LWIP && !defined(NO_QSTR)) || defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM) || defined(WAVESHARE_C6_2_06) || defined(PICOCALC_ESP32_P4)
 
 static bool header_name_is(const char *name, size_t len, const char *needle)
 {
@@ -866,7 +866,7 @@ bool http_send_request(const char *url, const char *method,
         return false;
     }
 
-    MP_STATE_PORT(http_state_ptr) = m_malloc0(sizeof(http_state_t));
+    MP_STATE_PORT(http_state_ptr) = m_malloc_maybe(sizeof(http_state_t));
     if (!s_state)
     {
         m_free(hostname);
@@ -874,6 +874,7 @@ bool http_send_request(const char *url, const char *method,
         PRINT("HTTP: state alloc failed\n");
         return false;
     }
+    memset(s_state, 0, sizeof(http_state_t));
 
     s_state->hostname = hostname;
     s_state->port = port;
@@ -911,7 +912,7 @@ bool http_send_request(const char *url, const char *method,
     size_t req_cap = method_len + path_len + host_len +
                      headers_len + payload_len + 512;
 
-    s_state->request_buf = (char *)m_malloc(req_cap);
+    s_state->request_buf = (char *)m_malloc_maybe(req_cap);
     if (!s_state->request_buf)
     {
         m_free(path);
@@ -1109,7 +1110,7 @@ bool http_is_finished(void)
         }
 
         size_t total_len = s_state->response_pbuf->tot_len;
-        char *raw = (char *)m_malloc(total_len + 1);
+        char *raw = (char *)m_malloc_maybe(total_len + 1);
         if (!raw)
         {
             PRINT("HTTP: file download alloc failed\n");
@@ -1198,7 +1199,7 @@ bool http_get_http_response(char *buffer, size_t buffer_size)
 
     /* Flatten pbuf chain */
     size_t total_len = s_state->response_pbuf->tot_len;
-    char *raw = (char *)m_malloc(total_len + 1);
+    char *raw = (char *)m_malloc_maybe(total_len + 1);
     if (!raw)
     {
         http_free_state();
@@ -1266,7 +1267,7 @@ bool http_file_download(const char *url, const char *destination_path)
     }
 
     size_t path_len = strlen(destination_path);
-    s_state->destination_path = (char *)m_malloc(path_len + 1);
+    s_state->destination_path = (char *)m_malloc_maybe(path_len + 1);
     if (!s_state->destination_path)
     {
         PRINT("HTTP: destination_path alloc failed\n");
@@ -1280,7 +1281,7 @@ bool http_file_download(const char *url, const char *destination_path)
 }
 
 /* Cardputer and Pancake BSD sockets + FreeRTOS */
-#elif defined(CARDPUTER) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM)
+#elif defined(CARDPUTER) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM) || defined(PICOCALC_ESP32_P4)
 
 #include "lwip/sockets.h"
 #include "lwip/netdb.h"
@@ -1875,13 +1876,14 @@ bool http_send_request(const char *url, const char *method,
     }
 
     MP_STATE_PORT(http_state_ptr) =
-        (http_state_cardputer_t *)m_malloc0(sizeof(http_state_cardputer_t));
+        (http_state_cardputer_t *)m_malloc_maybe(sizeof(http_state_cardputer_t));
     if (!s_state)
     {
         m_free(hostname);
         m_free(path);
         return false;
     }
+    memset(s_state, 0, sizeof(http_state_cardputer_t));
 
     s_state->hostname = hostname;
     s_state->port = port;
@@ -1910,7 +1912,7 @@ bool http_send_request(const char *url, const char *method,
         headers_is_json_object = (*h == '{');
     }
 
-    s_state->request_buf = (char *)m_malloc(req_cap);
+    s_state->request_buf = (char *)m_malloc_maybe(req_cap);
     if (!s_state->request_buf)
     {
         m_free(path);
@@ -2213,7 +2215,7 @@ bool http_file_download(const char *url, const char *destination_path)
     }
 
     size_t path_len = strlen(destination_path);
-    s_state->destination_path = (char *)m_malloc(path_len + 1);
+    s_state->destination_path = (char *)m_malloc_maybe(path_len + 1);
     if (!s_state->destination_path)
     {
         http_free_state();

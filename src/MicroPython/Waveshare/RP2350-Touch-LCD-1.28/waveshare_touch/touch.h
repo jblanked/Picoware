@@ -81,8 +81,8 @@ typedef enum
 
 typedef struct
 {
-	uint8_t x;
-	uint8_t y;
+	uint16_t x;
+	uint16_t y;
 } TouchVector;
 
 #ifdef __cplusplus
@@ -100,6 +100,12 @@ extern "C"
 	void touch_reset();
 	void touch_set_callback(gpio_irq_callback_t callback);
 	void touch_write(uint8_t reg, uint8_t value);
+
+	void touch_mp_deinit(void);
+	bool touch_mp_init(void);
+	int touch_mp_read(void);
+
+	void touch_mp_point(uint16_t *x, uint16_t *y);
 
 #ifdef __cplusplus
 }

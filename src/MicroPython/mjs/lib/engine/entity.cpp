@@ -480,7 +480,7 @@ void entity_set(struct mjs *mjs)
         const char *s = mjs_get_string(mjs, &v, &str_len);
         if (s)
         {
-            char *buf = (char *)m_malloc(str_len + 1);
+            char *buf = (char *)m_malloc_maybe(str_len + 1);
             if (buf)
             {
                 memcpy(buf, s, str_len + 1);
@@ -570,7 +570,7 @@ void entity_create(struct mjs *mjs, mjs_val_t *entity_obj)
                               ? (int)mjs_get_int(mjs, mjs_arg(mjs, 9))
                               : 0;
 
-    char *name_buf = (char *)m_malloc(256);
+    char *name_buf = (char *)m_malloc_maybe(256);
     if (!name_buf)
     {
         mjs_prepend_errorf(mjs, MJS_INTERNAL_ERROR,

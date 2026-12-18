@@ -3,6 +3,7 @@
 import textbox
 from picoware.system import buttons
 
+
 class TextEditor(textbox.TextBox):
     """A simple text editor built for Picoware.
 
@@ -14,7 +15,9 @@ class TextEditor(textbox.TextBox):
     TYPE_ADD = 0
     TYPE_DELETE = 1
 
-    def __init__(self, view_manager, callback: callable = None, cursor_movement: bool = True):
+    def __init__(
+        self, view_manager, callback: callable = None, cursor_movement: bool = True
+    ):
         """Initialize the TextEditor with a view manager and an optional callback.
 
         Args:
@@ -96,7 +99,7 @@ class TextEditor(textbox.TextBox):
             self._insert_char(char)
             if self._callback:
                 self._callback(self.TYPE_ADD, char, _pos)
-        elif button == buttons.BUTTON_BACKSPACE:
+        elif button in (buttons.BUTTON_BACKSPACE, buttons.BUTTON_DELETE):
             _pos = self.cursor
             self._delete_char()
             if self._callback:
@@ -106,35 +109,24 @@ class TextEditor(textbox.TextBox):
         """Refresh the text editor display."""
         self.render()
 
-    def run(self) -> bool:
+    def run(self, button: int) -> bool:
         """Runs the text editor - call this every frame/tick."""
-        inp = self._vm.input_manager
-        but = inp.button
-
-        if but == buttons.BUTTON_BACK:
-            inp.reset()
+        if button == buttons.BUTTON_BACK:
             return False
-        if but == buttons.BUTTON_CTRL_UP and self._cursor_movement:
-            inp.reset()
+        if button == buttons.BUTTON_CTRL_UP and self._cursor_movement:
             self.jump_to_top()
-        elif but == buttons.BUTTON_CTRL_DOWN and self._cursor_movement:
-            inp.reset()
+        elif button == buttons.BUTTON_CTRL_DOWN and self._cursor_movement:
             self.jump_to_bottom()
-        elif but == buttons.BUTTON_UP and self._cursor_movement:
-            inp.reset()
+        elif button == buttons.BUTTON_UP and self._cursor_movement:
             self._cursor_up()
-        elif but == buttons.BUTTON_DOWN and self._cursor_movement:
-            inp.reset()
+        elif button == buttons.BUTTON_DOWN and self._cursor_movement:
             self._cursor_down()
-        elif but == buttons.BUTTON_LEFT and self._cursor_movement:
-            inp.reset()
+        elif button == buttons.BUTTON_LEFT and self._cursor_movement:
             self.cursor -= 1
-        elif but == buttons.BUTTON_RIGHT and self._cursor_movement:
-            inp.reset()
+        elif button == buttons.BUTTON_RIGHT and self._cursor_movement:
             self.cursor += 1
-        elif but != buttons.BUTTON_NONE:
-            self.__process_text_input(but)
-            inp.reset()
+        elif button != buttons.BUTTON_NONE:
+            self.__process_text_input(button)
         return True
 
     def jump_to_top(self) -> None:

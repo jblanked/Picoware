@@ -1,6 +1,7 @@
 import json
 import os
 import time
+from waveshare_touch import TOUCH_GESTURE_CLICK
 
 
 class StopSimulation(SystemExit):
@@ -60,6 +61,7 @@ _wait_view = ""
 _assert_text = ""
 _seen_wait_view = False
 _seen_assert_text = False
+_expectation_error = ""
 _current_view_name = ""
 _recent_text = []
 _recent_input = []
@@ -188,7 +190,7 @@ def configure(_root, _sd_root, _apps_source, _scale, _board, _max_frames, _headl
     global sd_profile, network_mode, bluetooth_mode, audio_mode, flipper_wifi_attached
     global speed_mode, target_fps, _frame_interval_ms, _last_frame_ms, _viewer_key_offset, _last_status_ms, _control_offset, audio_muted
     global frame_count, loop_count, open_target, _keys, _delayed_keys, _held_keys, _held_key_order, _lcd
-    global _wait_view, _assert_text, _seen_wait_view, _seen_assert_text, _current_view_name, _recent_text
+    global _current_view_name, _recent_text
     global _recent_input, _record_text, _ir_waveform, _ir_rx_timestamps
     global _key_callback, _background_key_poll, _notifying_key
     root = _root
@@ -231,10 +233,7 @@ def configure(_root, _sd_root, _apps_source, _scale, _board, _max_frames, _headl
     _held_keys = {}
     _held_key_order = []
     _lcd = None
-    _wait_view = ""
-    _assert_text = ""
-    _seen_wait_view = False
-    _seen_assert_text = False
+    set_script_expectations()
     _current_view_name = ""
     _recent_text = []
     _recent_input = []
@@ -369,6 +368,11 @@ def _link_assets():
     _link_app_files_into(
         root + "/src/MicroPython/ghouls/Ghouls/src/assets",
         sd_root + "/picoware/apps/games/ghouls/assets",
+        include_init=True,
+    )
+    _link_app_files_into(
+        root + "/src/MicroPython/PicoGTA/PicoGTA/src/assets",
+        sd_root + "/picoware/apps/games/pico_gta/assets",
         include_init=True,
     )
 
@@ -717,7 +721,8 @@ def get_ir_waveform():
 
 
 def set_script_expectations(wait_view="", assert_text=""):
-    global _wait_view, _assert_text, _seen_wait_view, _seen_assert_text
+    global _wait_view, _assert_text, _seen_wait_view, _seen_assert_text, _expectation_error
+    _expectation_error = ""
     _wait_view = str(wait_view or "")
     _assert_text = str(assert_text or "")
     _seen_wait_view = False if _wait_view else True
@@ -747,11 +752,16 @@ def note_text(text):
 
 
 def _check_expectations(final=False):
-    if final:
+    global _expectation_error
+    # A view may display the assertion's traceback, including the missing text.
+    # Keep the first failure across any subsequent swaps made by the alert.
+    if final and not _expectation_error:
         if _wait_view and not _seen_wait_view:
-            raise AssertionError("wait-view not reached: " + _wait_view + " current=" + _current_view_name)
-        if _assert_text and not _seen_assert_text:
-            raise AssertionError("assert-text not seen: " + _assert_text)
+            _expectation_error = "wait-view not reached: " + _wait_view + " current=" + _current_view_name
+        elif _assert_text and not _seen_assert_text:
+            _expectation_error = "assert-text not seen: " + _assert_text
+    if _expectation_error:
+        raise AssertionError(_expectation_error)
 
 
 def _log_event(text):
@@ -815,6 +825,12 @@ def _dispatch_key_callback():
         or _key_callback is None
         or not _keys
     ):
+        return
+    # Firmware keyboard_poll() is inert until the keyboard is initialized,
+    # even if a callback and background polling were enabled after teardown.
+    import picoware_keyboard
+
+    if not picoware_keyboard._initialized:
         return
     _notifying_key = True
     try:
@@ -1025,6 +1041,13 @@ def touch_gesture():
     return _touch_gesture
 
 
+def take_touch_gesture():
+    global _touch_gesture
+    gesture = _touch_gesture
+    _touch_gesture = 0
+    return gesture
+
+
 def register_touch_callback(callback):
     if callback is None:
         _touch_callbacks[:] = []
@@ -1087,7 +1110,7 @@ def run_script_file(path):
             parts = value.replace(",", " ").split()
             if len(parts) < 2:
                 raise ValueError("touch expects: touch X Y [GESTURE]")
-            gesture = int(parts[2]) if len(parts) > 2 else 6
+            gesture = int(parts[2]) if len(parts) > 2 else TOUCH_GESTURE_CLICK
             set_touch_point(int(parts[0]), int(parts[1]), gesture)
         elif command == "gesture":
             parts = value.replace(",", " ").split()
@@ -1194,6 +1217,7 @@ def request_game(name):
             and picoware_boards.BOARD_ID != picoware_boards.BOARD_PICOCALC_PICOW
         ):
             games.append("Ghouls")
+            games.append("PicoGTA")
     except ImportError:
         pass
     games.extend(_list_menu_apps(sd_root + "/picoware/apps/games"))
@@ -1319,7 +1343,7 @@ def poll_viewer_controls():
             path = sd_root + "/sim_screenshot_" + str(frame_count) + ".bmp"
             if _lcd is not None:
                 try:
-                    _lcd.screenshot(path)
+                    _lcd._screenshot_host(path)
                     _log_event("screenshot " + path)
                 except Exception as e:
                     _log_event("screenshot failed " + str(e))
@@ -1372,7 +1396,7 @@ def poll_viewer_keys():
                     _held_key_order.clear()
                     continue
                 if parts[0] == "touch" and len(parts) >= 3:
-                    gesture = int(parts[3]) if len(parts) > 3 else 6
+                    gesture = int(parts[3]) if len(parts) > 3 else TOUCH_GESTURE_CLICK
                     set_touch_point(int(parts[1]), int(parts[2]), gesture)
                     continue
                 if len(parts) >= 2 and parts[0] in ("down", "up"):
@@ -1402,7 +1426,7 @@ def frame_swapped():
     frame_count += 1
     _write_status(False)
     if screenshot_path and _lcd is not None:
-        _lcd.screenshot(screenshot_path)
+        _lcd._screenshot_host(screenshot_path)
     if max_frames and frame_count >= max_frames:
         _check_expectations(True)
         raise StopSimulation()

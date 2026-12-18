@@ -21,6 +21,26 @@ Every supported device except the Flipper Zero can use the online flasher to ins
 > [!NOTE]
 > If you are installing the CircuitPython version, after installing Picoware, replace the `code.py` file on your Pico with the one from `src/CircuitPython`. Then, copy the `apps` folder from `builds/CircuitPython` to the `picoware` folder on your SD card. Create a `picoware` folder if it doesn't exist.
 
+## PicoCalc ESP32-P4-WIFI6
+1. Download this repository as a ZIP file and extract it.
+2. Update the environment variables within the `tools/micropython-picocalc-p4-flash.sh` script to match your setup.
+3. Connect the P4 to your computer over USB.
+4. Run the `tools/micropython-picocalc-p4-flash.sh` script, passing the port your P4 is on (`--port /dev/ttyUSB0` for example). The script flashes both the P4 and the ESP32-C6 co-processor, so both need to be connected at the same time: `bash tools/micropython-picocalc-p4-flash.sh --port your_p4_usb_port --c6-port your_ftdi_adapter_port`.
+
+Optionally, you can also download the `Picoware-PicoCalc-ESP32-P4.bin` (plus the bootloader and partition table) and `Picoware-PicoCalc-ESP32-C6.bin` files from the `builds/MicroPython` directory and flash them with your favorite flashing tool.
+
+> [!NOTE]
+> To flash the ESP32-C6 that gives the board its networking capabilities (attached via SDIO), you need the UART pins plus a UART-to-FTDI adapter, with `IO9` tied low for download mode:
+>
+> | P4 pin | Adapter pin |
+> | --- | --- |
+> | IO9 | GND |
+> | GND | GND |
+> | RXD | TX |
+> | TXD | RX |
+>
+> Then flash `Picoware-PicoCalc-ESP32-C6.bin` over the adapter's port.
+
 ## Video Game Module (Only)
 1. Install the Video Game Module Tool app on your Flipper Zero from the Apps catalog: [Video Game Module Tool](https://lab.flipper.net/apps/video_game_module_tool).
 2. Download the `Picoware-VGM.uf2` from the `builds` directory.

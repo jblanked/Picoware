@@ -52,6 +52,7 @@ def http_get_websocket_response(buffer=None, buffer_size=0):
     value = _websocket.last_received
     if value is None:
         return False
+    _websocket.clear()
     text = str(value)
     if buffer is not None:
         data = text[: int(buffer_size or len(text))]

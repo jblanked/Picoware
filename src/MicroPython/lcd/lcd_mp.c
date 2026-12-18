@@ -14,7 +14,9 @@ bool mp_engine_gc_ready = false;
 #include LCD_INCLUDE
 #endif
 
-#if defined(WAVESHARE_1_43) || defined(WAVESHARE_3_49) || defined(PICOCALC) || defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(CROWPANEL_WATCH_2_01) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM)
+#if defined(PICOCALC_ESP32_P4)
+#include "../PicoCalc/sd/storage.h"
+#elif defined(WAVESHARE_1_43) || defined(WAVESHARE_3_49) || defined(PICOCALC) || defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(CROWPANEL_WATCH_2_01) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM)
 #include "../sd/storage.h"
 #elif defined(FLIPPER_ZERO)
 #include "../Flipper/sd/storage.h"
@@ -55,7 +57,69 @@ static inline int lcd_obj_to_int(mp_obj_t arg)
     return 0;
 }
 
-#if defined(WAVESHARE_1_43) || defined(WAVESHARE_3_49) || defined(PICOCALC) || defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(CROWPANEL_WATCH_2_01) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(FLIPPER_ZERO) || defined(POOM)
+// Resolve an optional color argument, falling back to the foreground color when unset or None
+static inline uint16_t lcd_color_arg(lcd_mp_obj_t *self, mp_obj_t color)
+{
+    if (color == MP_OBJ_NULL)
+    {
+        return self->_foreground;
+    }
+    return lcd_obj_to_int(color);
+}
+
+// Read a Vector argument, raising a TypeError when it is not a Vector
+static inline vector_mp_obj_t *lcd_vector_arg(mp_obj_t arg)
+{
+    vector_mp_obj_t *vector = vector_mp_get(arg);
+    if (!vector)
+    {
+        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
+    }
+    return vector;
+}
+
+// Convert a sequence of Vector objects into the tuple of (x, y) tuples the raw polygon primitives expect
+static mp_obj_t lcd_points_tuple(mp_obj_t points)
+{
+    size_t num_items;
+    mp_obj_t *items;
+
+    if (mp_obj_is_type(points, &mp_type_list))
+    {
+        mp_obj_list_t *list = MP_OBJ_TO_PTR(points);
+        num_items = list->len;
+        items = list->items;
+    }
+    else if (mp_obj_is_type(points, &mp_type_tuple))
+    {
+        mp_obj_tuple_t *tuple = MP_OBJ_TO_PTR(points);
+        num_items = tuple->len;
+        items = tuple->items;
+    }
+    else
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("points must be a list or tuple of Vectors"));
+    }
+
+    mp_obj_t *pairs = m_new(mp_obj_t, num_items + 1);
+    for (size_t i = 0; i < num_items; i++)
+    {
+        vector_mp_obj_t *point = vector_mp_get(items[i]);
+        if (!point)
+        {
+            m_del(mp_obj_t, pairs, num_items + 1);
+            mp_raise_TypeError(MP_ERROR_TEXT("each point must be a Vector"));
+        }
+        mp_obj_t xy[2] = {mp_obj_new_int((mp_int_t)point->x), mp_obj_new_int((mp_int_t)point->y)};
+        pairs[i] = mp_obj_new_tuple(2, xy);
+    }
+
+    mp_obj_t result = mp_obj_new_tuple(num_items, pairs);
+    m_del(mp_obj_t, pairs, num_items + 1);
+    return result;
+}
+
+#if defined(WAVESHARE_1_43) || defined(WAVESHARE_3_49) || defined(PICOCALC) || defined(PICOCALC_ESP32_P4) || defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(CROWPANEL_WATCH_2_01) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(FLIPPER_ZERO) || defined(POOM)
 static inline uint16_t lcd_u16_le(const uint8_t *p)
 {
     return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
@@ -143,6 +207,9 @@ mp_obj_t lcd_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw, 
     self->scale_y = n_args >= 2 ? mp_obj_get_float(args[1]) : 1.0f;
     self->scale_set = self->scale_x != 1.0f || self->scale_y != 1.0f;
     self->scale_position = n_args >= 3 ? mp_obj_is_true(args[2]) : false;
+    self->_foreground = 0xFFFF;
+    self->_background = 0x0000;
+    self->_use_lvgl = false;
     LCD_MP_INIT();
 #ifdef LCD_MP_SET_MODE
     if (n_args == 4)
@@ -198,9 +265,26 @@ void lcd_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
             destination[0] = mp_obj_new_int(0); // PSRAM
 #endif
         }
+        else if (attribute == MP_QSTR__foreground || attribute == MP_QSTR_foreground)
+        {
+            destination[0] = mp_obj_new_int(self->_foreground);
+        }
+        else if (attribute == MP_QSTR__background || attribute == MP_QSTR_background)
+        {
+            destination[0] = mp_obj_new_int(self->_background);
+        }
+        else if (attribute == MP_QSTR__use_lvgl || attribute == MP_QSTR_use_lvgl)
+        {
+            destination[0] = mp_obj_new_bool(self->_use_lvgl);
+        }
         else if (attribute == MP_QSTR___del__)
         {
             destination[0] = MP_OBJ_FROM_PTR(&lcd_mp_del_obj);
+            destination[1] = self_in;
+        }
+        else
+        {
+            destination[1] = MP_OBJ_SENTINEL; // indicate attribute not found
         }
     }
     else if (destination[1] != MP_OBJ_NULL)
@@ -208,6 +292,22 @@ void lcd_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
         if (attribute == MP_QSTR_scale_position)
         {
             self->scale_position = mp_obj_is_true(destination[1]);
+            destination[0] = MP_OBJ_NULL;
+        }
+        else if (attribute == MP_QSTR__foreground || attribute == MP_QSTR_foreground)
+        {
+            self->_foreground = lcd_obj_to_int(destination[1]);
+            destination[0] = MP_OBJ_NULL;
+        }
+        else if (attribute == MP_QSTR__background || attribute == MP_QSTR_background)
+        {
+            self->_background = lcd_obj_to_int(destination[1]);
+            destination[0] = MP_OBJ_NULL;
+        }
+        else if (attribute == MP_QSTR__use_lvgl || attribute == MP_QSTR_use_lvgl)
+        {
+            self->_use_lvgl = mp_obj_is_true(destination[1]);
+            destination[0] = MP_OBJ_NULL;
         }
     }
 }
@@ -236,7 +336,7 @@ mp_obj_t lcd_mp_bmp(size_t n_args, const mp_obj_t *args)
         y = lcd_scale_y(self, y);
     }
 
-#if defined(WAVESHARE_1_43) || defined(WAVESHARE_3_49) || defined(PICOCALC) || defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(CROWPANEL_WATCH_2_01) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(FLIPPER_ZERO) || defined(POOM)
+#if defined(WAVESHARE_1_43) || defined(WAVESHARE_3_49) || defined(PICOCALC) || defined(PICOCALC_ESP32_P4) || defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(CROWPANEL_WATCH_2_01) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(FLIPPER_ZERO) || defined(POOM)
     void *file = storage_file_open(file_path);
     if (!file)
     {
@@ -448,6 +548,39 @@ mp_obj_t lcd_mp_bmp(size_t n_args, const mp_obj_t *args)
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_bmp_obj, 4, 4, lcd_mp_bmp);
 
+mp_obj_t lcd_mp_image_bmp_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, position (Vector), file_path (str)
+    if (n_args != 3)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("image_bmp_vector requires 3 arguments: self, position_vector, file_path"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *position = lcd_vector_arg(args[1]);
+    const char *file_path = mp_obj_str_get_str(args[2]);
+
+#if defined(WAVESHARE_1_43) || defined(WAVESHARE_3_49) || defined(PICOCALC) || defined(PICOCALC_ESP32_P4) || defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(CROWPANEL_WATCH_2_01) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(FLIPPER_ZERO) || defined(POOM)
+    // Report a missing file instead of raising, matching the previous Python behavior
+    void *probe = storage_file_open(file_path);
+    if (!probe)
+    {
+        LOG_MESSAGE("Error loading BMP: %s", file_path);
+        return mp_const_none;
+    }
+    storage_file_close(probe);
+#endif
+
+    mp_obj_t bmp_args[4] = {args[0], mp_obj_new_int((mp_int_t)position->x), mp_obj_new_int((mp_int_t)position->y), args[2]};
+    return lcd_mp_bmp(4, bmp_args);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_image_bmp_vector_obj, 3, 3, lcd_mp_image_bmp_vector);
+
 mp_obj_t lcd_mp_char(size_t n_args, const mp_obj_t *args)
 {
     // Arguments: self, x, y, char, color, font_size (optional)
@@ -490,6 +623,58 @@ mp_obj_t lcd_mp_char(size_t n_args, const mp_obj_t *args)
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_char_obj, 5, 6, lcd_mp_char);
 
+mp_obj_t lcd_mp_char_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, position (Vector), char, color (optional), font_size (optional)
+    if (n_args < 3)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("char_vector requires at least 3 arguments: self, position_vector, char"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *position = vector_mp_get(args[1]);
+    if (!position)
+    {
+        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for position"));
+    }
+    uint16_t pos_x = (uint16_t)position->x;
+    uint16_t pos_y = (uint16_t)position->y;
+
+    const char *str = mp_obj_str_get_str(args[2]);
+    if (strlen(str) != 1)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("char_vector requires a single character string"));
+    }
+    char c = str[0];
+
+    uint16_t color = self->_foreground;
+    if (n_args >= 4)
+    {
+        color = mp_obj_get_int(args[3]);
+    }
+
+    uint8_t font_size = FONT_DEFAULT;
+    if (n_args == 5)
+    {
+        font_size = mp_obj_get_int(args[4]);
+    }
+
+    if (self->scale_position)
+    {
+        pos_x = lcd_scale_x(self, pos_x);
+        pos_y = lcd_scale_y(self, pos_y);
+    }
+
+    LCD_MP_CHAR(pos_x, pos_y, c, color, font_size);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_char_vector_obj, 3, 5, lcd_mp_char_vector);
+
 mp_obj_t lcd_mp_circle(size_t n_args, const mp_obj_t *args)
 {
     // Arguments: self, center_x, center_y, radius, color
@@ -525,6 +710,45 @@ mp_obj_t lcd_mp_circle(size_t n_args, const mp_obj_t *args)
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_circle_obj, 5, 5, lcd_mp_circle);
 
+mp_obj_t lcd_mp_circle_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, position (Vector), radius (int), color (int - Optional)
+    if (n_args < 3)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("circle_vector requires at least 3 arguments: self, position_vector, radius"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *position = vector_mp_get(args[1]);
+    if (!position)
+    {
+        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for position"));
+    }
+    uint16_t pos_x = (uint16_t)position->x;
+    uint16_t pos_y = (uint16_t)position->y;
+    uint16_t radius = lcd_obj_to_int(args[2]);
+    uint16_t color = (n_args >= 4) ? lcd_obj_to_int(args[3]) : self->_foreground;
+
+    if (self->scale_position)
+    {
+        pos_x = lcd_scale_x(self, pos_x);
+        pos_y = lcd_scale_y(self, pos_y);
+    }
+    if (self->scale_set)
+    {
+        radius = (uint16_t)(radius * (self->scale_x + self->scale_y) * 0.5f);
+    }
+
+    LCD_MP_CIRCLE(pos_x, pos_y, radius, color);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_circle_vector_obj, 3, 4, lcd_mp_circle_vector);
+
 mp_obj_t lcd_mp_clear(mp_obj_t self_in, mp_obj_t color)
 {
     lcd_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
@@ -537,6 +761,83 @@ mp_obj_t lcd_mp_clear(mp_obj_t self_in, mp_obj_t color)
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(lcd_mp_clear_obj, lcd_mp_clear);
+
+mp_obj_t lcd_mp_clear_vector(size_t n_args, const mp_obj_t *args, mp_map_t *kw_args)
+{
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *position = n_args >= 2 ? vector_mp_get(args[1]) : NULL;
+    vector_mp_obj_t *size = n_args >= 3 ? vector_mp_get(args[2]) : NULL;
+
+    uint16_t pos_x = (position) ? (uint16_t)position->x : 0;
+    uint16_t pos_y = (position) ? (uint16_t)position->y : 0;
+    uint16_t width = (size) ? (uint16_t)size->x : self->width;
+    uint16_t height = (size) ? (uint16_t)size->y : self->height;
+    uint16_t color = (n_args >= 4) ? lcd_obj_to_int(args[3]) : self->_background;
+
+    // Covering the whole display is a full framebuffer clear
+    if (pos_x == 0 && pos_y == 0 && width >= self->width && height >= self->height)
+    {
+        LCD_MP_CLEAR(color);
+        return mp_const_none;
+    }
+
+    if (self->scale_position)
+    {
+        pos_x = lcd_scale_x(self, pos_x);
+        pos_y = lcd_scale_y(self, pos_y);
+    }
+
+    LCD_MP_FILL_RECTANGLE(pos_x, pos_y, lcd_scale_x(self, width), lcd_scale_y(self, height), color);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_KW(lcd_mp_clear_vector_obj, 1, lcd_mp_clear_vector);
+
+mp_obj_t lcd_mp_fill_screen(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, color (int - Optional)
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    uint16_t color = (n_args >= 2) ? lcd_color_arg(self, args[1]) : self->_background;
+    LCD_MP_CLEAR(color);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_fill_screen_obj, 1, 2, lcd_mp_fill_screen);
+
+mp_obj_t lcd_mp_deinit(mp_obj_t self_in)
+{
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+    self->initialized = false;
+#ifdef LCD_MP_DEINIT
+    LCD_MP_DEINIT();
+#endif
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(lcd_mp_deinit_obj, lcd_mp_deinit);
+
+mp_obj_t lcd_mp_erase(mp_obj_t self_in)
+{
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+    LCD_MP_CLEAR(self->_background);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(lcd_mp_erase_obj, lcd_mp_erase);
 
 mp_obj_t lcd_mp_fill_circle(size_t n_args, const mp_obj_t *args)
 {
@@ -571,6 +872,46 @@ mp_obj_t lcd_mp_fill_circle(size_t n_args, const mp_obj_t *args)
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_fill_circle_obj, 5, 5, lcd_mp_fill_circle);
+
+mp_obj_t lcd_mp_fill_circle_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, center (Vector), radius, color (optional)
+    if (n_args < 3 || n_args > 4)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("fill_circle_vector requires 3 or 4 arguments: self, center (Vector), radius, color (optional)"));
+    }
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *center = vector_mp_get(args[1]);
+    if (!center)
+    {
+        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for position"));
+    }
+    uint16_t center_x = (uint16_t)center->x;
+    uint16_t center_y = (uint16_t)center->y;
+
+    if (self->scale_position)
+    {
+        center_x = lcd_scale_x(self, center_x);
+        center_y = lcd_scale_y(self, center_y);
+    }
+
+    uint16_t radius = lcd_obj_to_int(args[2]);
+    uint16_t color = (n_args == 4) ? mp_obj_get_int(args[3]) : self->_foreground;
+
+    if (self->scale_set)
+    {
+        radius = (uint16_t)(radius * (self->scale_x + self->scale_y) * 0.5f);
+    }
+
+    LCD_MP_FILL_CIRCLE(center_x, center_y, radius, color);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_fill_circle_vector_obj, 3, 4, lcd_mp_fill_circle_vector);
 
 mp_obj_t lcd_mp_fill_polygon(size_t n_args, const mp_obj_t *args)
 {
@@ -630,6 +971,28 @@ mp_obj_t lcd_mp_fill_polygon(size_t n_args, const mp_obj_t *args)
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_fill_polygon_obj, 3, 3, lcd_mp_fill_polygon);
+
+mp_obj_t lcd_mp_fill_polygon_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, points (list/tuple of Vectors), color (optional)
+    if (n_args < 2 || n_args > 3)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("fill_polygon_vector requires 2 or 3 arguments: self, points, [color]"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    mp_obj_t points = lcd_points_tuple(args[1]);
+    uint16_t color = lcd_color_arg(self, (n_args >= 3) ? args[2] : MP_OBJ_NULL);
+
+    mp_obj_t raw_args[3] = {args[0], points, mp_obj_new_int(color)};
+    return lcd_mp_fill_polygon(3, raw_args);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_fill_polygon_vector_obj, 2, 3, lcd_mp_fill_polygon_vector);
 
 mp_obj_t lcd_mp_fill_polygon_alpha(size_t n_args, const mp_obj_t *args)
 {
@@ -691,6 +1054,29 @@ mp_obj_t lcd_mp_fill_polygon_alpha(size_t n_args, const mp_obj_t *args)
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_fill_polygon_alpha_obj, 4, 4, lcd_mp_fill_polygon_alpha);
 
+mp_obj_t lcd_mp_fill_polygon_alpha_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, points (list/tuple of Vectors), color (optional), alpha (optional)
+    if (n_args < 2 || n_args > 4)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("fill_polygon_alpha_vector requires 2, 3 or 4 arguments: self, points, [color], [alpha]"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    mp_obj_t points = lcd_points_tuple(args[1]);
+    uint16_t color = lcd_color_arg(self, (n_args >= 3) ? args[2] : MP_OBJ_NULL);
+    uint8_t alpha = (n_args >= 4) ? (uint8_t)lcd_obj_to_int(args[3]) : 255;
+
+    mp_obj_t raw_args[4] = {args[0], points, mp_obj_new_int(color), mp_obj_new_int(alpha)};
+    return lcd_mp_fill_polygon_alpha(4, raw_args);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_fill_polygon_alpha_vector_obj, 2, 4, lcd_mp_fill_polygon_alpha_vector);
+
 mp_obj_t lcd_mp_fill_rectangle(size_t n_args, const mp_obj_t *args)
 {
     // Arguments: self, x, y, width, height, color
@@ -723,6 +1109,30 @@ mp_obj_t lcd_mp_fill_rectangle(size_t n_args, const mp_obj_t *args)
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_fill_rectangle_obj, 6, 6, lcd_mp_fill_rectangle);
+
+mp_obj_t lcd_mp_fill_rectangle_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, position (Vector), size (Vector), color (optional)
+    if (n_args < 3 || n_args > 4)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("fill_rectangle_vector requires 3 or 4 arguments: self, position_vector, size_vector, [color]"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *position = lcd_vector_arg(args[1]);
+    vector_mp_obj_t *size = lcd_vector_arg(args[2]);
+    uint16_t color = lcd_color_arg(self, (n_args >= 4) ? args[3] : MP_OBJ_NULL);
+
+    mp_obj_t raw_args[6] = {args[0], mp_obj_new_int((mp_int_t)position->x), mp_obj_new_int((mp_int_t)position->y),
+                            mp_obj_new_int((mp_int_t)size->x), mp_obj_new_int((mp_int_t)size->y), mp_obj_new_int(color)};
+    return lcd_mp_fill_rectangle(6, raw_args);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_fill_rectangle_vector_obj, 3, 4, lcd_mp_fill_rectangle_vector);
 
 mp_obj_t lcd_mp_fill_round_rectangle(size_t n_args, const mp_obj_t *args)
 {
@@ -762,6 +1172,38 @@ mp_obj_t lcd_mp_fill_round_rectangle(size_t n_args, const mp_obj_t *args)
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_fill_round_rectangle_obj, 7, 7, lcd_mp_fill_round_rectangle);
 
+mp_obj_t lcd_mp_fill_round_rectangle_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, position (Vector), size (Vector), radius (int), color (optional)
+    if (n_args < 4 || n_args > 5)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("fill_round_rectangle_vector requires 4 or 5 arguments: self, position_vector, size_vector, radius, [color]"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *position = lcd_vector_arg(args[1]);
+    vector_mp_obj_t *size = lcd_vector_arg(args[2]);
+    uint16_t radius = lcd_obj_to_int(args[3]);
+
+    // Nothing to draw when the rectangle or radius is degenerate
+    if ((int32_t)size->x <= 0 || (int32_t)size->y <= 0 || (int32_t)radius <= 0)
+    {
+        return mp_const_none;
+    }
+
+    uint16_t color = lcd_color_arg(self, (n_args >= 5) ? args[4] : MP_OBJ_NULL);
+
+    mp_obj_t raw_args[7] = {args[0], mp_obj_new_int((mp_int_t)position->x), mp_obj_new_int((mp_int_t)position->y),
+                            mp_obj_new_int((mp_int_t)size->x), mp_obj_new_int((mp_int_t)size->y), mp_obj_new_int(radius), mp_obj_new_int(color)};
+    return lcd_mp_fill_round_rectangle(7, raw_args);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_fill_round_rectangle_vector_obj, 4, 5, lcd_mp_fill_round_rectangle_vector);
+
 mp_obj_t lcd_mp_fill_triangle(size_t n_args, const mp_obj_t *args)
 {
     // Arguments: self, x1, y1, x2, y2, x3, y3, color
@@ -798,6 +1240,32 @@ mp_obj_t lcd_mp_fill_triangle(size_t n_args, const mp_obj_t *args)
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_fill_triangle_obj, 8, 8, lcd_mp_fill_triangle);
+
+mp_obj_t lcd_mp_fill_triangle_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, point1 (Vector), point2 (Vector), point3 (Vector), color (optional)
+    if (n_args < 4 || n_args > 5)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("fill_triangle_vector requires 4 or 5 arguments: self, point1_vector, point2_vector, point3_vector, [color]"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *point1 = lcd_vector_arg(args[1]);
+    vector_mp_obj_t *point2 = lcd_vector_arg(args[2]);
+    vector_mp_obj_t *point3 = lcd_vector_arg(args[3]);
+    uint16_t color = lcd_color_arg(self, (n_args >= 5) ? args[4] : MP_OBJ_NULL);
+
+    mp_obj_t raw_args[8] = {args[0], mp_obj_new_int((mp_int_t)point1->x), mp_obj_new_int((mp_int_t)point1->y),
+                            mp_obj_new_int((mp_int_t)point2->x), mp_obj_new_int((mp_int_t)point2->y),
+                            mp_obj_new_int((mp_int_t)point3->x), mp_obj_new_int((mp_int_t)point3->y), mp_obj_new_int(color)};
+    return lcd_mp_fill_triangle(8, raw_args);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_fill_triangle_vector_obj, 4, 5, lcd_mp_fill_triangle_vector);
 
 mp_obj_t lcd_mp_fill_triangle_alpha(size_t n_args, const mp_obj_t *args)
 {
@@ -836,6 +1304,34 @@ mp_obj_t lcd_mp_fill_triangle_alpha(size_t n_args, const mp_obj_t *args)
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_fill_triangle_alpha_obj, 9, 9, lcd_mp_fill_triangle_alpha);
+
+mp_obj_t lcd_mp_fill_triangle_alpha_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, point1 (Vector), point2 (Vector), point3 (Vector), color (optional), alpha (optional)
+    if (n_args < 4 || n_args > 6)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("fill_triangle_alpha_vector requires 4, 5 or 6 arguments: self, point1_vector, point2_vector, point3_vector, [color], [alpha]"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *point1 = lcd_vector_arg(args[1]);
+    vector_mp_obj_t *point2 = lcd_vector_arg(args[2]);
+    vector_mp_obj_t *point3 = lcd_vector_arg(args[3]);
+    uint16_t color = lcd_color_arg(self, (n_args >= 5) ? args[4] : MP_OBJ_NULL);
+    uint8_t alpha = (n_args >= 6) ? (uint8_t)lcd_obj_to_int(args[5]) : 255;
+
+    mp_obj_t raw_args[9] = {args[0], mp_obj_new_int((mp_int_t)point1->x), mp_obj_new_int((mp_int_t)point1->y),
+                            mp_obj_new_int((mp_int_t)point2->x), mp_obj_new_int((mp_int_t)point2->y),
+                            mp_obj_new_int((mp_int_t)point3->x), mp_obj_new_int((mp_int_t)point3->y),
+                            mp_obj_new_int(color), mp_obj_new_int(alpha)};
+    return lcd_mp_fill_triangle_alpha(9, raw_args);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_fill_triangle_alpha_vector_obj, 4, 6, lcd_mp_fill_triangle_alpha_vector);
 
 mp_obj_t lcd_mp_get_mode(mp_obj_t self_in)
 {
@@ -994,6 +1490,37 @@ mp_obj_t lcd_mp_image_bytearray(size_t n_args, const mp_obj_t *args)
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_image_bytearray_obj, 6, 7, lcd_mp_image_bytearray);
 
+mp_obj_t lcd_mp_image_bytearray_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, position (Vector), size (Vector), byte_data (bytes-like), invert (optional)
+    if (n_args < 4 || n_args > 5)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("image_bytearray_vector requires 4 or 5 arguments: self, position_vector, size_vector, byte_data, [invert]"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *position = lcd_vector_arg(args[1]);
+    vector_mp_obj_t *size = lcd_vector_arg(args[2]);
+
+    if (n_args >= 5)
+    {
+        mp_obj_t raw_args[7] = {args[0], mp_obj_new_int((mp_int_t)position->x), mp_obj_new_int((mp_int_t)position->y),
+                                mp_obj_new_int((mp_int_t)size->x), mp_obj_new_int((mp_int_t)size->y), args[3],
+                                mp_obj_is_true(args[4]) ? MP_ROM_TRUE : MP_ROM_FALSE};
+        return lcd_mp_image_bytearray(7, raw_args);
+    }
+
+    mp_obj_t raw_args[6] = {args[0], mp_obj_new_int((mp_int_t)position->x), mp_obj_new_int((mp_int_t)position->y),
+                            mp_obj_new_int((mp_int_t)size->x), mp_obj_new_int((mp_int_t)size->y), args[3]};
+    return lcd_mp_image_bytearray(6, raw_args);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_image_bytearray_vector_obj, 4, 5, lcd_mp_image_bytearray_vector);
+
 mp_obj_t lcd_mp_line(size_t n_args, const mp_obj_t *args)
 {
     // Arguments: self, x1, y1, x2, y2, color
@@ -1027,6 +1554,54 @@ mp_obj_t lcd_mp_line(size_t n_args, const mp_obj_t *args)
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_line_obj, 6, 6, lcd_mp_line);
 
+mp_obj_t lcd_mp_line_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, position (Vector), size (Vector), color (optional)
+    if (n_args < 3 || n_args > 4)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("line_vector requires 3 or 4 arguments: self, position_vector, size_vector, [color]"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *position = lcd_vector_arg(args[1]);
+    vector_mp_obj_t *size = lcd_vector_arg(args[2]);
+    uint16_t color = lcd_color_arg(self, (n_args >= 4) ? args[3] : MP_OBJ_NULL);
+
+    mp_obj_t raw_args[6] = {args[0], mp_obj_new_int((mp_int_t)position->x), mp_obj_new_int((mp_int_t)position->y),
+                            mp_obj_new_int((mp_int_t)size->x), mp_obj_new_int((mp_int_t)size->y), mp_obj_new_int(color)};
+    return lcd_mp_line(6, raw_args);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_line_vector_obj, 3, 4, lcd_mp_line_vector);
+
+mp_obj_t lcd_mp_line_custom_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, point_1 (Vector), point_2 (Vector), color (optional)
+    if (n_args < 3 || n_args > 4)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("line_custom_vector requires 3 or 4 arguments: self, point_1_vector, point_2_vector, [color]"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *point_1 = lcd_vector_arg(args[1]);
+    vector_mp_obj_t *point_2 = lcd_vector_arg(args[2]);
+    uint16_t color = lcd_color_arg(self, (n_args >= 4) ? args[3] : MP_OBJ_NULL);
+
+    mp_obj_t raw_args[6] = {args[0], mp_obj_new_int((mp_int_t)point_1->x), mp_obj_new_int((mp_int_t)point_1->y),
+                            mp_obj_new_int((mp_int_t)point_2->x), mp_obj_new_int((mp_int_t)point_2->y), mp_obj_new_int(color)};
+    return lcd_mp_line(6, raw_args);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_line_custom_vector_obj, 3, 4, lcd_mp_line_custom_vector);
+
 mp_obj_t lcd_mp_pixel(size_t n_args, const mp_obj_t *args)
 {
     // Arguments: self, x, y, color
@@ -1051,6 +1626,40 @@ mp_obj_t lcd_mp_pixel(size_t n_args, const mp_obj_t *args)
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_pixel_obj, 4, 4, lcd_mp_pixel);
+
+mp_obj_t lcd_mp_pixel_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, position, color (optional)
+    if (n_args < 2 || n_args > 3)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("pixel_vector requires 2 or 3 arguments: self, position, color (optional)"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *position = vector_mp_get(args[1]);
+    if (!position)
+    {
+        mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for position"));
+    }
+    uint16_t pos_x = (uint16_t)position->x;
+    uint16_t pos_y = (uint16_t)position->y;
+
+    if (self->scale_position)
+    {
+        pos_x = lcd_scale_x(self, pos_x);
+        pos_y = lcd_scale_y(self, pos_y);
+    }
+
+    uint16_t color = (n_args == 3) ? mp_obj_get_int(args[2]) : self->_foreground;
+    LCD_MP_PIXEL(pos_x, pos_y, color);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_pixel_vector_obj, 2, 3, lcd_mp_pixel_vector);
 
 mp_obj_t lcd_mp_polygon(size_t n_args, const mp_obj_t *args)
 {
@@ -1110,6 +1719,28 @@ mp_obj_t lcd_mp_polygon(size_t n_args, const mp_obj_t *args)
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_polygon_obj, 3, 3, lcd_mp_polygon);
+
+mp_obj_t lcd_mp_polygon_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, points (list/tuple of Vectors), color (optional)
+    if (n_args < 2 || n_args > 3)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("polygon_vector requires 2 or 3 arguments: self, points, [color]"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    mp_obj_t points = lcd_points_tuple(args[1]);
+    uint16_t color = lcd_color_arg(self, (n_args >= 3) ? args[2] : MP_OBJ_NULL);
+
+    mp_obj_t raw_args[3] = {args[0], points, mp_obj_new_int(color)};
+    return lcd_mp_polygon(3, raw_args);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_polygon_vector_obj, 2, 3, lcd_mp_polygon_vector);
 
 mp_obj_t lcd_mp_psram(size_t n_args, const mp_obj_t *args)
 {
@@ -1181,6 +1812,29 @@ mp_obj_t lcd_mp_psram(size_t n_args, const mp_obj_t *args)
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_psram_obj, 6, 6, lcd_mp_psram);
 
+mp_obj_t lcd_mp_psram_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, position (Vector), size (Vector), addr (int)
+    if (n_args != 4)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("psram_vector requires 4 arguments: self, position_vector, size_vector, addr"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *position = lcd_vector_arg(args[1]);
+    vector_mp_obj_t *size = lcd_vector_arg(args[2]);
+
+    mp_obj_t raw_args[6] = {args[0], mp_obj_new_int((mp_int_t)position->x), mp_obj_new_int((mp_int_t)position->y),
+                            mp_obj_new_int((mp_int_t)size->x), mp_obj_new_int((mp_int_t)size->y), args[3]};
+    return lcd_mp_psram(6, raw_args);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_psram_vector_obj, 4, 4, lcd_mp_psram_vector);
+
 mp_obj_t lcd_mp_rectangle(size_t n_args, const mp_obj_t *args)
 {
     // Arguments: self, x, y, width, height, color
@@ -1213,6 +1867,37 @@ mp_obj_t lcd_mp_rectangle(size_t n_args, const mp_obj_t *args)
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_rectangle_obj, 6, 6, lcd_mp_rectangle);
+
+mp_obj_t lcd_mp_rect_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, position (Vector), size (Vector), color (optional)
+    if (n_args < 3 || n_args > 4)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("rect_vector requires 3 or 4 arguments: self, position_vector, size_vector, [color]"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *position = lcd_vector_arg(args[1]);
+    vector_mp_obj_t *size = lcd_vector_arg(args[2]);
+
+    // Nothing to draw when the rectangle is degenerate
+    if ((int32_t)size->x <= 0 || (int32_t)size->y <= 0)
+    {
+        return mp_const_none;
+    }
+
+    uint16_t color = lcd_color_arg(self, (n_args >= 4) ? args[3] : MP_OBJ_NULL);
+
+    mp_obj_t raw_args[6] = {args[0], mp_obj_new_int((mp_int_t)position->x), mp_obj_new_int((mp_int_t)position->y),
+                            mp_obj_new_int((mp_int_t)size->x), mp_obj_new_int((mp_int_t)size->y), mp_obj_new_int(color)};
+    return lcd_mp_rectangle(6, raw_args);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_rect_vector_obj, 3, 4, lcd_mp_rect_vector);
 
 mp_obj_t lcd_mp_scale(size_t n_args, const mp_obj_t *args)
 {
@@ -1253,10 +1938,9 @@ mp_obj_t lcd_mp_scale_vector(size_t n_args, const mp_obj_t *args)
         mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
     }
 
-    mp_obj_t native_pos = mp_obj_cast_to_native_base(args[1], MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_pos == MP_OBJ_NULL)
+    vector_mp_obj_t *pos_vec = vector_mp_get(args[1]);
+    if (pos_vec == NULL)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for position"));
-    vector_mp_obj_t *pos_vec = (vector_mp_obj_t *)(MP_OBJ_TO_PTR(native_pos));
     float x = pos_vec->x;
     float y = pos_vec->y;
     float width = n_args >= 3 ? mp_obj_get_float(args[2]) : 320;  // PicoCalc defaults
@@ -1332,7 +2016,7 @@ mp_obj_t lcd_mp_screenshot(mp_obj_t self_in, mp_obj_t file_path)
     (void)file_path;
     return mp_const_none;
 #endif
-#if defined(WAVESHARE_1_43) || defined(WAVESHARE_3_49) || defined(PICOCALC) || defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(CROWPANEL_WATCH_2_01) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(FLIPPER_ZERO) || defined(DESKTOP) || defined(POOM)
+#if defined(WAVESHARE_1_43) || defined(WAVESHARE_3_49) || defined(PICOCALC) || defined(PICOCALC_ESP32_P4) || defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(CROWPANEL_WATCH_2_01) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(FLIPPER_ZERO) || defined(DESKTOP) || defined(POOM)
     const char *path = mp_obj_str_get_str(file_path);
     void *file = storage_file_write_open(path);
     if (!file)
@@ -1426,6 +2110,30 @@ mp_obj_t lcd_mp_screenshot(mp_obj_t self_in, mp_obj_t file_path)
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(lcd_mp_screenshot_obj, lcd_mp_screenshot);
 
+mp_obj_t lcd_mp_set_foreground(mp_obj_t self_in, mp_obj_t color)
+{
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+    self->_foreground = mp_obj_get_int(color);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(lcd_mp_set_foreground_obj, lcd_mp_set_foreground);
+
+mp_obj_t lcd_mp_set_background(mp_obj_t self_in, mp_obj_t color)
+{
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+    self->_background = mp_obj_get_int(color);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(lcd_mp_set_background_obj, lcd_mp_set_background);
+
 mp_obj_t lcd_mp_set_brightness(mp_obj_t self_in, mp_obj_t brightness)
 {
     lcd_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
@@ -1509,6 +2217,18 @@ mp_obj_t lcd_mp_set_scaling(size_t n_args, const mp_obj_t *args)
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_set_scaling_obj, 3, 4, lcd_mp_set_scaling);
 
+mp_obj_t lcd_mp_set_use_lvgl(mp_obj_t self_in, mp_obj_t state)
+{
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+    self->_use_lvgl = mp_obj_is_true(state);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(lcd_mp_set_use_lvgl_obj, lcd_mp_set_use_lvgl);
+
 mp_obj_t lcd_mp_swap(mp_obj_t self_in)
 {
     lcd_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
@@ -1556,6 +2276,35 @@ mp_obj_t lcd_mp_text(size_t n_args, const mp_obj_t *args)
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_text_obj, 5, 6, lcd_mp_text);
 
+mp_obj_t lcd_mp_text_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, position (Vector), text (str), color (optional), font_size (optional)
+    if (n_args < 3 || n_args > 5)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("text_vector requires 3, 4 or 5 arguments: self, position_vector, text, [color], [font_size]"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *position = lcd_vector_arg(args[1]);
+    uint16_t color = lcd_color_arg(self, (n_args >= 4) ? args[3] : MP_OBJ_NULL);
+
+    int32_t font_size = -1;
+    if (n_args >= 5)
+    {
+        font_size = lcd_obj_to_int(args[4]);
+    }
+
+    mp_obj_t raw_args[6] = {args[0], mp_obj_new_int((mp_int_t)position->x), mp_obj_new_int((mp_int_t)position->y), args[2],
+                            mp_obj_new_int(color), mp_obj_new_int((font_size >= 0) ? font_size : FONT_DEFAULT)};
+    return lcd_mp_text(6, raw_args);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_text_vector_obj, 3, 5, lcd_mp_text_vector);
+
 mp_obj_t lcd_mp_triangle(size_t n_args, const mp_obj_t *args)
 {
     // Arguments: self, x1, y1, x2, y2, x3, y3, color
@@ -1593,37 +2342,89 @@ mp_obj_t lcd_mp_triangle(size_t n_args, const mp_obj_t *args)
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_triangle_obj, 8, 8, lcd_mp_triangle);
 
+mp_obj_t lcd_mp_triangle_vector(size_t n_args, const mp_obj_t *args)
+{
+    // Arguments: self, point1 (Vector), point2 (Vector), point3 (Vector), color (optional)
+    if (n_args < 4 || n_args > 5)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("triangle_vector requires 4 or 5 arguments: self, point1_vector, point2_vector, point3_vector, [color]"));
+    }
+
+    lcd_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self->initialized)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
+    }
+
+    vector_mp_obj_t *point1 = lcd_vector_arg(args[1]);
+    vector_mp_obj_t *point2 = lcd_vector_arg(args[2]);
+    vector_mp_obj_t *point3 = lcd_vector_arg(args[3]);
+    uint16_t color = lcd_color_arg(self, (n_args >= 5) ? args[4] : MP_OBJ_NULL);
+
+    mp_obj_t raw_args[8] = {args[0], mp_obj_new_int((mp_int_t)point1->x), mp_obj_new_int((mp_int_t)point1->y),
+                            mp_obj_new_int((mp_int_t)point2->x), mp_obj_new_int((mp_int_t)point2->y),
+                            mp_obj_new_int((mp_int_t)point3->x), mp_obj_new_int((mp_int_t)point3->y), mp_obj_new_int(color)};
+    return lcd_mp_triangle(8, raw_args);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_triangle_vector_obj, 4, 5, lcd_mp_triangle_vector);
+
 static const mp_rom_map_elem_t lcd_mp_locals_dict_table[] = {
-    {MP_ROM_QSTR(MP_QSTR__bmp), MP_ROM_PTR(&lcd_mp_bmp_obj)},                                   // self._bmp()
-    {MP_ROM_QSTR(MP_QSTR__char), MP_ROM_PTR(&lcd_mp_char_obj)},                                 // self._char()
-    {MP_ROM_QSTR(MP_QSTR__circle), MP_ROM_PTR(&lcd_mp_circle_obj)},                             // self._circle()
-    {MP_ROM_QSTR(MP_QSTR__clear), MP_ROM_PTR(&lcd_mp_clear_obj)},                               // self._clear()
-    {MP_ROM_QSTR(MP_QSTR__fill_circle), MP_ROM_PTR(&lcd_mp_fill_circle_obj)},                   // self._fill_circle()
-    {MP_ROM_QSTR(MP_QSTR__fill_polygon), MP_ROM_PTR(&lcd_mp_fill_polygon_obj)},                 // self._fill_polygon()
-    {MP_ROM_QSTR(MP_QSTR__fill_polygon_alpha), MP_ROM_PTR(&lcd_mp_fill_polygon_alpha_obj)},     // self._fill_polygon_alpha()
-    {MP_ROM_QSTR(MP_QSTR__fill_rectangle), MP_ROM_PTR(&lcd_mp_fill_rectangle_obj)},             // self._fill_rectangle()
-    {MP_ROM_QSTR(MP_QSTR__fill_round_rectangle), MP_ROM_PTR(&lcd_mp_fill_round_rectangle_obj)}, // self._fill_round_rectangle()
-    {MP_ROM_QSTR(MP_QSTR__fill_triangle), MP_ROM_PTR(&lcd_mp_fill_triangle_obj)},               // self._fill_triangle()
-    {MP_ROM_QSTR(MP_QSTR__fill_triangle_alpha), MP_ROM_PTR(&lcd_mp_fill_triangle_alpha_obj)},   // self._fill_triangle_alpha()
-    {MP_ROM_QSTR(MP_QSTR_get_mode), MP_ROM_PTR(&lcd_mp_get_mode_obj)},                          // self.get_mode()
-    {MP_ROM_QSTR(MP_QSTR__bytearray), MP_ROM_PTR(&lcd_mp_image_bytearray_obj)},                 // self._bytearray()
-    {MP_ROM_QSTR(MP_QSTR__line), MP_ROM_PTR(&lcd_mp_line_obj)},                                 // self._line()
-    {MP_ROM_QSTR(MP_QSTR__pixel), MP_ROM_PTR(&lcd_mp_pixel_obj)},                               // self._pixel()
-    {MP_ROM_QSTR(MP_QSTR__polygon), MP_ROM_PTR(&lcd_mp_polygon_obj)},                           // self._polygon()
-    {MP_ROM_QSTR(MP_QSTR__psram), MP_ROM_PTR(&lcd_mp_psram_obj)},                               // self._psram()
-    {MP_ROM_QSTR(MP_QSTR__rectangle), MP_ROM_PTR(&lcd_mp_rectangle_obj)},                       // self._rectangle()
-    {MP_ROM_QSTR(MP_QSTR_scale), MP_ROM_PTR(&lcd_mp_scale_obj)},                                // self.scale()
-    {MP_ROM_QSTR(MP_QSTR_scale_vector), MP_ROM_PTR(&lcd_mp_scale_vector_obj)},                  // self.scale_vector()
-    {MP_ROM_QSTR(MP_QSTR_scale_x), MP_ROM_PTR(&lcd_mp_scale_x_obj)},                            // self.scale_x()
-    {MP_ROM_QSTR(MP_QSTR_scale_y), MP_ROM_PTR(&lcd_mp_scale_y_obj)},                            // self.scale_y()
-    {MP_ROM_QSTR(MP_QSTR_screenshot), MP_ROM_PTR(&lcd_mp_screenshot_obj)},                      // self.screenshot()
-    {MP_ROM_QSTR(MP_QSTR_set_brightness), MP_ROM_PTR(&lcd_mp_set_brightness_obj)},              // self.set_brightness()
-    {MP_ROM_QSTR(MP_QSTR_set_rgb_led), MP_ROM_PTR(&lcd_mp_set_rgb_led_obj)},                    // self.set_rgb_led()
-    {MP_ROM_QSTR(MP_QSTR_set_mode), MP_ROM_PTR(&lcd_mp_set_mode_obj)},                          // self.set_mode()
-    {MP_ROM_QSTR(MP_QSTR_set_scaling), MP_ROM_PTR(&lcd_mp_set_scaling_obj)},                    // self.set_scaling()
-    {MP_ROM_QSTR(MP_QSTR_swap), MP_ROM_PTR(&lcd_mp_swap_obj)},                                  // self.swap()
-    {MP_ROM_QSTR(MP_QSTR__text), MP_ROM_PTR(&lcd_mp_text_obj)},                                 // self._text()
-    {MP_ROM_QSTR(MP_QSTR__triangle), MP_ROM_PTR(&lcd_mp_triangle_obj)},                         // self._triangle()
+    {MP_ROM_QSTR(MP_QSTR__bmp), MP_ROM_PTR(&lcd_mp_bmp_obj)},                                         // self._bmp()
+    {MP_ROM_QSTR(MP_QSTR__char), MP_ROM_PTR(&lcd_mp_char_obj)},                                       // self._char()
+    {MP_ROM_QSTR(MP_QSTR_char), MP_ROM_PTR(&lcd_mp_char_vector_obj)},                                 // self.char()
+    {MP_ROM_QSTR(MP_QSTR__circle), MP_ROM_PTR(&lcd_mp_circle_obj)},                                   // self._circle()
+    {MP_ROM_QSTR(MP_QSTR_circle), MP_ROM_PTR(&lcd_mp_circle_vector_obj)},                             // self.circle()
+    {MP_ROM_QSTR(MP_QSTR__clear), MP_ROM_PTR(&lcd_mp_clear_obj)},                                     // self._clear()
+    {MP_ROM_QSTR(MP_QSTR_clear), MP_ROM_PTR(&lcd_mp_clear_vector_obj)},                               // self.clear()
+    {MP_ROM_QSTR(MP_QSTR_deinit), MP_ROM_PTR(&lcd_mp_deinit_obj)},                                    // self.deinit()
+    {MP_ROM_QSTR(MP_QSTR_erase), MP_ROM_PTR(&lcd_mp_erase_obj)},                                      // self.erase()
+    {MP_ROM_QSTR(MP_QSTR__fill_circle), MP_ROM_PTR(&lcd_mp_fill_circle_obj)},                         // self._fill_circle()
+    {MP_ROM_QSTR(MP_QSTR_fill_circle), MP_ROM_PTR(&lcd_mp_fill_circle_vector_obj)},                   // self.fill_circle()
+    {MP_ROM_QSTR(MP_QSTR_fill_screen), MP_ROM_PTR(&lcd_mp_fill_screen_obj)},                          // self.fill_screen()
+    {MP_ROM_QSTR(MP_QSTR__fill_polygon), MP_ROM_PTR(&lcd_mp_fill_polygon_obj)},                       // self._fill_polygon()
+    {MP_ROM_QSTR(MP_QSTR_fill_polygon), MP_ROM_PTR(&lcd_mp_fill_polygon_vector_obj)},                 // self.fill_polygon()
+    {MP_ROM_QSTR(MP_QSTR__fill_polygon_alpha), MP_ROM_PTR(&lcd_mp_fill_polygon_alpha_obj)},           // self._fill_polygon_alpha()
+    {MP_ROM_QSTR(MP_QSTR_fill_polygon_alpha), MP_ROM_PTR(&lcd_mp_fill_polygon_alpha_vector_obj)},     // self.fill_polygon_alpha()
+    {MP_ROM_QSTR(MP_QSTR__fill_rectangle), MP_ROM_PTR(&lcd_mp_fill_rectangle_obj)},                   // self._fill_rectangle()
+    {MP_ROM_QSTR(MP_QSTR_fill_rectangle), MP_ROM_PTR(&lcd_mp_fill_rectangle_vector_obj)},             // self.fill_rectangle()
+    {MP_ROM_QSTR(MP_QSTR__fill_round_rectangle), MP_ROM_PTR(&lcd_mp_fill_round_rectangle_obj)},       // self._fill_round_rectangle()
+    {MP_ROM_QSTR(MP_QSTR_fill_round_rectangle), MP_ROM_PTR(&lcd_mp_fill_round_rectangle_vector_obj)}, // self.fill_round_rectangle()
+    {MP_ROM_QSTR(MP_QSTR__fill_triangle), MP_ROM_PTR(&lcd_mp_fill_triangle_obj)},                     // self._fill_triangle()
+    {MP_ROM_QSTR(MP_QSTR_fill_triangle), MP_ROM_PTR(&lcd_mp_fill_triangle_vector_obj)},               // self.fill_triangle()
+    {MP_ROM_QSTR(MP_QSTR__fill_triangle_alpha), MP_ROM_PTR(&lcd_mp_fill_triangle_alpha_obj)},         // self._fill_triangle_alpha()
+    {MP_ROM_QSTR(MP_QSTR_fill_triangle_alpha), MP_ROM_PTR(&lcd_mp_fill_triangle_alpha_vector_obj)},   // self.fill_triangle_alpha()
+    {MP_ROM_QSTR(MP_QSTR_get_mode), MP_ROM_PTR(&lcd_mp_get_mode_obj)},                                // self.get_mode()
+    {MP_ROM_QSTR(MP_QSTR__bytearray), MP_ROM_PTR(&lcd_mp_image_bytearray_obj)},                       // self._bytearray()
+    {MP_ROM_QSTR(MP_QSTR_image_bytearray), MP_ROM_PTR(&lcd_mp_image_bytearray_vector_obj)},           // self.image_bytearray()
+    {MP_ROM_QSTR(MP_QSTR_image_bmp), MP_ROM_PTR(&lcd_mp_image_bmp_vector_obj)},                       // self.image_bmp()
+    {MP_ROM_QSTR(MP_QSTR__line), MP_ROM_PTR(&lcd_mp_line_obj)},                                       // self._line()
+    {MP_ROM_QSTR(MP_QSTR_line), MP_ROM_PTR(&lcd_mp_line_vector_obj)},                                 // self.line()
+    {MP_ROM_QSTR(MP_QSTR_line_custom), MP_ROM_PTR(&lcd_mp_line_custom_vector_obj)},                   // self.line_custom()
+    {MP_ROM_QSTR(MP_QSTR__pixel), MP_ROM_PTR(&lcd_mp_pixel_obj)},                                     // self._pixel()
+    {MP_ROM_QSTR(MP_QSTR_pixel), MP_ROM_PTR(&lcd_mp_pixel_vector_obj)},                               // self.pixel()
+    {MP_ROM_QSTR(MP_QSTR__polygon), MP_ROM_PTR(&lcd_mp_polygon_obj)},                                 // self._polygon()
+    {MP_ROM_QSTR(MP_QSTR_polygon), MP_ROM_PTR(&lcd_mp_polygon_vector_obj)},                           // self.polygon()
+    {MP_ROM_QSTR(MP_QSTR__psram), MP_ROM_PTR(&lcd_mp_psram_obj)},                                     // self._psram()
+    {MP_ROM_QSTR(MP_QSTR_psram), MP_ROM_PTR(&lcd_mp_psram_vector_obj)},                               // self.psram()
+    {MP_ROM_QSTR(MP_QSTR__rectangle), MP_ROM_PTR(&lcd_mp_rectangle_obj)},                             // self._rectangle()
+    {MP_ROM_QSTR(MP_QSTR_rect), MP_ROM_PTR(&lcd_mp_rect_vector_obj)},                                 // self.rect()
+    {MP_ROM_QSTR(MP_QSTR_scale), MP_ROM_PTR(&lcd_mp_scale_obj)},                                      // self.scale()
+    {MP_ROM_QSTR(MP_QSTR_scale_vector), MP_ROM_PTR(&lcd_mp_scale_vector_obj)},                        // self.scale_vector()
+    {MP_ROM_QSTR(MP_QSTR_scale_x), MP_ROM_PTR(&lcd_mp_scale_x_obj)},                                  // self.scale_x()
+    {MP_ROM_QSTR(MP_QSTR_scale_y), MP_ROM_PTR(&lcd_mp_scale_y_obj)},                                  // self.scale_y()
+    {MP_ROM_QSTR(MP_QSTR_screenshot), MP_ROM_PTR(&lcd_mp_screenshot_obj)},                            // self.screenshot()
+    {MP_ROM_QSTR(MP_QSTR_set_foreground), MP_ROM_PTR(&lcd_mp_set_foreground_obj)},                    // self.set_foreground()
+    {MP_ROM_QSTR(MP_QSTR_set_background), MP_ROM_PTR(&lcd_mp_set_background_obj)},                    // self.set_background()
+    {MP_ROM_QSTR(MP_QSTR_set_brightness), MP_ROM_PTR(&lcd_mp_set_brightness_obj)},                    // self.set_brightness()
+    {MP_ROM_QSTR(MP_QSTR_set_rgb_led), MP_ROM_PTR(&lcd_mp_set_rgb_led_obj)},                          // self.set_rgb_led()
+    {MP_ROM_QSTR(MP_QSTR_set_mode), MP_ROM_PTR(&lcd_mp_set_mode_obj)},                                // self.set_mode()
+    {MP_ROM_QSTR(MP_QSTR_set_scaling), MP_ROM_PTR(&lcd_mp_set_scaling_obj)},                          // self.set_scaling()
+    {MP_ROM_QSTR(MP_QSTR_set_use_lvgl), MP_ROM_PTR(&lcd_mp_set_use_lvgl_obj)},                        // self.set_use_lvgl()
+    {MP_ROM_QSTR(MP_QSTR_swap), MP_ROM_PTR(&lcd_mp_swap_obj)},                                        // self.swap()
+    {MP_ROM_QSTR(MP_QSTR__text), MP_ROM_PTR(&lcd_mp_text_obj)},                                       // self._text()
+    {MP_ROM_QSTR(MP_QSTR_text), MP_ROM_PTR(&lcd_mp_text_vector_obj)},                                 // self.text()
+    {MP_ROM_QSTR(MP_QSTR__triangle), MP_ROM_PTR(&lcd_mp_triangle_obj)},                               // self._triangle()
+    {MP_ROM_QSTR(MP_QSTR_triangle), MP_ROM_PTR(&lcd_mp_triangle_vector_obj)},                         // self.triangle()
 
     {MP_ROM_QSTR(MP_QSTR_FONT_DEFAULT), MP_ROM_INT(FONT_DEFAULT)},
 };

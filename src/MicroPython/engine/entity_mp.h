@@ -43,6 +43,8 @@ extern "C"
         //
         mp_obj_t sprite_3d_obj;
         mp_obj_t billboard_obj;
+        //
+        bool owned;
     } entity_mp_obj_t;
 
     extern const mp_obj_type_t entity_mp_type;

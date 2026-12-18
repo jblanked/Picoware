@@ -67,6 +67,7 @@ STATIC void lcd_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
         if (attribute == MP_QSTR___del__)
         {
             destination[0] = MP_OBJ_FROM_PTR(&lcd_mp_del_obj);
+            destination[1] = self_in;
         }
         else if (attribute == MP_QSTR_brightness)
         {
@@ -87,6 +88,10 @@ STATIC void lcd_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
         else if (attribute == MP_QSTR_scale_set || attribute == MP_QSTR_scale_position)
         {
             destination[0] = mp_obj_new_bool(false);
+        }
+        else
+        {
+            destination[1] = MP_OBJ_SENTINEL;
         }
     }
     else if (destination[1] != MP_OBJ_NULL)

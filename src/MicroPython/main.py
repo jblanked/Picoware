@@ -24,25 +24,24 @@ def main():
     try:
         vm: ViewManager = ViewManager()
 
-        # Add views to the view manager
-        vm.add(View("desktop_view", desktop.run, desktop.start, desktop.stop))
+        vm.add(View("desktop_view", desktop.run, desktop.start, desktop.stop), True)
 
-        # Switch views
-        vm.switch_to("desktop_view")
-
-        # Main loop
+        collect()
+        threshold(mem_free() // 4 + mem_alloc())
+        
         while vm.run():
             pass
 
     except Exception as e:
-        print(f"Error occurred: {e}")
-        if vm:
-            try:
-                vm.alert(f"Critical Error:\n{e}\nPlease restart.")
-            except Exception:
-                pass
+        if vm is not None:
+            vm.alert("Critical Error:\n%s\nPlease restart." % str(e))
+        else:
+            print("Error occurred: %s" % str(e))
+
     finally:
-        del vm
+        if vm is not None:
+            vm.__cleanup()
+            del vm
         vm = None
         # Final cleanup
         collect()

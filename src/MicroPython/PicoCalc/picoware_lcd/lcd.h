@@ -1,27 +1,41 @@
 /*
-Author: Blair Leduc, JBlanked
+Author: JBlanked
 License: MIT License, GPL 3.0
 Source: https://github.com/jblanked/Picoware/blob/dev/src/MicroPython/PicoCalc/picoware_lcd/lcd.h
 */
 
 #pragma once
 
+#if defined(PICOCALC_ESP32_P4)
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define LCD_SCL (3)
+#define LCD_SDI (2)
+#define LCD_SDO (8)
+#define LCD_CSX (7)
+#define LCD_DCX (24)
+#define LCD_RST (25)
+#define LCD_BAUDRATE (80000000)
+#else
 #include "pico/stdlib.h"
 
-#define LCD_SPI (spi1) // SPI interface for the LCD display
+#define LCD_SPI (spi1)          // SPI interface for the LCD display
 
 // Raspberry Pi Pico board GPIO pins
-#define LCD_SCL (10) // serial clock (SCL)
-#define LCD_SDI (11) // serial data in (SDI)
-#define LCD_SDO (12) // serial data out (SDO)
-#define LCD_CSX (13) // chip select (CSX)
-#define LCD_DCX (14) // data/command (D/CX)
-#define LCD_RST (15) // reset (RESET)
+#define LCD_SCL (10)            // serial clock (SCL)
+#define LCD_SDI (11)            // serial data in (SDI)
+#define LCD_SDO (12)            // serial data out (SDO)
+#define LCD_CSX (13)            // chip select (CSX)
+#define LCD_DCX (14)            // data/command (D/CX)
+#define LCD_RST (15)            // reset (RESET)
 
 // LCD interface definitions
 // According to the ST7789P datasheet, the maximum SPI clock speed is 62.5 MHz.
 // However, the controller can handle 80 MHz in practice.
 #define LCD_BAUDRATE (80000000) // 80 MHz SPI clock speed
+#endif
 
 // LCD command definitions
 #define LCD_CMD_NOP (0x00)     // no operation
@@ -93,6 +107,21 @@ extern "C"
     void lcd_write_data(uint8_t len, ...);
     void lcd_write16_data(uint8_t len, ...);
     void lcd_write16_buf(const uint16_t *buffer, size_t len);
+#if defined(PICOCALC_ESP32_P4)
+    void lcd_write16_buf_2d(const uint16_t *buffer, uint16_t width, uint16_t height);
+    void lcd_stream_write16(const uint16_t *buffer, uint16_t width, uint16_t height);
+    void lcd_stream_prepare16(const uint16_t *buffer, uint16_t width, uint16_t height,
+                              uint8_t buffer_index);
+    void lcd_stream_wait_send16(uint8_t buffer_index, uint16_t width, uint16_t height);
+    void lcd_stream_abort(void);
+    void lcd_shutdown(void);
+    void lcd_ppa_srm_init(void);
+    void lcd_ppa_srm_deinit(void);
+#endif
+
+    bool lcd_stream_begin(void);
+    void lcd_stream_write(const uint8_t *bytes, size_t count);
+    void lcd_stream_end(void);
 
     // Display window and drawing functions
     void lcd_set_window(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1);
@@ -101,7 +130,7 @@ extern "C"
 
     // Initialization
     void lcd_clear_screen(void);
-    void lcd_init(void);
+    bool lcd_init(void);
 
 #ifdef __cplusplus
 }

@@ -1,6 +1,15 @@
 #include "touch.h"
+#include "py/mphal.h"
+#include "../../../log/log_mp.h"
+
+#ifndef PRINT
+#define PRINT(...) LOG_MESSAGE(__VA_ARGS__)
+#endif
 
 static bool initialized = false;
+static int last_time = 0;
+static int debounce_time = 100; // debounce time in ms
+static TouchVector last_point;
 
 // read gesture ID
 uint8_t touch_get_gesture(void)
@@ -50,7 +59,7 @@ bool touch_init(uint8_t mode)
 
     if (touch_read(TOUCH_CHIP_ID) != 0xB5) // who am I
     {
-        printf("Error: CST816T Not Detected.\r\n");
+        PRINT("Error: CST816T Not Detected.\r\n");
         return false;
     }
 
@@ -110,4 +119,60 @@ void touch_write(uint8_t reg, uint8_t value)
 {
     uint8_t data[2] = {reg, value};
     i2c_write_blocking(SENSOR_I2C_PORT, TOUCH_ADDR, data, 2, false);
+}
+
+void touch_mp_deinit(void)
+{
+    touch_reset();
+    initialized = false;
+    last_point.x = 0;
+    last_point.y = 0;
+}
+
+bool touch_mp_init(void)
+{
+    return touch_init(TOUCH_GESTURE_MODE);
+}
+
+int touch_mp_read(void)
+{
+    last_point.x = 0;
+    last_point.y = 0;
+    int current_time = mp_hal_ticks_ms();
+    if (current_time - last_time < debounce_time)
+    {
+        return -1;
+    }
+    last_time = current_time;
+    const uint8_t gesture = touch_get_gesture();
+    if (gesture == TOUCH_GESTURE_NONE)
+    {
+        return -1;
+    }
+    last_point = touch_get_point();
+    switch (gesture)
+    {
+    case TOUCH_GESTURE_UP:
+        return 0;
+    case TOUCH_GESTURE_DOWN:
+        return 1;
+    case TOUCH_GESTURE_RIGHT:
+        return 2;
+    case TOUCH_GESTURE_LEFT:
+        return 3;
+    case TOUCH_GESTURE_CLICK: // enter
+        return 4;
+    case TOUCH_GESTURE_LONG_PRESS: // back
+        return 5;
+    default:
+        return -1;
+    }
+}
+
+void touch_mp_point(uint16_t *x, uint16_t *y)
+{
+    *x = last_point.x;
+    *y = last_point.y;
+    last_point.x = 0;
+    last_point.y = 0;
 }

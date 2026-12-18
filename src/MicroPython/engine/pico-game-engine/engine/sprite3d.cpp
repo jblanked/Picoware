@@ -24,41 +24,42 @@ static uint16_t shadeColor565(uint16_t color, float factor)
     return ((uint16_t)r << 11) | ((uint16_t)g << 5) | b;
 }
 
-Sprite3D::Sprite3D() : active(false), position(Vector(0, 0)), rotation_y(0), scale_factor(1.0f),
-                       triangle_capacity(0), triangle_count(0), type(SPRITE_CUSTOM)
+Sprite3D::Sprite3D(bool usePsram) : active(false), position(Vector(0, 0)),
+#ifdef ENGINE_USE_PSRAM
+                                    psramAllowed(usePsram),
+                                    psramRetained(false),
+#endif
+                                    rotation_y(0), scale_factor(1.0f), depthSortEnabled(false),
+                                    triangle_capacity(0), triangle_count(0), triangles(nullptr),
+                                    triangleUvs(nullptr), uvTriangleCount(0), textureData(nullptr),
+                                    textureShared(false),
+                                    texturePsramAddress(0xFFFFFFFFu), textureWidth(0), textureHeight(0),
+                                    type(SPRITE_CUSTOM)
 {
-#ifndef ENGINE_USE_PSRAM
-    triangles = nullptr;
+#ifdef ENGINE_USE_PSRAM
+    if (psramAllowed)
+    {
+        TrianglePSRAM::retain();
+        psramRetained = true;
+    }
 #endif
 }
 
 Sprite3D::~Sprite3D()
 {
     clearTriangles();
+#ifdef ENGINE_USE_PSRAM
+    if (psramRetained)
+        TrianglePSRAM::release();
+#endif
 }
 
 bool Sprite3D::addTriangle(const Triangle3D &triangle)
 {
     if (triangle_count >= ENGINE_MAX_TRIANGLES_PER_SPRITE)
         return false;
-    if (triangle_count == triangle_capacity)
-    {
-#ifdef ENGINE_USE_PSRAM
-        if (!reserveTriangles(triangle_count + 1))
-            return false;
-#else
-        Triangle3D *new_block = (Triangle3D *)ENGINE_MEM_MALLOC(
-            (triangle_count + 1) * sizeof(Triangle3D));
-        if (!new_block)
-            return false;
-        if (triangle_count > 0)
-            memcpy(new_block, triangles, triangle_count * sizeof(Triangle3D));
-        if (triangles != nullptr)
-            ENGINE_MEM_FREE(triangles);
-        triangles = new_block;
-        triangle_capacity = triangle_count + 1;
-#endif
-    }
+    if (triangle_count == triangle_capacity && !reserveTriangles(triangle_count + 1))
+        return false;
     if (!storeTriangle(triangle_count, triangle))
         return false;
     triangle_count++;
@@ -117,14 +118,39 @@ bool Sprite3D::bakeTransform()
     return true;
 }
 
+void Sprite3D::clear()
+{
+    triangle_count = 0;
+    if (triangleUvs)
+        ENGINE_MEM_FREE(triangleUvs);
+    triangleUvs = nullptr;
+    uvTriangleCount = 0;
+}
+
 void Sprite3D::clearTriangles()
 {
-#ifndef ENGINE_USE_PSRAM
+    if (triangleUvs)
+        ENGINE_MEM_FREE(triangleUvs);
+    triangleUvs = nullptr;
+    uvTriangleCount = 0;
+    if (textureData && !textureShared)
+        ENGINE_MEM_FREE(textureData);
+    textureData = nullptr;
+    textureShared = false;
+    texturePsramAddress = 0xFFFFFFFFu;
+    textureWidth = 0;
+    textureHeight = 0;
+#ifdef ENGINE_USE_PSRAM
+    if (psramAllowed)
+    {
+        triangle_count = 0;
+        return;
+    }
+#endif
     if (triangles != nullptr)
         ENGINE_MEM_FREE(triangles);
     triangles = nullptr;
     triangle_capacity = 0;
-#endif
     triangle_count = 0;
 }
 
@@ -549,6 +575,188 @@ bool Sprite3D::fromPath(const char *path, bool wireframe)
 #endif
 }
 
+bool Sprite3D::fromUVPath(const char *path)
+{
+#ifdef ENGINE_STORAGE_READ
+    if (!path || path[0] == '\0' || triangle_count == 0)
+        return false;
+
+    const size_t uv_size = static_cast<size_t>(triangle_count) * 6 * sizeof(float);
+    if (ENGINE_STORAGE_SIZE(path) != uv_size)
+        return false;
+
+    float *new_uvs = static_cast<float *>(ENGINE_MEM_MALLOC(uv_size));
+    if (!new_uvs)
+        return false;
+    if (ENGINE_STORAGE_READ(path, new_uvs, uv_size) != uv_size)
+    {
+        ENGINE_MEM_FREE(new_uvs);
+        return false;
+    }
+
+    if (triangleUvs)
+        ENGINE_MEM_FREE(triangleUvs);
+    triangleUvs = new_uvs;
+    uvTriangleCount = triangle_count;
+    return true;
+#else
+    (void)path;
+    return false;
+#endif
+}
+
+bool Sprite3D::fromTexturePath(const char *path, uint16_t width, uint16_t height)
+{
+#ifdef ENGINE_STORAGE_READ
+    if (!path || path[0] == '\0' || width == 0 || height == 0)
+        return false;
+
+    const size_t pixel_count = static_cast<size_t>(width) * height;
+    if (pixel_count > static_cast<size_t>(-1) / sizeof(uint16_t))
+        return false;
+    const size_t texture_size = pixel_count * sizeof(uint16_t);
+#ifdef ENGINE_USE_PSRAM
+    if (psramAllowed && texture_size > 0xFFFFFFFFu)
+        return false;
+#endif
+    if (ENGINE_STORAGE_SIZE(path) != texture_size)
+        return false;
+
+    uint16_t *new_texture = static_cast<uint16_t *>(ENGINE_MEM_MALLOC(texture_size));
+    if (!new_texture)
+        return false;
+    if (ENGINE_STORAGE_READ(path, new_texture, texture_size) != texture_size)
+    {
+        ENGINE_MEM_FREE(new_texture);
+        return false;
+    }
+
+#ifdef ENGINE_USE_PSRAM
+    if (psramAllowed)
+    {
+        const uint32_t address = TrianglePSRAM::reserveBytes(static_cast<uint32_t>(texture_size));
+        if (address == TrianglePSRAM::INVALID)
+        {
+            ENGINE_MEM_FREE(new_texture);
+            return false;
+        }
+        ENGINE_PSRAM_WRITE(address, new_texture, texture_size);
+        ENGINE_MEM_FREE(new_texture);
+        if (textureData && !textureShared)
+            ENGINE_MEM_FREE(textureData);
+        textureData = nullptr;
+        textureShared = false;
+        texturePsramAddress = address;
+        textureWidth = width;
+        textureHeight = height;
+        if (!psramRetained)
+        {
+            TrianglePSRAM::retain();
+            psramRetained = true;
+        }
+        return true;
+    }
+#endif
+
+    if (textureData && !textureShared)
+        ENGINE_MEM_FREE(textureData);
+    textureData = new_texture;
+    textureShared = false;
+    texturePsramAddress = 0xFFFFFFFFu;
+    textureWidth = width;
+    textureHeight = height;
+    return true;
+#else
+    (void)path;
+    (void)width;
+    (void)height;
+    return false;
+#endif
+}
+
+bool Sprite3D::shareTexture(const Sprite3D *source)
+{
+    if (!source || !source->hasTexture())
+        return false;
+
+    const uint16_t *pixels = nullptr;
+    uint16_t width = 0;
+    uint16_t height = 0;
+    source->getTexture(pixels, width, height);
+#ifdef ENGINE_USE_PSRAM
+    if (!pixels && !psramAllowed)
+        return false;
+#endif
+    if (textureData && !textureShared)
+        ENGINE_MEM_FREE(textureData);
+    textureData = const_cast<uint16_t *>(pixels);
+    textureShared = pixels != nullptr;
+    texturePsramAddress = pixels ? 0xFFFFFFFFu : source->getTexturePsramAddress();
+    textureWidth = width;
+    textureHeight = height;
+#ifdef ENGINE_USE_PSRAM
+    if (!pixels && !psramRetained)
+    {
+        TrianglePSRAM::retain();
+        psramRetained = true;
+    }
+#endif
+    return true;
+}
+
+bool Sprite3D::getTriangleUVs(uint16_t index, float uv[6]) const
+{
+    if (!uv || !triangleUvs || index >= uvTriangleCount || uvTriangleCount != triangle_count)
+        return false;
+
+    const float *source = triangleUvs + static_cast<size_t>(index) * 6;
+    if (source[0] < 0.0f || source[2] < 0.0f || source[4] < 0.0f)
+        return false;
+    memcpy(uv, source, 6 * sizeof(float));
+    return true;
+}
+
+bool Sprite3D::getTexture(const uint16_t *&pixels, uint16_t &width, uint16_t &height) const
+{
+    pixels = nullptr;
+    width = 0;
+    height = 0;
+    if (!hasTexture())
+        return false;
+
+    pixels = textureData;
+    width = textureWidth;
+    height = textureHeight;
+    return true;
+}
+
+bool Sprite3D::getTexture(void *buffer, size_t buffer_size) const
+{
+    if (!hasTexture() || !buffer)
+        return false;
+
+    const size_t pixel_count = static_cast<size_t>(textureWidth) * textureHeight;
+    if (pixel_count > static_cast<size_t>(-1) / sizeof(uint16_t))
+        return false;
+    const size_t texture_size = pixel_count * sizeof(uint16_t);
+    if (texture_size > buffer_size)
+        return false;
+
+    if (textureData)
+    {
+        memcpy(buffer, textureData, texture_size);
+        return true;
+    }
+#ifdef ENGINE_USE_PSRAM
+    if (texturePsramAddress != 0xFFFFFFFFu)
+    {
+        ENGINE_PSRAM_READ(texturePsramAddress, buffer, texture_size);
+        return true;
+    }
+#endif
+    return false;
+}
+
 bool Sprite3D::getTriangle(uint16_t index, Triangle3D &out) const
 {
     if (index >= triangle_count)
@@ -579,34 +787,61 @@ bool Sprite3D::getTriangle(uint16_t index, float &x1, float &y1, float &z1,
 
 bool Sprite3D::getWorldTriangle(uint16_t index, Triangle3D &out) const
 {
-    if (index >= triangle_count)
+    return getWorldTriangles(index, &out, 1);
+}
+
+bool Sprite3D::getWorldTriangles(uint16_t first, Triangle3D *out, uint16_t count) const
+{
+    if (!out || first >= triangle_count || count == 0 || count > triangle_count - first)
         return false;
 
-    if (!loadTriangle(index, out))
-        return false;
+    const size_t bytes = static_cast<size_t>(count) * sizeof(Triangle3D);
+#ifdef ENGINE_USE_PSRAM
+    if (psramAllowed)
+    {
+        if (!psramTriangles.isValid())
+            return false;
+        ENGINE_PSRAM_READ(psramTriangles.at(first).getAddress(), out, bytes);
+    }
+    else
+#endif
+    {
+        if (!triangles)
+            return false;
+        memcpy(out, triangles + first, bytes);
+    }
+
     if (rotation_y == 0.0f && scale_factor == 1.0f)
     {
-        out.x1 += position.x;
-        out.y1 += position.z;
-        out.z1 += position.y;
-        out.x2 += position.x;
-        out.y2 += position.z;
-        out.z2 += position.y;
-        out.x3 += position.x;
-        out.y3 += position.z;
-        out.z3 += position.y;
+        for (uint16_t i = 0; i < count; ++i)
+        {
+            Triangle3D &t = out[i];
+            t.x1 += position.x;
+            t.y1 += position.z;
+            t.z1 += position.y;
+            t.x2 += position.x;
+            t.y2 += position.z;
+            t.z2 += position.y;
+            t.x3 += position.x;
+            t.y3 += position.z;
+            t.z3 += position.y;
+        }
         return true;
     }
 
     const float cos_a = cosf(rotation_y);
     const float sin_a = sinf(rotation_y);
-    transformVertex(out.x1, out.y1, out.z1, cos_a, sin_a, out.x1, out.y1, out.z1);
-    transformVertex(out.x2, out.y2, out.z2, cos_a, sin_a, out.x2, out.y2, out.z2);
-    transformVertex(out.x3, out.y3, out.z3, cos_a, sin_a, out.x3, out.y3, out.z3);
+    for (uint16_t i = 0; i < count; ++i)
+    {
+        Triangle3D &t = out[i];
+        transformVertex(t.x1, t.y1, t.z1, cos_a, sin_a, t.x1, t.y1, t.z1);
+        transformVertex(t.x2, t.y2, t.z2, cos_a, sin_a, t.x2, t.y2, t.z2);
+        transformVertex(t.x3, t.y3, t.z3, cos_a, sin_a, t.x3, t.y3, t.z3);
+    }
     return true;
 }
 
-bool Sprite3D::getTransformedTriangle(uint16_t index, const Vector &camera_pos, Triangle3D &out) const
+bool Sprite3D::getTransformedTriangle(uint16_t index, const Vector &camera_pos, Triangle3D &out, float camera_height) const
 {
     if (!getWorldTriangle(index, out))
         return false;
@@ -634,8 +869,8 @@ bool Sprite3D::getTransformedTriangle(uint16_t index, const Vector &camera_pos, 
         const float cz = (out.z1 + out.z2 + out.z3) * (1.0f / 3.0f);
 
         const float tox = camera_pos.x - cx;
-        const float toy = 0.5f - cy;         // Camera height offset
-        const float toz = camera_pos.y - cz; // camera_pos.y is Z in world space
+        const float toy = camera_height - cy; // Camera height offset
+        const float toz = camera_pos.y - cz;  // camera_pos.y is Z in world space
 
         // Dot product: if positive, triangle faces camera
         isSet = (nx * tox + ny * toy + nz * toz) > 0.0f;
@@ -686,21 +921,25 @@ bool Sprite3D::initializeAsTree(Vector pos, float height, uint16_t color, bool w
 bool Sprite3D::loadTriangle(uint16_t index, Triangle3D &out) const
 {
 #ifdef ENGINE_USE_PSRAM
-    return triangles.at(index).read(out);
-#else
+    if (psramAllowed)
+        return psramTriangles.at(index).read(out);
+#endif
+    if (triangles == nullptr)
+        return false;
     out = triangles[index];
     return true;
-#endif
 }
 
 bool Sprite3D::reserveExtra(uint16_t extra)
 {
-#ifdef ENGINE_USE_PSRAM
     return reserveTriangles((uint16_t)(triangle_count + extra));
-#else
-    (void)extra;
-    return true;
-#endif
+}
+
+void Sprite3D::positionSet(float x, float y, float z)
+{
+    position.x = x;
+    position.y = y;
+    position.z = z;
 }
 
 bool Sprite3D::reserveTriangles(uint16_t count)
@@ -709,34 +948,39 @@ bool Sprite3D::reserveTriangles(uint16_t count)
         return false;
     if (count <= triangle_capacity)
         return true;
+    uint32_t target = triangle_capacity ? (uint32_t)triangle_capacity * 2 : count;
+    if (target > ENGINE_MAX_TRIANGLES_PER_SPRITE)
+        target = count;
 
 #ifdef ENGINE_USE_PSRAM
-    const uint32_t base = TrianglePSRAM::reserve(count);
-    if (base == TrianglePSRAM::INVALID)
-        return false;
-    const TrianglePSRAM replacement(base);
-    Triangle3D t;
-    for (uint16_t i = 0; i < triangle_count; i++)
+    if (psramAllowed)
     {
-        if (!triangles.at(i).read(t) || !replacement.at(i).set(t))
+        const uint32_t base = TrianglePSRAM::reserve(target);
+        if (base == TrianglePSRAM::INVALID)
             return false;
+        const TrianglePSRAM replacement(base);
+        Triangle3D t;
+        for (uint16_t i = 0; i < triangle_count; i++)
+        {
+            if (!psramTriangles.at(i).read(t) || !replacement.at(i).set(t))
+                return false;
+        }
+        psramTriangles = replacement;
+        triangle_capacity = target;
+        return true;
     }
-    triangles = replacement;
-    triangle_capacity = count;
-    return true;
-#else
+#endif
     Triangle3D *replacement = (Triangle3D *)ENGINE_MEM_MALLOC(
-        static_cast<size_t>(count) * sizeof(Triangle3D));
+        static_cast<size_t>(target) * sizeof(Triangle3D));
     if (!replacement)
         return false;
-    if (triangle_count)
+    if (triangle_count > 0)
         memcpy(replacement, triangles, triangle_count * sizeof(Triangle3D));
     if (triangles)
         ENGINE_MEM_FREE(triangles);
     triangles = replacement;
-    triangle_capacity = count;
+    triangle_capacity = target;
     return true;
-#endif
 }
 
 void Sprite3D::setWireframe(bool wireframe)
@@ -755,11 +999,13 @@ void Sprite3D::setWireframe(bool wireframe)
 bool Sprite3D::storeTriangle(uint16_t index, const Triangle3D &triangle)
 {
 #ifdef ENGINE_USE_PSRAM
-    return triangles.at(index).set(triangle);
-#else
+    if (psramAllowed)
+        return psramTriangles.at(index).set(triangle);
+#endif
+    if (triangles == nullptr)
+        return false;
     triangles[index] = triangle;
     return true;
-#endif
 }
 
 bool Sprite3D::toPath(const char *path) const
@@ -767,10 +1013,8 @@ bool Sprite3D::toPath(const char *path) const
 #ifdef ENGINE_STORAGE_WRITE
     if (triangle_count == 0)
         return false;
-#ifndef ENGINE_USE_PSRAM
-    if (triangle_count == ENGINE_MAX_TRIANGLES_PER_SPRITE)
+    if (triangles != nullptr && triangle_count == ENGINE_MAX_TRIANGLES_PER_SPRITE)
         return ENGINE_STORAGE_WRITE(path, triangles, sizeof(Triangle3D) * triangle_count);
-#endif
     Triangle3D *buf = ENGINE_MEM_NEW Triangle3D[triangle_count];
     if (!buf)
         return false;

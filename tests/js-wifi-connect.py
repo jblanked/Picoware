@@ -1,5 +1,8 @@
 from micropython import const
 from picoware.system.js import JS
+from picoware.system.view_manager import ViewManager
+
+vm = ViewManager()
 
 js = JS()
 

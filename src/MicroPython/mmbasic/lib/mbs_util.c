@@ -109,7 +109,7 @@ char *mbs_strdup(const char *s)
     if (!s)
         return NULL;
     size_t n = strlen(s);
-    char *r = (char *)m_malloc(n + 1);
+    char *r = (char *)m_malloc_maybe(n + 1);
     if (r)
         memcpy(r, s, n + 1);
     return r;
@@ -119,7 +119,7 @@ char *mbs_strndup(const char *s, int len)
 {
     if (!s || len < 0)
         return NULL;
-    char *r = (char *)m_malloc(len + 1);
+    char *r = (char *)m_malloc_maybe(len + 1);
     if (r)
     {
         memcpy(r, s, len);

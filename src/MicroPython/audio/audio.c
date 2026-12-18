@@ -1,17 +1,308 @@
 #include "audio_config.h"
 
+#if defined(AUDIO_ESP32_BUZZER)
+#include "audio.h"
+
+#include "driver/gpio.h"
+#include "driver/ledc.h"
+#include "esp_err.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "py/mpthread.h"
+#include "py/runtime.h"
+
+#ifndef PRINT
+#define PRINT(...) mp_printf(&mp_plat_print, __VA_ARGS__)
+#endif
+
+#define AUDIO_BUZZER_DUTY_MAX (1U << LEDC_TIMER_10_BIT)
+#define AUDIO_BUZZER_DUTY (AUDIO_BUZZER_DUTY_MAX / 2U)
+
+static bool audio_initialised;
+static bool is_playing;
+static uint8_t audio_volume = 100;
+static uint32_t tone_frequency;
+
+static void audio_sleep_ms(uint32_t ms)
+{
+    TickType_t ticks = pdMS_TO_TICKS(ms);
+    MP_THREAD_GIL_EXIT();
+    vTaskDelay(ticks ? ticks : 1);
+    MP_THREAD_GIL_ENTER();
+}
+
+static void audio_stop_output(void)
+{
+    if (audio_initialised && ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 0) != ESP_OK)
+    {
+        PRINT("Audio: failed to stop the POOM buzzer\n");
+    }
+    is_playing = false;
+    tone_frequency = 0;
+}
+
+static bool audio_set_tone(uint32_t frequency)
+{
+    if (frequency == 0 || audio_volume == 0)
+    {
+        audio_stop_output();
+        return true;
+    }
+
+    esp_err_t err = ledc_set_freq(LEDC_LOW_SPEED_MODE, LEDC_TIMER_0, frequency);
+    if (err == ESP_OK)
+    {
+        uint32_t duty = (AUDIO_BUZZER_DUTY * audio_volume) / 100U;
+        err = ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty);
+    }
+    if (err == ESP_OK)
+    {
+        err = ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
+    }
+    if (err != ESP_OK)
+    {
+        PRINT("Audio: failed to set POOM buzzer frequency to %lu Hz (%s)\n",
+              (unsigned long)frequency, esp_err_to_name(err));
+        audio_stop_output();
+        return false;
+    }
+
+    tone_frequency = frequency;
+    is_playing = true;
+    return true;
+}
+
+bool audio_init(void)
+{
+    if (audio_initialised)
+    {
+        return true;
+    }
+
+    const ledc_timer_config_t timer_config = {
+        .speed_mode = LEDC_LOW_SPEED_MODE,
+        .duty_resolution = LEDC_TIMER_10_BIT,
+        .timer_num = LEDC_TIMER_0,
+        .freq_hz = 2000,
+        .clk_cfg = LEDC_AUTO_CLK,
+    };
+    esp_err_t err = ledc_timer_config(&timer_config);
+    if (err != ESP_OK)
+    {
+        PRINT("Audio: POOM buzzer timer setup failed (%s)\n", esp_err_to_name(err));
+        return false;
+    }
+
+    const ledc_channel_config_t channel_config = {
+        .gpio_num = AUDIO_BUZZER_PIN,
+        .speed_mode = LEDC_LOW_SPEED_MODE,
+        .channel = LEDC_CHANNEL_0,
+        .intr_type = LEDC_INTR_DISABLE,
+        .timer_sel = LEDC_TIMER_0,
+        .duty = 0,
+        .hpoint = 0,
+        .flags.output_invert = 0,
+    };
+    err = ledc_channel_config(&channel_config);
+    if (err != ESP_OK)
+    {
+        PRINT("Audio: POOM buzzer channel setup failed (%s)\n", esp_err_to_name(err));
+        gpio_reset_pin(AUDIO_BUZZER_PIN);
+        return false;
+    }
+
+    audio_initialised = true;
+    is_playing = false;
+    tone_frequency = 0;
+    return true;
+}
+
+void audio_deinit(void)
+{
+    if (!audio_initialised)
+    {
+        return;
+    }
+
+    audio_stop_output();
+    esp_err_t err = gpio_reset_pin(AUDIO_BUZZER_PIN);
+    if (err != ESP_OK)
+    {
+        PRINT("Audio: failed to reset POOM buzzer GPIO (%s)\n", esp_err_to_name(err));
+    }
+    audio_initialised = false;
+}
+
+uint8_t audio_get_volume(void)
+{
+    return audio_volume;
+}
+
+audio_info_t audio_get_info(void)
+{
+    return (audio_info_t){0};
+}
+
+bool audio_is_initialized(void)
+{
+    return audio_initialised;
+}
+
+bool audio_is_playing(void)
+{
+    return is_playing;
+}
+
+bool audio_is_sd_busy(void)
+{
+    return false;
+}
+
+bool audio_play_mp3(const char *filename)
+{
+    (void)filename;
+    PRINT("Audio: MP3 playback is unavailable on the POOM buzzer\n");
+    return false;
+}
+
+bool audio_seek(uint64_t target_sample)
+{
+    (void)target_sample;
+    PRINT("Audio: seeking is unavailable on the POOM buzzer\n");
+    return false;
+}
+
+void audio_play_note_blocking(const audio_note_t *note)
+{
+    if (note == NULL)
+    {
+        PRINT("Audio: note is NULL\n");
+        return;
+    }
+    audio_play_sound_blocking(note->left_frequency, note->right_frequency, note->duration_ms);
+}
+
+void audio_play_song_blocking(const audio_song_t *song)
+{
+    if (song == NULL || song->notes == NULL)
+    {
+        PRINT("Audio: song or song notes are NULL\n");
+        return;
+    }
+
+    for (size_t i = 0; song->notes[i].duration_ms != 0; ++i)
+    {
+        const audio_note_t *note = &song->notes[i];
+        audio_play_note_blocking(note);
+        if (note->left_frequency != SILENCE || note->right_frequency != SILENCE)
+        {
+            audio_sleep_ms(20);
+        }
+    }
+    audio_stop();
+}
+
+void audio_play_sound(uint32_t left_frequency, uint32_t right_frequency)
+{
+    if (!audio_initialised && !audio_init())
+    {
+        PRINT("Audio not initialized and failed to initialize\n");
+        return;
+    }
+
+    uint32_t frequency = left_frequency != SILENCE ? left_frequency : right_frequency;
+    audio_set_tone(frequency);
+}
+
+void audio_play_sound_blocking(uint32_t left_frequency, uint32_t right_frequency, uint32_t duration_ms)
+{
+    if (!audio_initialised && !audio_init())
+    {
+        PRINT("Audio not initialized and failed to initialize\n");
+        return;
+    }
+
+    uint32_t frequency = left_frequency != SILENCE ? left_frequency : right_frequency;
+    if (frequency == SILENCE || audio_volume == 0)
+    {
+        audio_stop_output();
+        return;
+    }
+
+    if (audio_set_tone(frequency) && duration_ms > 0)
+    {
+        audio_sleep_ms(duration_ms);
+        audio_stop_output();
+    }
+}
+
+bool audio_play_wav(const char *filename)
+{
+    (void)filename;
+    PRINT("Audio: WAV playback is unavailable on the POOM buzzer\n");
+    return false;
+}
+
+void audio_push_samples(const int16_t *samples, int count)
+{
+    (void)samples;
+    (void)count;
+}
+
+void audio_set_volume(uint8_t volume)
+{
+    if (volume > 100)
+    {
+        volume = 100;
+    }
+    audio_volume = volume;
+    if (is_playing)
+    {
+        audio_set_tone(tone_frequency);
+    }
+}
+
+bool audio_start_stream(uint32_t sample_rate)
+{
+    (void)sample_rate;
+    PRINT("Audio: PCM streaming is unavailable on the POOM buzzer\n");
+    return false;
+}
+
+void audio_stop(void)
+{
+    audio_stop_output();
+}
+
+void audio_stop_stream(void)
+{
+}
+
+#else
 #if defined(AUDIO_ESP32_I2S)
-// ESP32: an I2S master streams 16-bit stereo PCM into an ES8311 codec. A
+// ESP32: an I2S master streams 16-bit PCM into a codec or direct amplifier. A
 // FreeRTOS task mixes the tones, WAV streams and pushed PCM in software.
 #include <stdio.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
 #include "driver/i2s_std.h"
+#ifdef AUDIO_ESP32_PDM
+#include "driver/i2s_pdm.h"
+#endif
+#include <stdatomic.h>
+#ifdef AUDIO_ES8311_I2C_ADDR
 #include "driver/i2c_master.h"
+#endif
+#include "driver/gpio.h"
+#include "esp_err.h"
 #include "py/runtime.h"
 #include "py/mpthread.h"
+#ifdef AUDIO_I2C_HEADER
 #include AUDIO_I2C_HEADER
+#endif
 #else
 #include "pico/stdlib.h"
 #include "hardware/pio.h"
@@ -45,7 +336,7 @@
 #define SD_AVAILABLE 0
 #endif
 
-#ifndef PICOCALC
+#if !defined(PICOCALC) && !defined(PICOCALC_ESP32_P4)
 volatile bool user_interrupt = false;
 #endif
 
@@ -57,19 +348,365 @@ volatile bool user_interrupt = false;
 
 #include "py/gc.h"
 
-#if !defined(AUDIO_ESP32_I2S) // MP3 is not supported on ESP32 yet
-#define MINIMP3_MALLOC(sz) m_malloc(sz)
+#if !defined(AUDIO_ESP32_I2S)
+#define MINIMP3_MALLOC(sz) m_malloc_maybe(sz)
 #define MINIMP3_FREE(p) m_free(p)
-#define MINIMP3_REALLOC(p, sz) m_realloc(p, sz)
-#define MINIMP3_IMPLEMENTATION
-#define MINIMP3_NO_STDIO
+#define MINIMP3_REALLOC(p, sz) m_realloc_maybe(p, sz, true)
 #define MINIMP3_IO_SIZE (8 * 1024)
 #define MINIMP3_BUF_SIZE (4 * 1024)
 #define MP3D_SEEK_TO_BYTE 0
 #define MP3D_SEEK_TO_SAMPLE 1
 #define MINIMP3_PREDECODE_FRAMES 2
-#include "minimp3/minimp3_ex.h"
 #endif
+#define MINIMP3_IMPLEMENTATION
+#define MINIMP3_NO_STDIO
+#include "minimp3/minimp3_ex.h"
+
+#if defined(AUDIO_ESP32_I2S)
+// File reads stay in MicroPython context; decoding runs on the audio task.
+#define MP3_RING_BYTES 16384u
+#define MP3_INPUT_BYTES 8192u
+
+typedef struct
+{
+    FILE *file;
+    mp3dec_t decoder;
+    uint8_t ring[MP3_RING_BYTES];
+    uint8_t input[MP3_INPUT_BYTES];
+    mp3d_sample_t pcm[MINIMP3_MAX_SAMPLES_PER_FRAME];
+    _Atomic uint32_t head, tail;
+    _Atomic bool eof, done;
+    bool active, seeking;
+    char path[256];
+    long data_start;
+    uint32_t initial_skip;
+    uint32_t buffered, pcm_frames, pcm_pos, skip;
+    uint32_t rate, channels;
+    uint64_t duration, position; // frames per channel
+} audio_mp3_state_t;
+
+MP_REGISTER_ROOT_POINTER(void *audio_mp3_esp32_state);
+#define MP3_STATE ((audio_mp3_state_t *)MP_STATE_PORT(audio_mp3_esp32_state))
+
+void audio_mp3_esp32_close(void)
+{
+    audio_mp3_state_t *s = MP3_STATE;
+    if (!s)
+        return;
+    s->active = false;
+    FILE *file = s->file;
+    s->file = NULL;
+    if (file)
+        fclose(file);
+    MP_STATE_PORT(audio_mp3_esp32_state) = NULL;
+    m_free(s);
+}
+
+void audio_mp3_esp32_refill(void)
+{
+    audio_mp3_state_t *s = MP3_STATE;
+    if (!s || !s->file || s->seeking)
+        return;
+    if (s->done)
+    {
+        FILE *file = s->file;
+        s->file = NULL;
+        fclose(file);
+        return;
+    }
+    while (!s->eof)
+    {
+        uint32_t tail = atomic_load_explicit(&s->tail, memory_order_acquire);
+        uint32_t head = atomic_load_explicit(&s->head, memory_order_relaxed);
+        uint32_t space = MP3_RING_BYTES - (head - tail);
+        if (!space)
+            break;
+        uint32_t offset = head & (MP3_RING_BYTES - 1);
+        uint32_t count = MP3_RING_BYTES - offset;
+        if (count > space)
+            count = space;
+        size_t got = fread(s->ring + offset, 1, count, s->file);
+        atomic_store_explicit(&s->head, head + got, memory_order_release);
+        if (got < count)
+            s->eof = true;
+    }
+}
+
+bool audio_mp3_esp32_open(const char *filename)
+{
+    audio_mp3_esp32_close();
+    if (!filename)
+        return false;
+    char path[256];
+    size_t root_len = strlen(AUDIO_SD_ROOT);
+    int length;
+    if (strncmp(filename, AUDIO_SD_ROOT, root_len) == 0 &&
+        (filename[root_len] == '/' || filename[root_len] == '\0'))
+        length = snprintf(path, sizeof(path), "%s", filename);
+    else
+        length = snprintf(path, sizeof(path), "%s%s%s", AUDIO_SD_ROOT,
+                          filename[0] == '/' ? "" : "/", filename);
+    if (length < 0 || (size_t)length >= sizeof(path))
+        return false;
+    audio_mp3_state_t *s = m_malloc_maybe(sizeof(*s));
+    if (!s)
+        return false;
+    memset(s, 0, sizeof(*s));
+    MP_STATE_PORT(audio_mp3_esp32_state) = s;
+    memcpy(s->path, path, strlen(path) + 1);
+    s->file = fopen(path, "rb");
+    if (!s->file)
+    {
+        audio_mp3_esp32_close();
+        return false;
+    }
+    uint8_t tag[10];
+    size_t got = fread(tag, 1, sizeof(tag), s->file);
+    size_t offset = mp3dec_skip_id3v2(tag, got);
+    if (fseek(s->file, (long)offset, SEEK_SET) != 0)
+    {
+        audio_mp3_esp32_close();
+        return false;
+    }
+    audio_mp3_esp32_refill();
+    int free_format_bytes = 0, frame_size = 0;
+    int frame_offset = mp3d_find_frame(s->ring, (int)s->head,
+                                       &free_format_bytes, &frame_size);
+    if (!frame_size || frame_offset + frame_size > (int)s->head)
+    {
+        audio_mp3_esp32_close();
+        return false;
+    }
+    const uint8_t *header = s->ring + frame_offset;
+    s->rate = hdr_sample_rate_hz(header);
+    s->channels = HDR_IS_MONO(header) ? 1 : 2;
+    uint32_t frames = 0;
+    int delay = 0, padding = 0;
+    int vbr = mp3dec_check_vbrtag(header, frame_size, &frames, &delay, &padding);
+    s->tail = frame_offset;
+    if (vbr > 0)
+    {
+        uint64_t total = (uint64_t)hdr_frame_samples(header) * frames;
+        uint32_t trim = (delay > 0 ? delay : 0) + (padding > 0 ? padding : 0);
+        if (total > trim)
+            s->duration = total - trim;
+        s->skip = delay > 0 ? delay : 0;
+        s->tail += frame_size; // Xing/Info frame is metadata, not audio.
+    }
+    s->data_start = (long)offset + s->tail;
+    s->initial_skip = s->skip;
+    mp3dec_init(&s->decoder);
+    s->active = true;
+    return true;
+}
+
+// Scan frame headers in MicroPython context; decode only a bounded preroll
+// on the audio task. Byte-rate estimates are inaccurate for VBR files.
+// Retaining 32 frames restores the Layer III bit reservoir and synthesis
+// history without allocating a full-file seek index.
+bool audio_mp3_esp32_seek(uint64_t target_sample)
+{
+    audio_mp3_state_t *s = MP3_STATE;
+    if (!s)
+        return false;
+    uint64_t target = target_sample / s->channels;
+    if (s->duration && target > s->duration)
+        target = s->duration;
+    s->seeking = true; // VFS reads may run a queued refill callback.
+    s->active = false;
+    if (!s->file)
+        s->file = fopen(s->path, "rb");
+    if (!s->file || fseek(s->file, s->data_start, SEEK_SET) != 0)
+    {
+        s->done = true;
+        s->seeking = false;
+        return false;
+    }
+
+    long offsets[32];
+    uint64_t samples[32];
+    unsigned history = 0;
+    uint64_t sample = 0;
+    uint64_t wanted = target > UINT64_MAX - s->initial_skip
+                          ? UINT64_MAX
+                          : target + s->initial_skip;
+    long offset = s->data_start;
+    uint32_t buffered = 0;
+    bool eof = false;
+    int free_format = 0;
+    for (;;)
+    {
+        // Batch SD/VFS reads rather than issuing one tiny read per frame.
+        if (!eof && buffered < MP3_INPUT_BYTES / 2)
+        {
+            size_t count = MP3_INPUT_BYTES - buffered;
+            size_t got = fread(s->input + buffered, 1, count, s->file);
+            buffered += got;
+            eof = got < count;
+            if (ferror(s->file))
+            {
+                s->done = true;
+                s->seeking = false;
+                return false;
+            }
+        }
+        int size = 0;
+        int start = mp3d_find_frame(s->input, buffered, &free_format, &size);
+        if (!size || (uint32_t)(start + size) > buffered)
+        {
+            if (!eof)
+            {
+                s->done = true;
+                s->seeking = false;
+                return false;
+            }
+            // Files without Xing metadata acquire a duration at EOF.
+            s->duration = sample > s->initial_skip ? sample - s->initial_skip : 0;
+            s->position = s->duration;
+            s->done = true;
+            s->seeking = false;
+            return true;
+        }
+        const uint8_t *header = s->input + start;
+        if (hdr_sample_rate_hz(header) != s->rate ||
+            (HDR_IS_MONO(header) ? 1u : 2u) != s->channels)
+        {
+            s->done = true;
+            s->seeking = false;
+            return false;
+        }
+        offsets[history % 32] = offset + start;
+        samples[history % 32] = sample;
+        history++;
+        uint32_t frames = hdr_frame_samples(header);
+        if (sample + frames > wanted)
+            break;
+        sample += frames;
+        uint32_t used = start + size;
+        buffered -= used;
+        memmove(s->input, s->input + used, buffered);
+        offset += used;
+    }
+    unsigned first = history > 32 ? history % 32 : 0;
+    if (fseek(s->file, offsets[first], SEEK_SET) != 0)
+    {
+        s->done = true;
+        s->seeking = false;
+        return false;
+    }
+    mp3dec_init(&s->decoder);
+    s->head = s->tail = 0;
+    s->buffered = s->pcm_frames = s->pcm_pos = 0;
+    s->skip = (uint32_t)(wanted - samples[first]);
+    s->position = target;
+    s->eof = s->done = false;
+    s->seeking = false;
+    audio_mp3_esp32_refill();
+    s->active = true;
+    return true;
+}
+
+bool audio_mp3_esp32_active(void)
+{
+    return MP3_STATE && MP3_STATE->active;
+}
+
+uint32_t audio_mp3_esp32_rate(void)
+{
+    return MP3_STATE ? MP3_STATE->rate : 0;
+}
+
+bool audio_mp3_esp32_needs_refill(void)
+{
+    audio_mp3_state_t *s = MP3_STATE;
+    return s && (s->done || (!s->eof && s->head - s->tail < MP3_RING_BYTES / 2));
+}
+
+// Audio task only. No allocation, filesystem access or MicroPython calls.
+static bool decode_frame(audio_mp3_state_t *s)
+{
+    for (unsigned attempt = 0; attempt < 8; ++attempt)
+    {
+        bool eof = atomic_load_explicit(&s->eof, memory_order_acquire);
+        uint32_t head = atomic_load_explicit(&s->head, memory_order_acquire);
+        uint32_t tail = atomic_load_explicit(&s->tail, memory_order_relaxed);
+        uint32_t count = head - tail;
+        if (count > MP3_INPUT_BYTES - s->buffered)
+            count = MP3_INPUT_BYTES - s->buffered;
+        for (uint32_t i = 0; i < count; ++i)
+            s->input[s->buffered + i] = s->ring[(tail + i) & (MP3_RING_BYTES - 1)];
+        s->buffered += count;
+        atomic_store_explicit(&s->tail, tail + count, memory_order_release);
+        if (s->buffered < MP3_INPUT_BYTES && !eof)
+            return false; // refill before asking the decoder to find a frame
+        if (!s->buffered)
+            break;
+        mp3dec_frame_info_t info = {0};
+        int frames = mp3dec_decode_frame(&s->decoder, s->input, s->buffered, s->pcm, &info);
+        uint32_t used = info.frame_bytes;
+        if (!used || used > s->buffered)
+            break;
+        // The first preroll frame can lack bit-reservoir data and produce no
+        // PCM. It still occupies time in the frame index used by seeking.
+        if (!frames && s->skip && info.hz && info.frame_offset + 4 <= (int)used)
+        {
+            uint32_t skipped = hdr_frame_samples(s->input + info.frame_offset);
+            s->skip -= s->skip < skipped ? s->skip : skipped;
+        }
+        s->buffered -= used;
+        memmove(s->input, s->input + used, s->buffered);
+        if (frames > 0)
+        {
+            if ((uint32_t)info.hz != s->rate || (uint32_t)info.channels != s->channels)
+                break; // concatenated formats need a new playback session
+            s->pcm_frames = frames;
+            s->pcm_pos = s->skip < (uint32_t)frames ? s->skip : (uint32_t)frames;
+            s->skip -= s->pcm_pos;
+            if (s->pcm_pos < s->pcm_frames)
+                return true;
+        }
+        if (attempt == 7)
+            return false; // Continue seek preroll in the next mixer chunk.
+    }
+    if (!s->buffered && !s->eof)
+        return false;
+    s->active = false;
+    s->done = true;
+    return false;
+}
+
+bool audio_mp3_esp32_mix(int32_t *output, uint32_t frames)
+{
+    audio_mp3_state_t *s = MP3_STATE;
+    if (!s || !s->active)
+        return false;
+    bool any = true;
+    for (uint32_t i = 0; i < frames; ++i)
+    {
+        if (s->duration && s->position >= s->duration)
+        {
+            s->active = false;
+            s->done = true;
+            break;
+        }
+        if (s->pcm_pos == s->pcm_frames && !decode_frame(s))
+            break;
+        uint32_t index = s->pcm_pos++ * s->channels;
+        output[i * 2] += s->pcm[index];
+        output[i * 2 + 1] += s->pcm[index + (s->channels == 2 ? 1 : 0)];
+        s->position++;
+    }
+    return any;
+}
+
+audio_info_t audio_mp3_esp32_info(void)
+{
+    audio_mp3_state_t *s = MP3_STATE;
+    if (!s)
+        return (audio_info_t){0};
+    return (audio_info_t){s->rate, s->channels, s->duration * s->channels, s->position * s->channels};
+}
+#endif // AUDIO_ESP32_I2S MP3 backend
 
 static bool audio_initialised = false;
 static bool is_playing = false;
@@ -139,10 +776,8 @@ typedef struct
 #if SD_AVAILABLE
     fat32_file_t file;
 #elif defined(AUDIO_ESP32_I2S)
-    // fopen("/sdcard/...") goes through MicroPython's VFS, so the file is only
-    // opened, read and closed from MicroPython context. The audio task only
-    // reads the ring.
-    FILE *file;
+    // Only MicroPython context may access the SD VFS. The audio task consumes the ring.
+    int fd;                         // -1 when closed
     uint8_t *ring;                  // raw PCM read ahead from the file
     volatile uint32_t ring_head;    // bytes written (MicroPython context)
     volatile uint32_t ring_tail;    // bytes consumed (audio task)
@@ -150,7 +785,8 @@ typedef struct
     volatile bool done;             // finished playing; the file still needs closing
     int16_t buf[WAV_MIX_CHUNK * 2]; // decoded stereo frames
     uint32_t buf_frames;
-    uint32_t pos; // 16.16 position in buf
+    uint32_t pos;       // 16.16 position in buf
+    uint32_t underruns; // mixer blocks that ran out of PCM before EOF
 #endif
     bool active;
     uint32_t data_remaining; // PCM bytes left in the data chunk
@@ -162,11 +798,23 @@ typedef struct
 static wav_stream_t wav_streams[MAX_WAV_STREAMS];
 static uint32_t wav_active_sample_rate = 0;
 #if defined(AUDIO_ESP32_I2S)
+#ifdef AUDIO_ESP32_PDM
+#define AUDIO_DEFAULT_RATE AUDIO_PDM_DEFAULT_RATE
+#else
 #define AUDIO_DEFAULT_RATE 22050
+#endif
 #define AUDIO_TONE_AMPLITUDE 6000 // square wave peak, about -15 dBFS
-#define AUDIO_TASK_STACK 8192
 #define AUDIO_TASK_PRIORITY 3 // above the MicroPython task
-#define WAV_RING_BYTES 32768  // raw PCM read ahead per stream; must be a power of 2
+// Cardputer has no PSRAM. Leave room for two WAV rings on the Python heap
+// and keep enough stack for minimp3's frame scratch space.
+#if defined(CARDPUTER)
+#define AUDIO_TASK_STACK (24 * 1024)
+#define WAV_RING_BYTES (16 * 1024)
+#else
+#define AUDIO_TASK_STACK (32 * 1024)
+#define WAV_RING_BYTES (32 * 1024)
+#endif
+#define WAV_REFILL_BYTES (WAV_RING_BYTES / 2)
 #define WAV_RING_MASK (WAV_RING_BYTES - 1)
 
 // Keeps the WAV rings (on the MicroPython heap) alive across GC.
@@ -174,9 +822,16 @@ static uint32_t wav_active_sample_rate = 0;
 MP_REGISTER_ROOT_POINTER(uint8_t *audio_wav_ring[4]);
 
 static SemaphoreHandle_t audio_lock = NULL; // held while the task mixes a chunk
+static SemaphoreHandle_t audio_stopped = NULL;
+static volatile bool audio_stop_requested = false;
 static TaskHandle_t audio_task = NULL;
 static i2s_chan_handle_t audio_tx = NULL;
+#ifdef AUDIO_ES8311_I2C_ADDR
 static i2c_master_dev_handle_t audio_codec = NULL;
+#endif
+#if defined(AUDIO_AMP_ENABLE_PIN)
+static bool audio_amp_configured = false;
+#endif
 static uint32_t audio_rate = 0; // current I2S sample rate
 static uint32_t stream_sample_rate = 0;
 static volatile bool wav_refill_pending = false;
@@ -254,6 +909,40 @@ static void audio_wake(void)
     if (audio_task)
         xTaskNotifyGive(audio_task);
 }
+
+#ifdef AUDIO_ES8311_I2C_ADDR
+#ifndef AUDIO_I2C_ADD_DEVICE
+static esp_err_t audio_i2c_add_device(uint16_t address, i2c_master_dev_handle_t *out_dev)
+{
+    if (out_dev == NULL)
+        return ESP_ERR_INVALID_ARG;
+
+    i2c_master_bus_handle_t bus = NULL;
+    esp_err_t err = i2c_master_get_bus_handle(AUDIO_I2C_PORT, &bus);
+    if (err != ESP_OK)
+    {
+        i2c_master_bus_config_t bus_cfg = {
+            .i2c_port = AUDIO_I2C_PORT,
+            .sda_io_num = AUDIO_I2C_SDA_PIN,
+            .scl_io_num = AUDIO_I2C_SCL_PIN,
+            .clk_source = I2C_CLK_SRC_DEFAULT,
+            .glitch_ignore_cnt = 7,
+            .flags.enable_internal_pullup = true,
+        };
+        err = i2c_new_master_bus(&bus_cfg, &bus);
+        if (err != ESP_OK)
+            return err;
+    }
+
+    i2c_device_config_t dev_cfg = {
+        .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+        .device_address = address,
+        .scl_speed_hz = AUDIO_I2C_FREQ_HZ,
+    };
+    return i2c_master_bus_add_device(bus, &dev_cfg, out_dev);
+}
+#define AUDIO_I2C_ADD_DEVICE audio_i2c_add_device
+#endif
 
 static esp_err_t es8311_write(uint8_t reg, uint8_t value)
 {
@@ -337,9 +1026,15 @@ static void es8311_power_down(void)
     es8311_write(0x12, 0x02); // power down the DAC
 }
 
+#endif // AUDIO_ES8311_I2C_ADDR
+
 static bool audio_i2s_start(uint32_t sample_rate)
 {
+#ifdef AUDIO_I2S_PORT
+    i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(AUDIO_I2S_PORT, I2S_ROLE_MASTER);
+#else
     i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO, I2S_ROLE_MASTER);
+#endif
     chan_cfg.auto_clear = true; // send silence when the task has nothing queued
     chan_cfg.dma_desc_num = 6;
     chan_cfg.dma_frame_num = 240;
@@ -348,6 +1043,19 @@ static bool audio_i2s_start(uint32_t sample_rate)
         audio_tx = NULL;
         return false;
     }
+#ifdef AUDIO_ESP32_PDM
+    i2s_pdm_tx_config_t pdm_cfg = {
+        .clk_cfg = I2S_PDM_TX_CLK_DAC_DEFAULT_CONFIG(sample_rate),
+        .slot_cfg = I2S_PDM_TX_SLOT_PCM_FMT_DAC_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
+        .gpio_cfg = {
+            .clk = I2S_GPIO_UNUSED,
+            .dout = AUDIO_I2S_PDM_DOUT_PIN,
+            .dout2 = AUDIO_I2S_PDM_DOUT2_PIN,
+            .invert_flags = {.clk_inv = 0},
+        },
+    };
+    esp_err_t init_err = i2s_channel_init_pdm_tx_mode(audio_tx, &pdm_cfg);
+#else
     i2s_std_config_t std_cfg = {
         .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(sample_rate),
         .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
@@ -360,7 +1068,9 @@ static bool audio_i2s_start(uint32_t sample_rate)
             .invert_flags = {0},
         },
     };
-    if (i2s_channel_init_std_mode(audio_tx, &std_cfg) != ESP_OK || i2s_channel_enable(audio_tx) != ESP_OK)
+    esp_err_t init_err = i2s_channel_init_std_mode(audio_tx, &std_cfg);
+#endif
+    if (init_err != ESP_OK || i2s_channel_enable(audio_tx) != ESP_OK)
     {
         i2s_del_channel(audio_tx);
         audio_tx = NULL;
@@ -374,9 +1084,17 @@ static void audio_i2s_set_rate(uint32_t sample_rate)
 {
     if (sample_rate == 0 || sample_rate == audio_rate)
         return;
+#ifdef AUDIO_ESP32_PDM
+    i2s_pdm_tx_clk_config_t clk_cfg = I2S_PDM_TX_CLK_DAC_DEFAULT_CONFIG(sample_rate);
+#else
     i2s_std_clk_config_t clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(sample_rate);
+#endif
     i2s_channel_disable(audio_tx);
+#ifdef AUDIO_ESP32_PDM
+    if (i2s_channel_reconfig_pdm_tx_clock(audio_tx, &clk_cfg) == ESP_OK)
+#else
     if (i2s_channel_reconfig_std_clock(audio_tx, &clk_cfg) == ESP_OK)
+#endif
         audio_rate = sample_rate;
     i2s_channel_enable(audio_tx);
 }
@@ -417,9 +1135,9 @@ static int audio_wav_decode(wav_stream_t *w)
         int16_t l, r;
         if (w->bits_per_sample == 8)
         {
-            // 8-bit WAV is unsigned; shift to int16 range
-            l = (int16_t)(((int16_t)p[0] - 128) << 8);
-            r = w->num_channels > 1 ? (int16_t)(((int16_t)p[1] - 128) << 8) : l;
+            // Scale unsigned 8-bit PCM without left-shifting negative values.
+            l = (int16_t)(((int16_t)p[0] - 128) * 256);
+            r = w->num_channels > 1 ? (int16_t)(((int16_t)p[1] - 128) * 256) : l;
         }
         else if (w->bits_per_sample == 24)
         {
@@ -437,7 +1155,7 @@ static int audio_wav_decode(wav_stream_t *w)
     }
     w->ring_tail = tail;
     w->buf_frames = frames;
-    if (!w->eof && (w->ring_head - tail) < WAV_RING_BYTES / 2)
+    if (!w->eof && (w->ring_head - tail) <= WAV_RING_BYTES - WAV_REFILL_BYTES)
         audio_wav_request_refill();
     return (int)frames;
 }
@@ -507,6 +1225,7 @@ static bool audio_mix(uint32_t frames)
                 }
                 if (got == 0)
                 {
+                    w->underruns++;
                     starved = true; // ring empty; silence until the refill lands
                     audio_wav_request_refill();
                     break;
@@ -520,6 +1239,10 @@ static bool audio_mix(uint32_t frames)
             w->pos += step;
         }
     }
+
+    any |= audio_mp3_esp32_mix(mix_acc, frames);
+    if (audio_mp3_esp32_needs_refill())
+        audio_wav_request_refill();
 
     for (uint32_t i = 0; i < frames * 2; i++)
         mix_acc[i] = mix_acc[i] * (int32_t)audio_volume / 100;
@@ -542,6 +1265,14 @@ static bool audio_mix(uint32_t frames)
         stream_ring_read = read + n;
     }
 
+#ifdef AUDIO_I2S_MONO
+    // Send both logical channels to the single speaker, in either I2S slot.
+    for (uint32_t i = 0; i < frames; i++)
+    {
+        int32_t mono = (mix_acc[i * 2] + mix_acc[i * 2 + 1]) / 2;
+        mix_acc[i * 2] = mix_acc[i * 2 + 1] = mono;
+    }
+#endif
     for (uint32_t i = 0; i < frames * 2; i++)
     {
         int32_t v = mix_acc[i];
@@ -553,10 +1284,10 @@ static bool audio_mix(uint32_t frames)
 static void audio_task_entry(void *arg)
 {
     (void)arg;
-    for (;;)
+    while (!audio_stop_requested)
     {
         xSemaphoreTake(audio_lock, portMAX_DELAY);
-        uint32_t wanted = streaming ? stream_sample_rate : (audio_wav_any_active() ? wav_active_sample_rate : audio_rate);
+        uint32_t wanted = streaming ? stream_sample_rate : (audio_mp3_esp32_active() ? audio_mp3_esp32_rate() : (audio_wav_any_active() ? wav_active_sample_rate : audio_rate));
         audio_i2s_set_rate(wanted);
         bool any = audio_mix(WAV_MIX_CHUNK);
         is_playing = any;
@@ -569,6 +1300,8 @@ static void audio_task_entry(void *arg)
         size_t written = 0;
         i2s_channel_write(audio_tx, mix_out, sizeof(mix_out), &written, portMAX_DELAY);
     }
+    xSemaphoreGive(audio_stopped);
+    vTaskDelete(NULL);
 }
 
 // frames < 0 plays until stopped; the mixer counts the rest down.
@@ -587,25 +1320,48 @@ static void audio_hw_stop(void)
 {
     if (audio_task)
     {
-        // Take the lock so the task is not in the middle of a chunk.
-        xSemaphoreTake(audio_lock, portMAX_DELAY);
-        vTaskDelete(audio_task);
+        // Let an in-flight I2S write release the driver's semaphore before
+        // disabling the channel. Deleting the writer can strand that lock.
+        audio_stop_requested = true;
+        audio_wake();
+        xSemaphoreTake(audio_stopped, portMAX_DELAY);
         audio_task = NULL;
-        xSemaphoreGive(audio_lock);
     }
+#ifdef AUDIO_ES8311_I2C_ADDR
     if (audio_codec)
         es8311_power_down();
+#endif
     if (audio_tx)
     {
         i2s_channel_disable(audio_tx);
         i2s_del_channel(audio_tx);
         audio_tx = NULL;
     }
+#ifdef AUDIO_ES8311_I2C_ADDR
     if (audio_codec)
     {
-        i2c_master_bus_rm_device(audio_codec);
+        esp_err_t err = i2c_master_bus_rm_device(audio_codec);
+        if (err != ESP_OK)
+            PRINT("Audio: failed to remove ES8311 from I2C bus (%s)\n", esp_err_to_name(err));
         audio_codec = NULL;
+#ifdef AUDIO_I2C_RELEASE
         AUDIO_I2C_RELEASE();
+#endif
+    }
+#endif // AUDIO_ES8311_I2C_ADDR
+#if defined(AUDIO_AMP_ENABLE_PIN)
+    if (audio_amp_configured)
+    {
+        esp_err_t err = gpio_set_level(AUDIO_AMP_ENABLE_PIN, 0);
+        if (err != ESP_OK)
+            PRINT("Audio: failed to disable speaker amplifier (%s)\n", esp_err_to_name(err));
+        audio_amp_configured = false;
+    }
+#endif
+    if (audio_stopped)
+    {
+        vSemaphoreDelete(audio_stopped);
+        audio_stopped = NULL;
     }
     if (audio_lock)
     {
@@ -623,6 +1379,40 @@ static bool audio_hw_start(void)
         PRINT("Audio: out of memory\n");
         return false;
     }
+    audio_stopped = xSemaphoreCreateBinary();
+    if (!audio_stopped)
+    {
+        PRINT("Audio: out of memory\n");
+        audio_hw_stop();
+        return false;
+    }
+    audio_stop_requested = false;
+#if defined(AUDIO_AMP_ENABLE_PIN)
+    gpio_config_t amp_cfg = {
+        .pin_bit_mask = 1ULL << AUDIO_AMP_ENABLE_PIN,
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    esp_err_t amp_err = gpio_config(&amp_cfg);
+    if (amp_err != ESP_OK)
+    {
+        PRINT("Audio: speaker amplifier GPIO setup failed (%s)\n", esp_err_to_name(amp_err));
+        audio_hw_stop();
+        return false;
+    }
+    audio_amp_configured = true;
+    amp_err = gpio_set_level(AUDIO_AMP_ENABLE_PIN, 0);
+    if (amp_err != ESP_OK)
+    {
+        PRINT("Audio: failed to keep speaker amplifier disabled during setup (%s)\n",
+              esp_err_to_name(amp_err));
+        audio_hw_stop();
+        return false;
+    }
+#endif
+#ifdef AUDIO_ES8311_I2C_ADDR
     if (AUDIO_I2C_ADD_DEVICE(AUDIO_ES8311_I2C_ADDR, &audio_codec) != ESP_OK)
     {
         PRINT("Audio: could not add the ES8311 to the I2C bus\n");
@@ -630,19 +1420,32 @@ static bool audio_hw_start(void)
         audio_hw_stop();
         return false;
     }
-    // The codec runs from BCLK, so start the clocks before configuring it.
+#endif
+    // Start clocks before configuring codecs that derive their clock from BCLK.
     if (!audio_i2s_start(AUDIO_DEFAULT_RATE))
     {
         PRINT("Audio: I2S setup failed\n");
         audio_hw_stop();
         return false;
     }
+#ifdef AUDIO_ES8311_I2C_ADDR
     vTaskDelay(pdMS_TO_TICKS(10));
     if (!es8311_init())
     {
         audio_hw_stop();
         return false;
     }
+
+#endif // AUDIO_ES8311_I2C_ADDR
+#if defined(AUDIO_AMP_ENABLE_PIN)
+    amp_err = gpio_set_level(AUDIO_AMP_ENABLE_PIN, 1);
+    if (amp_err != ESP_OK)
+    {
+        PRINT("Audio: failed to enable speaker amplifier (%s)\n", esp_err_to_name(amp_err));
+        audio_hw_stop();
+        return false;
+    }
+#endif
 
     tone_frequency[0] = tone_frequency[1] = 0;
     tone_frames_left = 0;
@@ -932,7 +1735,8 @@ void audio_deinit(void)
         if (MP_STATE_VM(audio_wav_ring)[i])
         {
             AUDIO_MEMORY_FREE(MP_STATE_VM(audio_wav_ring)[i]);
-            MP_STATE_VM(audio_wav_ring)[i] = NULL;
+            MP_STATE_VM(audio_wav_ring)
+            [i] = NULL;
         }
     }
 #endif
@@ -966,6 +1770,10 @@ bool audio_init(void)
 
     // Initialize WAV streaming state
     memset(wav_streams, 0, sizeof(wav_streams));
+#if defined(AUDIO_ESP32_I2S)
+    for (int i = 0; i < MAX_WAV_STREAMS; i++)
+        wav_streams[i].fd = -1;
+#endif
     wav_active_sample_rate = 0;
 #if !defined(AUDIO_ESP32_I2S)
     wav_core1_running = false;
@@ -1167,7 +1975,30 @@ static void audio_mp3_close(void)
 
 bool audio_play_mp3(const char *filename)
 {
-#if SD_AVAILABLE
+#if defined(AUDIO_ESP32_I2S)
+    if (!audio_initialised && !audio_init())
+        return false;
+    audio_stop();
+    xSemaphoreTake(audio_lock, portMAX_DELAY);
+    // WAV keeps read-ahead buffers for reuse. Release those idle buffers so
+    // the MP3 decoder can fit on devices with a small MicroPython heap.
+    for (int i = 0; i < MAX_WAV_STREAMS; i++)
+    {
+        wav_streams[i].ring = NULL;
+        if (MP_STATE_VM(audio_wav_ring)[i])
+        {
+            AUDIO_MEMORY_FREE(MP_STATE_VM(audio_wav_ring)[i]);
+            MP_STATE_VM(audio_wav_ring)
+            [i] = NULL;
+        }
+    }
+    bool opened = audio_mp3_esp32_open(filename);
+    is_playing = opened;
+    xSemaphoreGive(audio_lock);
+    if (opened)
+        audio_wake();
+    return opened;
+#elif SD_AVAILABLE
     if (!audio_initialised && !audio_init())
     {
         PRINT("Audio not initialized and failed to initialize\n");
@@ -1259,7 +2090,14 @@ bool audio_play_mp3(const char *filename)
 
 bool audio_is_sd_busy(void)
 {
-#if SD_AVAILABLE
+#if defined(AUDIO_ESP32_I2S)
+    if (!audio_lock)
+        return false;
+    xSemaphoreTake(audio_lock, portMAX_DELAY);
+    bool busy = audio_mp3_esp32_active();
+    xSemaphoreGive(audio_lock);
+    return busy;
+#elif SD_AVAILABLE
     return mp3_core1_running;
 #else
     return false;
@@ -1269,7 +2107,14 @@ bool audio_is_sd_busy(void)
 audio_info_t audio_get_info(void)
 {
     audio_info_t info = {0, 0, 0, 0};
-#if SD_AVAILABLE
+#if defined(AUDIO_ESP32_I2S)
+    if (audio_lock)
+    {
+        xSemaphoreTake(audio_lock, portMAX_DELAY);
+        info = audio_mp3_esp32_info();
+        xSemaphoreGive(audio_lock);
+    }
+#elif SD_AVAILABLE
     if (is_playing && mp3_core1_running)
     {
         info.sample_rate = mp3_dec.info.hz;
@@ -1283,7 +2128,17 @@ audio_info_t audio_get_info(void)
 
 bool audio_seek(uint64_t target_sample)
 {
-#if SD_AVAILABLE
+#if defined(AUDIO_ESP32_I2S)
+    if (!audio_initialised || !audio_lock)
+        return false;
+    xSemaphoreTake(audio_lock, portMAX_DELAY);
+    bool result = audio_mp3_esp32_seek(target_sample);
+    is_playing = audio_mp3_esp32_active();
+    xSemaphoreGive(audio_lock);
+    if (result)
+        audio_wake();
+    return result;
+#elif SD_AVAILABLE
     if (is_playing && mp3_core1_running)
     {
         if (mp3_pending_seek >= 0)
@@ -1641,14 +2496,14 @@ static void __time_critical_func(audio_wav_core1_entry)(void)
     }
 }
 #elif defined(AUDIO_ESP32_I2S)
-static bool audio_wav_parse_header(FILE *file,
+static bool audio_wav_parse_header(int fd,
                                    uint16_t *num_channels,
                                    uint32_t *sample_rate,
                                    uint16_t *bits_per_sample,
                                    uint32_t *data_size)
 {
     uint8_t buf[12];
-    if (fread(buf, 1, 12, file) < 12)
+    if (read(fd, buf, sizeof(buf)) != sizeof(buf))
         return false;
     if (memcmp(buf, "RIFF", 4) != 0 || memcmp(buf + 8, "WAVE", 4) != 0)
         return false;
@@ -1657,7 +2512,7 @@ static bool audio_wav_parse_header(FILE *file,
     for (;;)
     {
         uint8_t chunk_hdr[8];
-        if (fread(chunk_hdr, 1, 8, file) < 8)
+        if (read(fd, chunk_hdr, sizeof(chunk_hdr)) != sizeof(chunk_hdr))
             return false;
 
         uint32_t chunk_size = (uint32_t)chunk_hdr[4] | ((uint32_t)chunk_hdr[5] << 8) | ((uint32_t)chunk_hdr[6] << 16) | ((uint32_t)chunk_hdr[7] << 24);
@@ -1666,7 +2521,7 @@ static bool audio_wav_parse_header(FILE *file,
         {
             uint8_t fmt[16];
             uint32_t to_read = chunk_size < 16 ? chunk_size : 16;
-            if (to_read < 16 || fread(fmt, 1, to_read, file) < to_read)
+            if (to_read < 16 || read(fd, fmt, to_read) != (ssize_t)to_read)
                 return false;
 
             uint16_t audio_format = (uint16_t)fmt[0] | ((uint16_t)fmt[1] << 8);
@@ -1679,7 +2534,7 @@ static bool audio_wav_parse_header(FILE *file,
 
             // Skip any extra bytes in the fmt chunk, keep word alignment
             uint32_t skip = (chunk_size - 16) + (chunk_size & 1);
-            if (skip && fseek(file, (long)skip, SEEK_CUR) != 0)
+            if (skip && lseek(fd, (off_t)skip, SEEK_CUR) < 0)
                 return false;
 
             found_fmt = true;
@@ -1691,46 +2546,70 @@ static bool audio_wav_parse_header(FILE *file,
             *data_size = chunk_size;
             return true; // file is now positioned at the start of PCM data
         }
-        else if (fseek(file, (long)(chunk_size + (chunk_size & 1)), SEEK_CUR) != 0)
+        else if (lseek(fd, (off_t)(chunk_size + (chunk_size & 1)), SEEK_CUR) < 0)
         {
             return false; // Skip unknown chunk (word-aligned)
         }
     }
 }
 
-// MicroPython context: read as much of the file as fits in the ring.
+// Read at most one half-ring per callback and stream. Rechecking space in a
+// loop can chase the mixer indefinitely and starve both the next file and
+// the VM. Direct reads let the SD driver transfer multiple sectors at once.
 static void audio_wav_fill(wav_stream_t *w)
 {
-    while (w->file && !w->eof)
+    if (w->fd < 0 || w->eof)
+        return;
+
+    uint32_t head = w->ring_head;
+    uint32_t space = WAV_RING_BYTES - (head - w->ring_tail);
+    if (space < WAV_REFILL_BYTES)
+        return;
+
+    // Full reads alternate between the two halves. Stay within the ring
+    // even if the VFS returned a short read on the preceding call.
+    uint32_t idx = head & WAV_RING_MASK;
+    uint32_t chunk = WAV_RING_BYTES - idx;
+    if (chunk > WAV_REFILL_BYTES)
+        chunk = WAV_REFILL_BYTES;
+    if (chunk > w->data_remaining)
+        chunk = w->data_remaining;
+    ssize_t got = chunk ? read(w->fd, w->ring + idx, chunk) : 0;
+    if (got <= 0)
     {
-        uint32_t space = WAV_RING_BYTES - (w->ring_head - w->ring_tail);
-        if (space < 512)
-            break;
-        uint32_t idx = w->ring_head & WAV_RING_MASK;
-        uint32_t chunk = WAV_RING_BYTES - idx;
-        if (chunk > space)
-            chunk = space;
-        if (chunk > w->data_remaining)
-            chunk = w->data_remaining;
-        size_t got = chunk ? fread(w->ring + idx, 1, chunk, w->file) : 0;
-        w->data_remaining -= got;
-        __sync_synchronize(); // publish the data before the new head
-        w->ring_head += got;
-        if (got < chunk || w->data_remaining == 0)
-            w->eof = true;
+        w->eof = true;
+        return;
     }
+    w->data_remaining -= got;
+    __sync_synchronize(); // publish the data before the new head
+    w->ring_head = head + got;
+    if (w->data_remaining == 0)
+        w->eof = true;
 }
 
 // MicroPython context: stop mixing a stream and close its file.
 static void audio_wav_close(wav_stream_t *w)
 {
     w->active = false;
-    if (w->file)
+    if (w->fd >= 0)
     {
-        fclose(w->file);
-        w->file = NULL;
+        close(w->fd);
+        w->fd = -1;
     }
     w->done = false;
+}
+
+// Called only in MicroPython context, including while opening another WAV.
+static void audio_wav_service(void)
+{
+    for (int i = 0; i < MAX_WAV_STREAMS; i++)
+    {
+        wav_stream_t *w = &wav_streams[i];
+        if (w->done)
+            audio_wav_close(w);
+        else if (w->active)
+            audio_wav_fill(w);
+    }
 }
 
 // MicroPython context, scheduled by the audio task: close finished streams
@@ -1741,14 +2620,8 @@ static mp_obj_t audio_wav_refill_cb(mp_obj_t arg)
     wav_refill_pending = false;
     if (!audio_initialised)
         return mp_const_none;
-    for (int i = 0; i < MAX_WAV_STREAMS; i++)
-    {
-        wav_stream_t *w = &wav_streams[i];
-        if (w->done)
-            audio_wav_close(w);
-        else if (w->active)
-            audio_wav_fill(w);
-    }
+    audio_mp3_esp32_refill();
+    audio_wav_service();
     return mp_const_none;
 }
 #endif
@@ -1756,6 +2629,18 @@ static mp_obj_t audio_wav_refill_cb(mp_obj_t arg)
 bool audio_play_wav(const char *filename)
 {
 #if SD_AVAILABLE || defined(AUDIO_ESP32_I2S)
+#if defined(AUDIO_ESP32_I2S)
+    if (audio_mp3_esp32_active())
+        audio_stop();
+    // A completed MP3 retains metadata until the next playback operation.
+    // Release its decoder before allocating a WAV read-ahead buffer.
+    if (audio_lock)
+    {
+        xSemaphoreTake(audio_lock, portMAX_DELAY);
+        audio_mp3_esp32_close();
+        xSemaphoreGive(audio_lock);
+    }
+#endif
     if (!audio_initialised && !audio_init())
     {
         PRINT("Audio not initialized and failed to initialize\n");
@@ -1785,7 +2670,7 @@ bool audio_play_wav(const char *filename)
 #if defined(AUDIO_ESP32_I2S)
         if (wav_streams[i].done)
             audio_wav_close(&wav_streams[i]); // finished; close its file now
-        if (!wav_streams[i].active && !wav_streams[i].file)
+        if (!wav_streams[i].active && wav_streams[i].fd < 0)
 #else
         if (!wav_streams[i].active)
 #endif
@@ -1803,7 +2688,8 @@ bool audio_play_wav(const char *filename)
 #if defined(AUDIO_ESP32_I2S)
     // The ring lives on the MicroPython heap and is kept for the next file.
     if (!MP_STATE_VM(audio_wav_ring)[slot])
-        MP_STATE_VM(audio_wav_ring)[slot] = m_malloc_maybe(WAV_RING_BYTES);
+        MP_STATE_VM(audio_wav_ring)
+        [slot] = m_malloc_maybe(WAV_RING_BYTES);
     if (!MP_STATE_VM(audio_wav_ring)[slot])
     {
         PRINT("Audio: out of memory for WAV playback\n");
@@ -1818,8 +2704,8 @@ bool audio_play_wav(const char *filename)
     else
         snprintf(path, sizeof(path), "%s%s%s", AUDIO_SD_ROOT, filename[0] == '/' ? "" : "/", filename);
 
-    FILE *f = fopen(path, "rb");
-    if (!f)
+    int f = open(path, O_RDONLY);
+    if (f < 0)
     {
         PRINT("Failed to open WAV file: %s\n", filename);
         return false;
@@ -1847,7 +2733,7 @@ bool audio_play_wav(const char *filename)
     if (!ok || num_channels == 0 || sample_rate == 0 || (bits_per_sample != 8 && bits_per_sample != 16 && bits_per_sample != 24))
     {
 #if defined(AUDIO_ESP32_I2S)
-        fclose(f);
+        close(f);
 #else
         mutex_enter_blocking(&wav_sd_mutex);
         fat32_close(f);
@@ -1864,18 +2750,32 @@ bool audio_play_wav(const char *filename)
 #if defined(AUDIO_ESP32_I2S)
     // The slot is idle, so the audio task does not touch it yet.
     wav_stream_t *w = &wav_streams[slot];
-    w->file = f;
+    w->fd = f;
+    w->underruns = 0;
     w->ring = MP_STATE_VM(audio_wav_ring)[slot];
     w->ring_head = w->ring_tail = 0;
     w->eof = false;
     w->done = false;
     w->buf_frames = 0;
     w->pos = 0;
-    audio_wav_fill(w); // read ahead before the task starts mixing it
+    // Scheduled callbacks cannot run during this synchronous open. Service
+    // earlier streams after parsing the header, before reading another ring.
+    audio_wav_service();
+    audio_wav_fill(w);
+    audio_wav_fill(w);
 
     xSemaphoreTake(audio_lock, portMAX_DELAY);
     if (!audio_wav_any_active())
-        wav_active_sample_rate = sample_rate; // the first stream sets the output rate
+    {
+#ifdef AUDIO_ESP32_PDM
+        // Keep the P4 speaker clock at its normal rate. Low-rate game WAVs
+        // (e.g. 11025 Hz) otherwise retune the PDM DAC even for later tones.
+        // audio_mix already advances each WAV at its own source rate.
+        wav_active_sample_rate = AUDIO_PDM_DEFAULT_RATE;
+#else
+        wav_active_sample_rate = sample_rate;
+#endif
+    }
     w->active = true;
     is_playing = true;
     xSemaphoreGive(audio_lock);
@@ -1988,6 +2888,7 @@ bool audio_start_stream(uint32_t sample_rate)
     xSemaphoreTake(audio_lock, portMAX_DELAY);
     stream_ring_read = 0;
     stream_ring_write = 0;
+    audio_mp3_esp32_close();
     stream_sample_rate = sample_rate; // the task switches I2S to this rate
     streaming = true;
     xSemaphoreGive(audio_lock);
@@ -2094,11 +2995,12 @@ void audio_stop(void)
         return;
     }
 #if defined(AUDIO_ESP32_I2S)
-    // Stop WAV playback; the files are closed here, in MicroPython context
+    // Files are closed here, in MicroPython context.
     xSemaphoreTake(audio_lock, portMAX_DELAY);
+    audio_mp3_esp32_close();
     for (int i = 0; i < MAX_WAV_STREAMS; i++)
     {
-        if (wav_streams[i].active || wav_streams[i].file)
+        if (wav_streams[i].active || wav_streams[i].fd >= 0)
             audio_wav_close(&wav_streams[i]);
     }
     xSemaphoreGive(audio_lock);
@@ -2210,3 +3112,4 @@ void audio_stop_stream(void)
     pwm_set_gpio_level(AUDIO_RIGHT_PIN, AUDIO_STREAM_PWM_MIDPOINT);
 #endif
 }
+#endif // AUDIO_ESP32_BUZZER

@@ -51,6 +51,8 @@ Projectile::Projectile(ProjectileType type, float height, Vector position) : Ent
     snprintf(path, sizeof(path), "%s%s.sprite3d", ASSETS_FOLDER, this->name);
     sprite_3d->fromPath(path);
     sprite_3d->setWireframe(WIREFRAME_ENABLED);
+    update3DSpritePosition();
+    updateAABB();
 }
 
 Projectile::~Projectile()
@@ -121,6 +123,7 @@ void Projectile::collision(Entity *other, Game *game)
                     this->direction.y = dy / len;
                     float rotation_angle = atan2f(dy, dx) + M_PI_2;
                     set3DSpriteRotation(rotation_angle);
+                    updateAABB();
                 }
                 return;
             }
@@ -137,6 +140,7 @@ void Projectile::collision(Entity *other, Game *game)
     // deactivate projectile and show hit flash
     this->hitPosition = this->position; // save before moving off-screen
     this->position_set(-100, -100);
+    updateAABB();
     this->inMotion = false;
     this->hitTimer = 10;
     this->is_visible = false;
@@ -259,6 +263,7 @@ void Projectile::update(Game *game)
     if (position.x < 0 || position.x > game->size.x || position.y < 0 || position.y > game->size.y)
     {
         this->position_set(-100, -100);
+        updateAABB();
         inMotion = false;
         is_visible = false;
         return;
@@ -268,6 +273,7 @@ void Projectile::update(Game *game)
     if (currentLevel->collisionMapCheck(position))
     {
         this->position_set(-100, -100);
+        updateAABB();
         inMotion = false;
         is_visible = false;
         return;
@@ -279,11 +285,15 @@ void Projectile::update(Game *game)
     if (dx * dx + dy * dy >= (float)(FIELD_OF_VIEW_SQUARED))
     {
         this->position_set(-100, -100);
+        updateAABB();
         inMotion = false;
         is_visible = false;
         return;
     }
 
     if (sprite_3d)
+    {
         update3DSpritePosition();
+        updateAABB();
+    }
 }

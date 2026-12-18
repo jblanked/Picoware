@@ -5,6 +5,7 @@
 #include "game_mp.h"
 #include "image_mp.h"
 #include "level_mp.h"
+#include "scenery_mp.h"
 #include "sprite3d_mp.h"
 #include "triangle3d_mp.h"
 #include "pico-game-engine/engine/engine.hpp"
@@ -27,12 +28,12 @@ void engine_mp_del_reference(mp_obj_t mp_obj)
     {
         return;
     }
-    mp_obj_t del_method = mp_load_attr(mp_obj, MP_QSTR___del__);
-    if (del_method != MP_OBJ_NULL)
+    mp_obj_t method[2];
+    mp_load_method_maybe(mp_obj, MP_QSTR___del__, method);
+    if (method[0] != MP_OBJ_NULL)
     {
-        mp_call_function_0(del_method);
+        mp_call_method_n_kw(0, 0, method);
     }
-    mp_obj = MP_OBJ_NULL;
 }
 
 void engine_mp_print(const mp_print_t *print, mp_obj_t self_in, mp_print_kind_t kind)
@@ -43,7 +44,7 @@ void engine_mp_print(const mp_print_t *print, mp_obj_t self_in, mp_print_kind_t 
         return;
     GameEngine *ctx = engine_get_context(self);
     Game *game = ctx->getGame();
-    mp_print_str(print, "Engine(");
+    mp_print_str(print, "GameEngine(");
     mp_print_str(print, "game=");
     if (game != nullptr)
     {
@@ -66,16 +67,27 @@ mp_obj_t engine_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
         mp_raise_TypeError(MP_ERROR_TEXT("expected Game"));
     game_mp_obj_t *game_mp = static_cast<game_mp_obj_t *>(MP_OBJ_TO_PTR(native_game));
     Game *game_ctx = static_cast<Game *>(game_mp->context);
+    game_mp->owned = false; // once Engine has it, it owns the memory
     self->game_obj = args[0];
-    engine_mp_game_global = self->game_obj;
     float fps = (float)mp_obj_get_int(args[1]);
     bool clamp = false;
     if (n_args > 2)
     {
         clamp = mp_obj_is_true(args[2]);
     }
-    self->context = new GameEngine(game_ctx, fps, clamp);
+    self->context = ENGINE_MEM_NEW GameEngine(game_ctx, fps, clamp);
+    if (!self->context)
+    {
+        game_mp->owned = true; // revert ownership if Engine creation fails
+        self->game_obj = mp_const_none;
+        self->freed = true;
+        mp_raise_msg(&mp_type_RuntimeError, MP_ERROR_TEXT("Failed to create GameEngine"));
+    }
+    engine_mp_game_global = self->game_obj;
     self->freed = false;
+#ifdef PICOCALC
+    keyboard_game_mode(true);
+#endif
     return MP_OBJ_FROM_PTR(self);
 }
 
@@ -84,25 +96,39 @@ mp_obj_t engine_mp_del(mp_obj_t self_in)
     engine_mp_obj_t *self = static_cast<engine_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     if (!self)
         return mp_const_none;
-    if (self->freed)
-    {
-        return mp_const_none;
-    }
     GameEngine *ctx = engine_get_context(self);
     if (ctx)
-        delete ctx;
+    {
+        ENGINE_MEM_DELETE ctx;
+        ctx = nullptr;
+    }
     self->context = nullptr;
+    if (engine_mp_game_global == self->game_obj)
+        engine_mp_game_global = MP_OBJ_NULL;
+#ifdef PICOCALC
+    keyboard_game_mode(false);
+#endif
+    self->game_obj = mp_const_none;
     self->freed = true;
-    self->game_obj = MP_OBJ_NULL;
-    engine_mp_game_global = MP_OBJ_NULL;
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(engine_mp_del_obj, engine_mp_del);
 
+mp_obj_t engine_mp_render(mp_obj_t self_in)
+{
+    engine_mp_obj_t *self = static_cast<engine_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
+    if (!self || self->freed)
+        return mp_const_none;
+    GameEngine *ctx = engine_get_context(self);
+    ctx->render();
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(engine_mp_render_obj, engine_mp_render);
+
 mp_obj_t engine_mp_run(mp_obj_t self_in)
 {
     engine_mp_obj_t *self = static_cast<engine_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (self->freed)
+    if (!self || self->freed)
         return mp_const_none;
     GameEngine *ctx = engine_get_context(self);
     ctx->run();
@@ -113,19 +139,20 @@ static MP_DEFINE_CONST_FUN_OBJ_1(engine_mp_run_obj, engine_mp_run);
 mp_obj_t engine_mp_run_async(size_t n_args, const mp_obj_t *args)
 {
     engine_mp_obj_t *self = static_cast<engine_mp_obj_t *>(MP_OBJ_TO_PTR(args[0]));
-    if (self->freed)
+    if (!self || self->freed)
         return mp_const_none;
     GameEngine *ctx = engine_get_context(self);
-    bool should_delay = n_args > 1 ? mp_obj_is_true(args[1]) : true;
-    ctx->runAsync(should_delay);
+    bool should_delay = n_args > 1 ? mp_obj_is_true(args[1]) : false;
+    bool should_render = n_args > 2 ? mp_obj_is_true(args[2]) : true;
+    ctx->runAsync(should_delay, should_render);
     return mp_const_none;
 }
-static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(engine_mp_run_async_obj, 1, 2, engine_mp_run_async);
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(engine_mp_run_async_obj, 1, 3, engine_mp_run_async);
 
 mp_obj_t engine_mp_set_clamp(mp_obj_t self_in, mp_obj_t clamp)
 {
     engine_mp_obj_t *self = static_cast<engine_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (self->freed)
+    if (!self || self->freed)
         return mp_const_none;
     GameEngine *ctx = engine_get_context(self);
     ctx->setClamp(mp_obj_is_true(clamp));
@@ -136,7 +163,7 @@ static MP_DEFINE_CONST_FUN_OBJ_2(engine_mp_set_clamp_obj, engine_mp_set_clamp);
 mp_obj_t engine_mp_stop(mp_obj_t self_in)
 {
     engine_mp_obj_t *self = static_cast<engine_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (self->freed)
+    if (!self || self->freed)
         return mp_const_none;
     GameEngine *ctx = engine_get_context(self);
     ctx->stop();
@@ -147,10 +174,10 @@ static MP_DEFINE_CONST_FUN_OBJ_1(engine_mp_stop_obj, engine_mp_stop);
 mp_obj_t engine_mp_update_game_input(mp_obj_t self_in, mp_obj_t input)
 {
     engine_mp_obj_t *self = static_cast<engine_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (self->freed)
+    if (!self || self->freed)
         return mp_const_none;
     GameEngine *ctx = engine_get_context(self);
-    ctx->updateGameInput((uint8_t)mp_obj_get_int(input));
+    ctx->updateGameInput(mp_obj_get_int(input));
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(engine_mp_update_game_input_obj, engine_mp_update_game_input);
@@ -158,23 +185,35 @@ static MP_DEFINE_CONST_FUN_OBJ_2(engine_mp_update_game_input_obj, engine_mp_upda
 void engine_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
 {
     engine_mp_obj_t *self = static_cast<engine_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (self->freed)
-        return;
     if (destination[0] == MP_OBJ_NULL)
     {
-        // Load attributes
         if (attribute == MP_QSTR_game)
         {
-            destination[0] = self->game_obj;
+            destination[0] = self->game_obj; // mp_const_none after free
         }
         else if (attribute == MP_QSTR___del__)
         {
             destination[0] = MP_OBJ_FROM_PTR(&engine_mp_del_obj);
+            destination[1] = self_in;
+        }
+        else
+        {
+            // Fall through to locals_dict (render, run, ...)
+            destination[1] = MP_OBJ_SENTINEL;
         }
     }
+    else if (attribute == MP_QSTR_input && destination[1] != MP_OBJ_NULL && !self->freed)
+    {
+        GameEngine *ctx = engine_get_context(self);
+        if (ctx)
+            ctx->updateGameInput(mp_obj_get_int(destination[1]));
+        destination[0] = MP_OBJ_NULL; // handled
+    }
+    // Everything else (other stores, deletes): leave destination untouched -> AttributeError
 }
 
 static const mp_rom_map_elem_t engine_mp_locals_dict_table[] = {
+    {MP_ROM_QSTR(MP_QSTR_render), MP_ROM_PTR(&engine_mp_render_obj)},
     {MP_ROM_QSTR(MP_QSTR_run), MP_ROM_PTR(&engine_mp_run_obj)},
     {MP_ROM_QSTR(MP_QSTR_run_async), MP_ROM_PTR(&engine_mp_run_async_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_clamp), MP_ROM_PTR(&engine_mp_set_clamp_obj)},
@@ -187,7 +226,7 @@ extern "C"
     const mp_obj_type_t engine_mp_type = {
         .base = {&mp_type_type},
         .flags = MP_TYPE_FLAG_HAS_SPECIAL_ACCESSORS,
-        .name = MP_QSTR_Engine,
+        .name = MP_QSTR_GameEngine,
         .slot_index_make_new = 1,
         .slot_index_print = 2,
         .slot_index_attr = 3,
@@ -205,11 +244,12 @@ static const mp_rom_map_elem_t engine_mp_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_engine)},
     {MP_ROM_QSTR(MP_QSTR_Billboard), MP_ROM_PTR(&billboard_mp_type)},
     {MP_ROM_QSTR(MP_QSTR_Camera), MP_ROM_PTR(&camera_mp_type)},
-    {MP_ROM_QSTR(MP_QSTR_Engine), MP_ROM_PTR(&engine_mp_type)},
+    {MP_ROM_QSTR(MP_QSTR_GameEngine), MP_ROM_PTR(&engine_mp_type)},
     {MP_ROM_QSTR(MP_QSTR_Entity), MP_ROM_PTR(&entity_mp_type)},
     {MP_ROM_QSTR(MP_QSTR_Game), MP_ROM_PTR(&game_mp_type)},
     {MP_ROM_QSTR(MP_QSTR_Image), MP_ROM_PTR(&image_mp_type)},
     {MP_ROM_QSTR(MP_QSTR_Level), MP_ROM_PTR(&level_mp_type)},
+    {MP_ROM_QSTR(MP_QSTR_Scenery), MP_ROM_PTR(&scenery_mp_type)},
     {MP_ROM_QSTR(MP_QSTR_Sprite3D), MP_ROM_PTR(&sprite3d_mp_type)},
     {MP_ROM_QSTR(MP_QSTR_Triangle3D), MP_ROM_PTR(&triangle3d_mp_type)},
 };

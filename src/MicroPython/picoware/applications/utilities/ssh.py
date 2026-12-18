@@ -122,6 +122,7 @@ ssh_port = "22"
 ssh_username = ""
 ssh_password = ""
 
+
 def _ssh_string(data):
     """Pack data as SSH string (uint32 length prefix + data).
 
@@ -317,7 +318,6 @@ def _x25519(k_bytes, u_bytes):
 
 # X25519 base point (u=9)
 _X25519_BASE = b"\x09" + b"\x00" * 31
-
 
 
 class _AES_CTR:
@@ -1411,20 +1411,17 @@ def _handle_terminal_input(view_manager) -> None:
     global _input_line, _history_index, _history_saved, _terminal_dirty
     global current_view, connection_state
 
-    inp = view_manager.input_manager
-    button = inp.button
+    button = view_manager.button
 
     if button == -1:
         return
 
     if button == BUTTON_BACK:
-        inp.reset()
         current_view = VIEW_MAIN_MENU
         _menu_start(view_manager)
         return
 
     if button in (BUTTON_ENTER, BUTTON_CENTER):
-        inp.reset()
         cmd = _input_line.strip()
         _input_line = ""
         _history_index = -1
@@ -1445,7 +1442,6 @@ def _handle_terminal_input(view_manager) -> None:
         return
 
     if button == BUTTON_UP:
-        inp.reset()
         if not _history:
             return
         if _history_index == -1:
@@ -1458,7 +1454,6 @@ def _handle_terminal_input(view_manager) -> None:
         return
 
     if button == BUTTON_DOWN:
-        inp.reset()
         if _history_index == -1:
             return
         if _history_index < len(_history) - 1:
@@ -1472,18 +1467,16 @@ def _handle_terminal_input(view_manager) -> None:
         return
 
     if button in (BUTTON_BACKSPACE, BUTTON_DELETE):
-        inp.reset()
         if _input_line:
             _input_line = _input_line[:-1]
             _terminal_dirty = True
         return
 
-    char = inp.button_to_char(button)
+    char = view_manager.input_manager.button_to_char(button)
     if char is not None:
         _input_line += char
         _history_index = -1
         _terminal_dirty = True
-    inp.reset()
 
 
 def __load_ssh_credentials(view_manager) -> bool:
@@ -1699,24 +1692,19 @@ def run(view_manager) -> None:
         BUTTON_CENTER,
     )
 
-    inp = view_manager.input_manager
-    button = inp.button
+    button = view_manager.button
 
     global current_view, keyboard_index, connection_state, _terminal_dirty, _loading, _selected_index
 
     if current_view == VIEW_MAIN_MENU:
         if button == BUTTON_BACK:
             _selected_index = 0
-            inp.reset()
             view_manager.back()
         elif button == BUTTON_UP:
-            inp.reset()
             _menu.scroll_up()
         elif button == BUTTON_DOWN:
-            inp.reset()
             _menu.scroll_down()
         elif button == BUTTON_CENTER:
-            inp.reset()
             selected = _menu.selected_index
 
             if connection_state == STATE_DISCONNECTED:
@@ -1762,7 +1750,7 @@ def run(view_manager) -> None:
             try:
                 port = int(ssh_port) if ssh_port else 22
                 view_manager.log(
-                    f"Connecting to {ssh_host}:{port} as {ssh_username}..."
+                    "Connecting to %s:%d as %s..." % (ssh_host, port, ssh_username)
                 )
                 success = _ssh_client.connect(
                     ssh_host, port, ssh_username, ssh_password
@@ -1777,13 +1765,13 @@ def run(view_manager) -> None:
                         _loading = None
                 else:
                     error = _ssh_client.error or "Connection failed"
-                    view_manager.log(f"[SSH]: {error}")
+                    view_manager.log("[SSH]: %s" % error)
                     view_manager.alert(error, False)
                     connection_state = STATE_DISCONNECTED
                     current_view = VIEW_MAIN_MENU
                     _menu_start(view_manager)
             except Exception as e:
-                view_manager.alert(f"Error: {str(e)[:20]}", False)
+                view_manager.alert("Error: %s" % str(e)[:20], False)
                 connection_state = STATE_DISCONNECTED
                 current_view = VIEW_MAIN_MENU
                 _menu_start(view_manager)

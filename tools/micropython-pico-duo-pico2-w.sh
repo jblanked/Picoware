@@ -87,6 +87,18 @@ rm -rf "$micropython_dir"/modules/mmbasic
 # remove C module if it exists
 rm -rf "$micropython_dir"/modules/c
 
+# remove view module if it exists
+rm -rf "$micropython_dir"/modules/view
+
+# remove view_manager module if it exists
+rm -rf "$micropython_dir"/modules/view_manager
+
+# remove PicoGTA module if it exists
+rm -rf "$micropython_dir"/modules/PicoGTA
+
+# remove input module if it exists
+rm -rf "$micropython_dir"/modules/input
+
 # Clean previous builds
 echo "Cleaning previous builds..."
 cd "$micropython_dir"
@@ -104,6 +116,7 @@ mkdir -p "$micropython_dir"/modules/PicoDuo
 # copy picoware modules file to micropython modules directory
 cp "$picoware_dir"/src/MicroPython/PicoDuo/picoware_modules.cmake "$micropython_dir"/modules/PicoDuo/picoware_modules.cmake
 cp -r "$picoware_dir"/src/MicroPython/PicoDuo/lcd "$micropython_dir"/modules/PicoDuo/lcd
+cp -r "$picoware_dir"/src/MicroPython/PicoDuo/uart_simple "$micropython_dir"/modules/PicoDuo/uart_simple
 
 # copy picoware_boards module
 cp -r "$picoware_dir"/src/MicroPython/picoware_boards "$micropython_dir"/modules/picoware_boards
@@ -170,6 +183,18 @@ cp -r "$picoware_dir"/src/MicroPython/mmbasic "$micropython_dir"/modules/mmbasic
 
 # copy pshell C module
 cp -r "$picoware_dir"/src/MicroPython/c "$micropython_dir"/modules/c
+
+# copy view module
+cp -r "$picoware_dir"/src/MicroPython/view "$micropython_dir"/modules/view
+
+# copy view_manager module
+cp -r "$picoware_dir"/src/MicroPython/view_manager "$micropython_dir"/modules/view_manager
+
+# copy PicoGTA module
+cp -r "$picoware_dir"/src/MicroPython/PicoGTA "$micropython_dir"/modules/PicoGTA
+
+# copy input module
+cp -r "$picoware_dir"/src/MicroPython/input "$micropython_dir"/modules/input
 
 echo "Starting PicoDuo build process..."
 

@@ -34,6 +34,7 @@ Player::Player(const char *user_name, const char *user_pass) : Entity(username, 
     name = this->username;                                       // set name
     snprintf(password, sizeof(this->password), "%s", user_pass); // set password with bounds checking
     this->is_visible = false;                                    // dont show player's sprite
+    updateCollisionAABB();
 }
 
 Player::~Player()
@@ -225,9 +226,7 @@ void Player::drawGameLocalView(Draw *canvas)
                 ghoulsGame->endGame();
                 return;
             }
-            engine->updateGameInput(ghoulsGame->getCurrentInput());
-            // Reset the input after processing to prevent it from being continuously pressed
-            ghoulsGame->resetInput();
+            // engine reads the input, updates the game and renders
             engine->runAsync(false);
         }
         return;
@@ -1551,6 +1550,7 @@ bool Player::equipWeapon(Level *level, Weapon *weapon)
             this->position.z);
         equippedWeapon->direction = this->direction;
         equippedWeapon->update3DSpritePosition();
+        equippedWeapon->updateAABB();
         equippedWeapon = nullptr; // drop our reference
     }
     const bool wasTouched = weapon->isTouched();
@@ -2290,6 +2290,12 @@ void Player::update(Game *game)
         return;
     }
 
+    if (ghoulsGame)
+        ghoulsGame->update();
+    updateCollisionAABB();
+    if (!ghoulsGame || !ghoulsGame->isRunning())
+        return;
+
     // per-player input (multiplayer server)
     int input = gameplayInput;
     gameplayInput = -1;
@@ -2490,6 +2496,18 @@ void Player::update(Game *game)
     default:
         break;
     }
+    updateCollisionAABB();
+}
+
+void Player::updateCollisionAABB()
+{
+    aabb_min.x = position.x;
+    aabb_min.y = position.z;
+    aabb_min.z = position.y;
+    aabb_max.x = position.x + size.x;
+    aabb_max.y = position.z + size.z;
+    aabb_max.z = position.y + size.y;
+    aabb_dirty = false;
 }
 
 void Player::updateEquippedWeaponPosition()
@@ -2506,6 +2524,7 @@ void Player::updateEquippedWeaponPosition()
     {
         equippedWeapon->update3DSpritePosition();
         equippedWeapon->set3DSpriteRotation(sprite_rotation);
+        equippedWeapon->updateAABB();
     }
 }
 
@@ -2694,6 +2713,7 @@ void Player::updateEntityFromServerLine(Level *currentLevel, const char *line)
         if (TIME_MILLIS - lastPredictionTick > PREDICTION_RESYNC_TICKS)
         {
             position_set(ex, ey, ez);
+            updateCollisionAABB();
             direction.x = e_dir_x;
             direction.y = e_dir_y;
             plane.x = e_pl_x;

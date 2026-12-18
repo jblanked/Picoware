@@ -8,7 +8,7 @@
 void http_js_get_response(struct mjs *mjs)
 {
     size_t buffer_size = (size_t)mjs_get_int(mjs, mjs_arg(mjs, 0));
-    char *buffer = (char *)m_malloc(buffer_size);
+    char *buffer = (char *)m_malloc_maybe(buffer_size);
     if (buffer == NULL || !http_get_http_response(buffer, buffer_size))
     {
         mjs_return(mjs, MJS_UNDEFINED);
@@ -74,7 +74,7 @@ void http_js_request(struct mjs *mjs)
         {
             // Wait for the request to finish
         }
-        char *response_buffer = (char *)m_malloc(buffer_size);
+        char *response_buffer = (char *)m_malloc_maybe(buffer_size);
         if (response_buffer == NULL)
         {
             mjs_return(mjs, MJS_UNDEFINED);

@@ -8,7 +8,7 @@
 #define ENGINE_LOG_INFO(...) LOG_MESSAGE(__VA_ARGS__)
 
 // memory
-#if defined(PICOCALC)
+#if defined(PICOCALC) || defined(PICOCALC_ESP32_P4)
 #define ENGINE_MEM_INCLUDE "../../engine/memory.h"
 #elif defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(PICO_DUO) || defined(POOM) || defined(WAVESHARE_C6_2_06)
 #define ENGINE_MEM_INCLUDE "../engine/memory.h"
@@ -18,23 +18,16 @@
 #include ENGINE_MEM_INCLUDE
 #define ENGINE_MEM_NEW new
 #define ENGINE_MEM_DELETE delete
-#define ENGINE_MEM_MALLOC m_malloc
+#define ENGINE_MEM_MALLOC m_malloc_maybe
 #define ENGINE_MEM_FREE m_free
 
 // delay
-#if defined(DESKTOP)
-#define ENGINE_DELAY_INCLUDE "py/mphal.h"
-#define ENGINE_DELAY_MS(ms) mp_hal_delay_ms(ms)
-#elif defined(CARDPUTER) || defined(ESP32) || defined(CROWPANEL_10_1) || defined(WAVESHARE_2_06) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM) || defined(WAVESHARE_C6_2_06)
-#define ENGINE_DELAY_INCLUDE "freertos/FreeRTOS.h"
-#define ENGINE_DELAY_MS(ms) vTaskDelay(pdMS_TO_TICKS(ms))
-#else
-#define ENGINE_DELAY_INCLUDE "py/runtime.h"
-#define ENGINE_DELAY_MS(ms) sleep_ms(ms)
-#endif
+#include "../../log/log_time.h"
+#define ENGINE_DELAY_INCLUDE TIME_INCLUDE
+#define ENGINE_DELAY_MS TIME_DELAY_MS
 
 // font
-#if defined(PICOCALC)
+#if defined(PICOCALC) || defined(PICOCALC_ESP32_P4)
 #define ENGINE_FONT_INCLUDE "../../font/font.h"
 #elif defined(CARDPUTER) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(PICO_DUO) || defined(POOM)
 #define ENGINE_FONT_INCLUDE "../font/font.h"
@@ -78,12 +71,18 @@
 #define ENGINE_LCD_FILL_POLYGON LCD_MP_FILL_POLYGON
 #define ENGINE_LCD_FILL_POLYGON_ALPHA LCD_MP_FILL_POLYGON_ALPHA
 
+#if defined(LCD_MP_TEXTURED_TRIANGLE)
+#define ENGINE_LCD_TEXTURED_TRIANGLE LCD_MP_TEXTURED_TRIANGLE
+#endif
+
 // storage
-#if defined(PICOCALC)
+#if defined(PICOCALC_ESP32_P4)
+#define ENGINE_STORAGE_INCLUDE "../../PicoCalc/sd/storage.h"
+#elif defined(PICOCALC)
 #define ENGINE_STORAGE_INCLUDE "../../sd/storage.h"
 #elif defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM) || defined(PICO_DUO)
 #define ENGINE_STORAGE_INCLUDE "../sd/storage.h"
-#elif !defined(WAVESHARE_1_28) && !defined(WAVESHARE_1_69) && !defined(WAVESHARE_C6_2_06)
+#elif !defined(CROWPANEL_10_1) && !defined(WAVESHARE_1_28) && !defined(WAVESHARE_1_69) && !defined(WAVESHARE_C6_2_06)
 #define ENGINE_STORAGE_INCLUDE "../../../sd/storage.h"
 #endif
 #ifdef ENGINE_STORAGE_INCLUDE
@@ -94,7 +93,7 @@
 #endif
 
 // psram
-#ifdef PICOCALC
+#if defined(PICOCALC) || defined(PICOCALC_ESP32_P4)
 #include "../lcd/lcd_config.h"
 #include LCD_INCLUDE
 #define ENGINE_USE_PSRAM 1
@@ -115,3 +114,17 @@
 #define ENGINE_PSRAM_WRITE picoware_psram_write_data
 #define ENGINE_PSRAM_READ picoware_psram_read_data
 #endif
+
+#if defined(PICOCALC) || (defined(DESKTOP) && defined(PICOWARE_SIM_PSRAM))
+#define ENGINE_SPRITE3D_PSRAM_DEFAULT true
+#else
+#define ENGINE_SPRITE3D_PSRAM_DEFAULT false
+#endif
+
+// input
+#include "../../input/input_config.h"
+#include "../../input/input.h"
+#define ENGINE_INPUT_INCLUDE INPUT_MP_INCLUDE
+#define ENGINE_INPUT_READ() (input_char_to_button(INPUT_MP_READ()))
+
+#define ENGINE_TEXTURE_CACHE_SLOTS 3

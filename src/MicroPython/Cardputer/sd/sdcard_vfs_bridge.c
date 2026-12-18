@@ -173,10 +173,16 @@ static int alloc_slot(mp_obj_t file_obj, const char *abs_path)
     {
         if (!s_file_slots[i].used)
         {
+            size_t path_len = strlen(abs_path);
+            if (path_len >= sizeof(s_file_slots[i].path))
+            {
+                errno = ENAMETOOLONG;
+                return -1;
+            }
+
             s_file_slots[i].used = true;
             BRIDGE_FILE_OBJ(i) = file_obj;
-            strncpy(s_file_slots[i].path, abs_path, sizeof(s_file_slots[i].path) - 1);
-            s_file_slots[i].path[sizeof(s_file_slots[i].path) - 1] = '\0';
+            memcpy(s_file_slots[i].path, abs_path, path_len + 1);
             return i;
         }
     }
@@ -637,4 +643,20 @@ esp_err_t sdcard_vfs_bridge_unregister(void)
 
     s_bridge_registered = false;
     return ret;
+}
+
+void sdcard_vfs_bridge_reset(void)
+{
+    // MicroPython finalizes files before destroying the old heap. Only native
+    // bookkeeping remains; invoking close() on these old pointers is unsafe.
+    memset(s_file_slots, 0, sizeof(s_file_slots));
+    for (int i = 0; i < BRIDGE_MAX_OPEN_FILES; ++i)
+    {
+        BRIDGE_FILE_OBJ(i) = MP_OBJ_NULL;
+    }
+    if (s_bridge_registered)
+    {
+        esp_vfs_unregister(SDCARD_MOUNT_POINT);
+        s_bridge_registered = false;
+    }
 }

@@ -129,6 +129,7 @@ def stop(view_manager):
   - [picoware.engine.game](#picoware-engine-game)
   - [picoware.engine.image](#picoware-engine-image)
   - [picoware.engine.level](#picoware-engine-level)
+  - [picoware.engine.scenery](#picoware-engine-scenery)
   - [picoware.engine.sprite3d](#picoware-engine-sprite3d)
   - [picoware.engine.triangle3d](#picoware-engine-triangle3d)
 
@@ -439,8 +440,6 @@ Supported DuckyScript commands: `DELAY`, `DEFAULT_DELAY`, `STRING_DELAY`, `STRIN
     - `point`: Property - last touch point as an `(x, y)` tuple (Waveshare boards only).
     - `was_capitalized`: Property - True if the last key pressed was a capital letter.
     - `button_to_char(button)`: Convert a `BUTTON_*` constant to its character string representation.
-    - `is_held(duration=3)`: Returns True if the last button has been held for at least `duration` frames.
-    - `is_pressed()`: Returns True if any key is currently pressed.
     - `on_key_callback(_=None)`: Callback invoked when a new key becomes available.
     - `read()`: Blocking read - waits until a key is pressed and returns the raw key code integer.
     - `read_non_blocking()`: Non-blocking read - returns the raw key code, or -1 if no key is available.
@@ -626,26 +625,33 @@ Supported DuckyScript commands: `DELAY`, `DEFAULT_DELAY`, `STRING_DELAY`, `STRIN
 
 #### picoware-system-thread
 - `Thread` class: Wraps a single background thread using `_thread`.
-    - `__init__(function, args=())`: Stores the function and arguments.
-    - `error`: Property - error string from the last run, if any.
+    - `__init__(function, args=(), stack_size=0)`: Stores the function, arguments, and optional stack size in bytes.
+    - `error`: Property - the exception from the last run, if any.
     - `is_running`: Property - True if the thread is currently active.
     - `should_stop`: Property - True if `stop()` has been called.
     - `run()`: Starts the function in a new background thread. Returns True if started.
     - `stop()`: Requests the thread to stop by setting the stop flag.
 - `ThreadTask` class: A named task for use with `ThreadManager`.
-    - `__init__(name, function, args=(), timeout=0)`: Defines a task with optional timeout in milliseconds.
+    - `__init__(name, function, args=(), timeout=0, stack_size=0, passive=False, interval=0, delay=0, repeat=0, threaded=True)`: Defines a task. `timeout` is the timeout in milliseconds, `stack_size` is the thread stack in bytes, `passive` allows the task to run alongside other tasks, `interval` is the milliseconds between runs (0 means run once), `delay` is the milliseconds before the first run, `repeat` is the total number of runs for interval tasks (0 means unlimited), and `threaded` runs the task on a thread (True) or inline inside `ThreadManager.run()` (False).
     - `id`: Property (r/w) - unique integer task ID.
+    - `paused`: Property (r/w) - True while the task is paused.
     - `stop()`: Sets the `should_stop` flag for this task.
-    - Slots: `args`, `error`, `function`, `_id`, `name`, `result`, `should_stop`, `start_time`, `timeout`.
-- `ThreadManager` class: Manages a queue of `ThreadTask` objects, running them sequentially.
-    - `__init__()`: Initializes the task queue.
-    - `is_idle`: Property - True when no task is queued or active.
-    - `pending_count`: Property - number of queued tasks, excluding the active task.
+    - Slots: `args`, `delay`, `error`, `function`, `_id`, `interval`, `limited`, `name`, `next_run`, `passive`, `paused`, `remaining`, `result`, `run_count`, `should_stop`, `stack_size`, `start_time`, `threaded`, `timeout`.
+- `ThreadManager` class: Schedules and runs `ThreadTask` objects, executing one threaded task at a time.
+    - `__init__()`: Initializes the scheduler and task queue.
+    - `is_idle`: Property - True when no task is scheduled, queued, or active.
+    - `pending_count`: Property - number of scheduled or queued tasks, excluding the active task.
     - `task`: Property - the currently active `ThreadTask`.
-    - `thread`: Property - the underlying `Thread` object.
-    - `add_task(task)`: Add a `ThreadTask` to the queue and return its task ID.
-    - `remove_task(task_id)`: Cooperatively stop and remove a queued task by ID. Returns True when removed.
-    - `run()`: Process the task queue - starts the next queued task if no task is running. Returns a log string.
+    - `thread`: Property - the currently active `Thread` object.
+    - `once(name="", function=None, delay=0, args=(), task=None, **kwargs)`: Schedule a task to run once after `delay` milliseconds. Pass either `name`/`function` or an existing task via `task`. `kwargs` are extra `ThreadTask` options. Returns the task ID.
+    - `every(name, function, interval, args=(), run_immediately=False, repeat=0, **kwargs)`: Schedule a task to run repeatedly every `interval` milliseconds. `repeat` limits the total number of runs (0 means unlimited). `kwargs` are extra `ThreadTask` options. Returns the task ID.
+    - `add_task(task)`: Add a `ThreadTask` and run it as soon as the thread slot is free. Returns the task ID.
+    - `get_task(task_id)`: Get a scheduled, queued, or active task by ID. Returns the task, or None if not found.
+    - `has_task(task_id)`: Returns True if a task with this ID is scheduled, queued, or active.
+    - `pause_task(task_id)`: Pause a scheduled task so it stops becoming due. Returns True if paused.
+    - `resume_task(task_id)`: Resume a paused task. Its next run is one interval from now. Returns True if resumed.
+    - `remove_task(task_id)`: Stop and remove a scheduled or queued task by ID. Running tasks are not interrupted; for repeating tasks this prevents further runs. Returns True when removed.
+    - `run()`: Promote due scheduled tasks, then run queued tasks one at a time, waiting for each to complete. Returns a log string.
 
 #### picoware-system-time
 - `Time` class: Manages the device RTC and optional NTP time synchronization.
@@ -831,6 +837,18 @@ Supported DuckyScript commands: `DELAY`, `DEFAULT_DELAY`, `STRING_DELAY`, `STRIN
     - `pong(data=b"")`: Send a WebSocket pong frame. Returns True on success.
     - `recv()`: Receive a message. Returns `str` (text), `bytes` (binary), `""` (no data available), or `None` (connection closed).
     - `send(data)`: Send a text or binary message. Returns True on success.
+- `WebSocketAsync` class: Threaded (async) WebSocket client running in a background thread.
+    - `__init__(uri, headers=None, timeout=10.0, on_receive=None, thread_manager=None, stack_size=32768, on_start=None, on_tick=None, on_close=None)`: Create an async WebSocket. `on_receive(data)` is called with each received message (and with exceptions); `on_start()` fires on connect, `on_tick(ws)` fires periodically during the receive loop, `on_close()` fires on `ConnectionClosed`. `thread_manager` is an optional `ThreadManager`; a raw `_thread` is used when omitted. `stack_size` is the thread stack in bytes (default 32768).
+    - `error`: Property (r/o) - last error string from the underlying `WebSocket`.
+    - `is_connected`: Property (r/o) - True if connected.
+    - `is_running`: Property (r/o) - True while the receive thread is running.
+    - `last_received`: Property (r/o) - last received message.
+    - `clear()`: Clear the last received message.
+    - `close()`: Close the connection and stop the receive thread.
+    - `connect()`: Start the connection in a background thread. Returns True if started.
+    - `ping(data=b"")`: Send a ping. Returns True on success.
+    - `pong(data=b"")`: Send a pong. Returns True on success.
+    - `send(data)`: Queue a text or binary message to send from the thread. Returns True if queued.
 
 ### GUI
 
@@ -1072,100 +1090,126 @@ Supported DuckyScript commands: `DELAY`, `DEFAULT_DELAY`, `STRING_DELAY`, `STRIN
     - `update_toggle(index, text, state)`: Update the text and state of a toggle. Returns True on success.
 
 ### Engine
+The engine module provides classes and functions for managing 3D game logic, rendering, and camera control. Class initializers take positional arguments; `Camera`, `Image`, `Sprite3D`, and `Triangle3D` also accept keyword arguments. The engine’s first-person render path requiring a level entity marked `is_player`; it also interprets the camera’s ground plane as X/Z, with height stored separately in the `height` attribute.
 
 #### picoware-engine-billboard
-- `Billboard` class: Store directional and pose images for a billboard in the game engine. Inherits from the C `engine.Billboard` module.
-    - `__init__(dirs=8, poses=1)`: Create a billboard. `dirs` is the number of directions (1 through 8), `poses` is the number of poses (1 through 8).
-    - `set_counts(dirs, poses)`: Set the number of directions and poses.
-    - `set_direction_pose(direction, pose, image)`: Set an image for a direction and pose. Images must have RGB332 pixel data with dimensions from 1 to 1024 pixels. Pass `None` to clear a direction and pose.
+- `Billboard(dirs=8, poses=1)`: Store directional and pose images. Both counts must be from 1 through 8.
+- `set_counts(dirs, poses)`: Change the direction and pose counts.
+- `set_direction_pose(direction, pose, image)`: Assign an `Image` or pass `None` to clear the slot. Images must have RGB332 pixel data with dimensions from 1 through 1024 pixels; image data is copied.
+- `set_direction_pose_data(direction, pose, width, height, pixels, mask)`: Assign raw pixel and mask buffers. Returns a success boolean.
 
 #### picoware-engine-camera
-- `CAMERA_FIRST_PERSON`: First-person camera mode constant (0)
-- `CAMERA_THIRD_PERSON`: Third-person camera mode constant (1)
-- `Camera` class: Wraps the C `engine.Camera` object. Stores camera parameters used by the 3D renderer (position, direction, plane vectors). Passed as `camera_context` to `Game`.
+- `CAMERA_FIRST_PERSON` (0), `CAMERA_THIRD_PERSON` (1): Camera perspectives; exposed on the `Camera` class.
+- `Camera(position=Vector(0, 0, 0), direction=Vector(1, 0, 0), plane=Vector(0, 0.66, 0), height=1.6, distance=2.0, perspective=CAMERA_FIRST_PERSON)`: 3D camera parameters.
+- Writable attributes: `position`, `direction`, `plane`, `height`, `distance`, `perspective`.
+- Methods: `set_position`, `set_direction`, `set_plane`, `set_height`, `set_distance`, `set_perspective`; `position_set`, `direction_set`, and `plane_set` accept `x, y, [z, integer]`.
 
 #### picoware-engine-engine
-- `GameEngine` class: Represents a game engine:
-    - `__init__(game, fps)`: Initialize the game engine.
-    - `run()`: Run the game engine.
-    - `run_async(should_delay)`: Run the game engine asynchronously.
-    - `stop()`: Stop the game engine.
-    - `update_game_input(game_input)`: Update the game input.
+- `GameEngine(game, fps, clamp=False)`: Run a `Game` at the target frame rate, optionally clamping rendering.
+- `game`: The managed `Game`, read-only.
+- `input`: Write-only property; assigning sets the game input, same as `update_game_input(input)`.
+- `render()`: Render the current game frame.
+- `run()`: Run the blocking update/render loop until the game stops, then call `stop()` and release the native game context.
+- `run_async(should_delay=False, should_render=True)`: Run one update/render tick and optionally delay for the frame rate.
+- `set_clamp(clamp)`: Set render clamping.
+- `update_game_input(input)`: Set input while the game is active.
+- `stop()`: Stop the game, clear the screen, and release the native game context.
 
 #### picoware-engine-entity
-- `ENTITY_STATE_IDLE` (0), `ENTITY_STATE_MOVING` (1), `ENTITY_STATE_MOVING_TO_START` (2), `ENTITY_STATE_MOVING_TO_END` (3), `ENTITY_STATE_ATTACKING` (4), `ENTITY_STATE_ATTACKED` (5), `ENTITY_STATE_DEAD` (6): Constants for entity states.
-- `ENTITY_TYPE_PLAYER`, `ENTITY_TYPE_ENEMY`, `ENTITY_TYPE_ICON`, `ENTITY_TYPE_NPC`, `ENTITY_TYPE_3D_SPRITE`: Constants for entity types.
-- `SPRITE_3D_NONE`, `SPRITE_3D_HUMANOID`, `SPRITE_3D_TREE`, `SPRITE_3D_HOUSE`, `SPRITE_3D_PILLAR`, `SPRITE_3D_CUSTOM`: Constants for 3D sprite types.
-- `Entity` class: Represents an entity in the game:
-    - `__init__(name, entity_type, position, size, sprite_data, sprite_data_left, sprite_data_right, start, stop, update, render, collision, sprite_3d_type, is_8bit, sprite_3d_color)`: Initializes the entity.
-    - `has_3d_sprite`: Property that returns True if the entity has a 3D sprite.
-    - `position`: Property for getting and setting the position.
-    - `is_active`: Attribute indicating if the entity is active.
-    - `is_visible`: Attribute indicating if the entity is visible.
-    - `is_player`: Attribute indicating if the entity is the player.
-    - `direction`: Attribute for the entity's direction vector.
-    - `state`: Attribute for the entity's current state.
-    - `speed`: Attribute for the entity's movement speed.
-    - `health`: Attribute for the entity's current health.
-    - `max_health`: Attribute for the entity's maximum health.
-    - `create_3d_sprite(sprite_3d_type, height, width, rotation, color)`: Creates a 3D sprite for the entity.
-    - `collision(other, game)`: Called when the entity collides with another entity.
-    - `render(draw, game)`: Called every frame to render the entity.
-    - `start(game)`: Called when the entity is created.
-    - `stop(game)`: Called when the entity is destroyed.
-    - `update(game)`: Called every frame.
+- Module state constants: `ENTITY_STATE_IDLE`=0, `ENTITY_STATE_MOVING`=1, `ENTITY_STATE_MOVING_TO_START`=2, `ENTITY_STATE_MOVING_TO_END`=3, `ENTITY_STATE_ATTACKING`=4, `ENTITY_STATE_ATTACKED`=5, `ENTITY_STATE_DEAD`=6.
+- Module entity-type constants: `ENTITY_TYPE_PLAYER`=0, `ENTITY_TYPE_ENEMY`=1, `ENTITY_TYPE_ICON`=2, `ENTITY_TYPE_NPC`=3, `ENTITY_TYPE_3D_SPRITE`=4.
+- Module 3D-sprite constants: `SPRITE_3D_NONE`=0, `SPRITE_3D_HUMANOID`=1, `SPRITE_3D_TREE`=2, `SPRITE_3D_HOUSE`=3, `SPRITE_3D_PILLAR`=4, `SPRITE_3D_CUSTOM`=5.
+- `Entity(name, type, position, size, sprite_data=None, sprite_left=None, sprite_right=None, start=None, stop=None, update=None, render=None, collision=None, is_8bit_sprite=False, sprite_3d_type=SPRITE_3D_NONE, sprite_3d_color=0x0000)`: Create an entity. The native class also exposes shorter constants such as `ENTITY_PLAYER` and `ENTITY_IDLE`.
+- Writable attributes: `name`, `type`, `position`, `old_position`, `size`, `is_8bit`, `is_active`, `is_visible`, `is_player`, `direction`, `plane`, `state`, `start_position`, `end_position`, `move_timer`, `elapsed_move_timer`, `radius`, `speed`, `attack_timer`, `elapsed_attack_timer`, `strength`, `health`, `max_health`, `level`, `xp`, `health_regen`, `elapsed_health_regen`, `sprite_3d_type`, `sprite_rotation`, `sprite_scale`, `sprite_3d`, `sprite`, `sprite_left`, `sprite_right`, and `billboard_pose`.
+- Methods: `has_3d_sprite()`, `has_changed_position()`, `update_3d_sprite_position()`, `set_3d_sprite_rotation(rotation)`, `set_3d_sprite_scale(scale)`, and `set_billboard(billboard, height=1.8)`.
+- Setters are exposed for the writable attributes: `set_name`, `set_type`, `set_position`, `set_old_position`, `set_size`, `set_is_8bit`, `set_is_active`, `set_is_visible`, `set_is_player`, `set_direction`, `set_plane`, `set_state`, `set_start_position`, `set_end_position`, `set_move_timer`, `set_elapsed_move_timer`, `set_radius`, `set_speed`, `set_attack_timer`, `set_elapsed_attack_timer`, `set_strength`, `set_health`, `set_max_health`, `set_level`, `set_xp`, `set_health_regen`, `set_elapsed_health_regen`, `set_sprite_rotation`, `set_sprite_scale`, `set_sprite3d_type`, `set_sprite3d`, `set_sprite`, `set_sprite_left`, `set_sprite_right`, and `set_billboard_pose`. `position_set`, `direction_set`, and `plane_set` also accept `x, y, [z, integer]`.
+- The constructor callbacks are not callable entity methods: bound `start`/`stop`/`update` methods receive `game`; plain functions receive `(entity, game)`. Bound `render` methods receive `(draw, game)` and plain functions receive `(entity, draw, game)`. Bound `collision` methods receive `(other, game)` and plain functions receive `(entity, other, game)`.
 
 #### picoware-engine-game
-- `Game` class: Represents a game:
-    - `__init__(name, size, draw, input_manager, foreground_color, background_color, camera_context=None, start=None, stop=None)`: Initializes the game. `camera_context` is an optional `CameraParams` instance for 3D rendering.
-    - `camera_context`: Property to get/set the `CameraParams` instance.
-    - `is_active`: Attribute indicating if the game is active.
-    - `input`: Attribute containing the last button pressed.
-    - `camera`: Attribute containing the camera position as a Vector.
-    - `current_level`: Attribute containing the current level.
-    - `clamp(value, lower, upper)`: Clamp a value between a lower and upper bound.
-    - `level_add(level)`: Add a level to the game.
-    - `level_remove(level)`: Remove a level from the game.
-    - `level_switch(level)`: Switch to a new level (by index or name).
-    - `render()`: Render the current level.
-    - `start()`: Start the game. Returns True on success.
-    - `stop()`: Stop the game.
-    - `update()`: Update the game input and entity positions.
+- `Game(name, size, foreground_color=0xFFFF, background_color=0x0000, camera_context=None, start=None, stop=None, update=None, draw=None)`: Create a game. `camera_context` is an optional `Camera`; when omitted, the wrapper creates one. `draw` is an optional `Draw` instance, exposed via the read-only `draw` attribute.
+- Writable attributes: `name`, `position`, `size`, `is_active`, `should_stop`, `foreground_color`, `background_color`, `camera`, `input`, and `current_level`; `draw` is read-only. `camera` is a `Camera`, while `camera_context` is only a constructor argument.
+- Methods: `set_camera`, `set_input`, `level_add`, `level_remove` (removes and deletes the native level), `level_switch(index_or_name)`, `set_name`, `set_position`, `set_size`, `set_is_active`, `set_should_stop`, `set_foreground_color`, `set_background_color`, `set_current_level(level_or_none)`, and `level_exists(name)`. `MAX_LEVELS` is 10.
+- Optional `start` and `stop` callbacks are supported; bound methods receive no arguments and plain functions receive the `Game`. Starting, updating, rendering, and stopping are driven by `GameEngine`, not exposed as direct `Game` methods.
 
 #### picoware-engine-level
-- `CAMERA_FIRST_PERSON`, `CAMERA_THIRD_PERSON`: Constants for camera perspectives.
-- `Level` class: Represents a level in the game:
-    - `__init__(name, size, game, start, stop)`: Initializes the level.
-    - `clear_allowed`: Property to get/set if the level is allowed to clear the screen.
-    - `entities`: Attribute containing the list of entities in the level.
-    - `clear()`: Clear the level and stop all entities.
-    - `collision_list(entity)`: Return a list of entities that the entity collided with.
-    - `entity_add(entity)`: Add an entity to the level.
-    - `entity_remove(entity)`: Remove an entity from the level.
-    - `has_collided(entity)`: Check for collisions with other entities.
-    - `is_collision(entity, other)`: Check if two entities collided using AABB logic.
-    - `render(perspective, camera_params)`: Render the level with optional camera perspective.
-    - `start()`: Start the level.
-    - `stop()`: Stop the level.
-    - `update()`: Update the level and check for collisions.
+- `Level(name, size, game, start=None, stop=None)`: Create a level associated with a `Game`. Bound `start`/`stop` callbacks receive no arguments; plain functions receive the `Level`.
+- Writable attributes: `name`, `size`, and `clear_allowed`; `entity_count` and `scenery` are read-only. `scenery` returns the level's `Scenery` object. There is no exposed `entities` list.
+- `entity_add(entity)`: Add and start an entity; the level marks it active.
+- `entity_remove(entity)`: Stop and remove an entity. Non-player entities are deleted; player entities are managed externally.
+- `clear()`: Stop all entities and delete non-player entities.
+- Other methods: `get_entity(index)` (raises `ValueError` for an invalid index), `set_name`, `set_size`, `set_clear_allowed`, `set_light_direction(x, y, z)`, and `set_shadow_color(color)`.
+- `render_3d_sprite(path or Sprite3D, player_pos (Vector), player_dir (Vector), view_height (float), clamp=False, wireframe=False, drawShadow=False)`: Render a file-backed or in-memory 3D sprite using the first player entity's position and direction.
 
 #### picoware-engine-image
-- `Image` class: Wraps the C `engine.Image` structure. Represents a sprite or texture image used by the 3D engine. Typically constructed with image byte data and dimensions.
+- `Image(size, is_8bit, data=None, path="", mask=None, psram_address=None, psram_mask_address=None)`: Store image dimensions, optional pixel data/path, and optional mask or PSRAM addresses. Pixel data, masks, and paths are copied into native-owned storage.
+- Writable attribute: `size`; `set_size(size)` changes it, except for masked images whose size is fixed.
+
+#### picoware-engine-scenery
+- `Scenery()`: Create an empty scenery container of (x, y) positions; no arguments. Items render automatically during level rendering, interleaved with entities by depth relative to the camera. Reach one via `level.scenery`.
+- Attributes: `count` (read-only) - items currently added; 0 once freed or released.
+- `add(x, y)`: Add a scenery item at (x, y). Returns True on success, False if the container is full or freed. Call `reserve` first to size the buffer.
+- `reserve(count)`: Grow capacity to `count` items, preserving existing items. Returns True on success. Items live in PSRAM when PSRAM is enabled.
+- `clear()`: Remove all items; capacity is preserved.
+- `release()`: Free the backing storage and reset capacity and count.
+- `set_draw(callback)`: Set the per-item draw callback; returns True. Bound methods receive `(index, draw, game, camera)`; plain functions receive `(scenery, index, draw, game, camera)`. Without a callback, items draw nothing.
 
 #### picoware-engine-sprite3d
 - `SPRITE_HUMANOID` (0), `SPRITE_TREE` (1), `SPRITE_HOUSE` (2), `SPRITE_PILLAR` (3), `SPRITE_CUSTOM` (4): Constants for 3D sprite template types.
-- `Sprite3D` class: Wraps the C `engine.Sprite3D` object. Represents a billboard sprite rendered in 3D space.
-    - `__init__(sprite_type, position, height, width, rotation, color, image)`: Initializes the sprite. `sprite_type` is a `SPRITE_*` constant. `position` is a `Vector`, `image` is an optional `Image`.
-    - `position`: Property to get/set the sprite's `Vector` position in world space.
-    - `rotation`: Property to get/set the rotation angle (float, radians).
-    - `color`: Property to get/set the tint color (RGB565 int).
-    - `is_visible`: Property to get/set visibility (bool).
+- `Sprite3D(psramAllowed=True)`: Create an empty triangle mesh; this is not a billboard image. `psramAllowed` defaults to true when PSRAM is enabled.
+- Attributes: writable `position`, `rotation_y`, `scale_factor`, and `active`; read-only `type`, `triangle_count`, `has_texture`, `depth_sort_enabled`, and `MAX_TRIANGLES_PER_SPRITE`.
+- Mesh methods: `add_triangle(x1, y1, z1, x2, y2, z2, x3, y3, z3, color=0x0000, wireframe=False)`, `get_triangle(index)`, `update_triangle(index, x1, y1, z1, x2, y2, z2, x3, y3, z3, color=0x0000, wireframe=False)`, `clear()`, `clear_triangles()`, and `reserve_triangles(count)`.
+- Shape helpers: `create_humanoid`, `create_tree`, `create_house`, `create_pillar`, `create_wall`, `create_cube`, `create_cylinder`, `create_sphere`, and `create_triangular_prism`; `initialize_as_house`, `initialize_as_humanoid`, `initialize_as_pillar`, and `initialize_as_tree` initialize a template at a position.
+- Other methods: `set_depth_sort_enabled`, `set_position(position: Vector)`, `position_set(x, y, z)`, `set_rotation_y`, `set_scale`, `set_active`, `set_wireframe`, `from_path(path, wireframe=False)`, `from_uv_path(path)`, `from_texture_path(path, width, height)`, `get_texture(buffer)`, `get_triangle_uvs(index)`, `to_path(path)`, and `bake_transform()`.
 
 #### picoware-engine-triangle3d
-- `Triangle3D` class: Wraps the C `engine.Triangle3D` structure. Represents a single 3D triangle (face) for use in polygon-based mesh rendering.
-    - `__init__(v0, v1, v2, color)`: Initializes the triangle. `v0`, `v1`, `v2` are `Vector` vertices; `color` is an RGB565 int.
-    - `color`: Property to get/set the fill color.
+- `Triangle3D(x1=0.0, y1=0.0, z1=0.0, x2=0.0, y2=0.0, z2=0.0, x3=0.0, y3=0.0, z3=0.0, color=0x0000, wireframe=False)`: Create a triangle from three scalar-coordinate vertices.
+- Writable attributes: `x1`, `y1`, `z1`, `x2`, `y2`, `z2`, `x3`, `y3`, `z3`, `color`, and `wireframe`.
+- Methods: `get_center()` returns a `Vector`; `is_facing_camera(camera_pos)` checks orientation; `set_x1`, `set_y1`, `set_z1`, `set_x2`, `set_y2`, `set_z2`, `set_x3`, `set_y3`, `set_z3`, `set_color`, and `set_wireframe` update fields.
 
+## Multiplayer
+Picoware multiplayer service
+
+HTTP API base: /picoware/api/<game>/
+Each game name creates a separate lobby namespace.
+
+GET /<game>/lobbies/<max_players>/<max_lobbies>/
+  Lists open lobbies for that game. max_players must be positive; it filters to lobbies whose configured capacity is no greater than this value. Results are limited to max_lobbies; 0 returns an empty list.
+  Response: {"lobbies": [lobby, ...]}
+
+GET /<game>/lobby/get/<lobby_id>/
+  Gets one lobby for that game.
+  Returns 404 if it does not exist.
+
+POST /<game>/lobby/create/
+  JSON body: {"max_players": 2, "data": {}}
+  max_players is required and must be a positive integer. data is optional and must be a JSON object if supplied.
+  The service generates lobby_id. New lobbies start with no players; the creator must call join if they should count as a player.
+  Returns 201 and the lobby object.
+
+POST /<game>/lobby/join/
+  JSON body: {"lobby_id": "<id>", "player_id": "<player>"}
+  Both values must be non-empty strings (up to 100 characters).
+  Joining the same player twice is idempotent. Returns 409 if the lobby is full, or 404 if it does not exist.
+
+POST /<game>/lobby/remove/
+  JSON body: {"lobby_id": "<id>", "player_id": "<player>"}
+  Removes that player and returns the updated lobby. Removing an absent player is harmless. Empty lobbies remain available.
+
+Lobby object:
+  {
+    "lobby_id": "...",
+    "game": "...",
+    "max_players": 2,
+    "player_count": 1,
+    "player_list": ["player-1"],
+    "data": {}
+  }
+
+WebSocket relay:
+  Connect to /ws/picoware/<game>/<lobby_id>/
+  Clients with the same game and lobby_id share a room. Text and binary messages are forwarded unchanged to the other connections; the sender does not receive its own message. The relay does not interpret or persist messages, and it does not check whether an HTTP lobby exists.
+
+Lobbies and player lists are stored in the server-side database. There is no lobby expiration, delete, or lobby-data update endpoint.
                 
 # Brief Examples
 

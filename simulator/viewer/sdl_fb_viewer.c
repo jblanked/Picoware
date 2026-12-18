@@ -145,6 +145,8 @@ static void append_key_event(const char *input_path, const char *action, int cod
     fclose(f);
 }
 
+enum { TOUCH_GESTURE_CLICK = 5 };
+
 static void append_touch_event(const char *input_path, int x, int y, int gesture)
 {
     FILE *f = fopen(input_path, "a");
@@ -618,7 +620,7 @@ int main(int argc, char **argv)
                         x = FB_WIDTH - 1;
                     if (y >= FB_HEIGHT)
                         y = FB_HEIGHT - 1;
-                    append_touch_event(input_path, event.type == SDL_MOUSEBUTTONUP ? 0 : x, event.type == SDL_MOUSEBUTTONUP ? 0 : y, event.type == SDL_MOUSEBUTTONUP ? 0 : 6);
+                    append_touch_event(input_path, event.type == SDL_MOUSEBUTTONUP ? 0 : x, event.type == SDL_MOUSEBUTTONUP ? 0 : y, event.type == SDL_MOUSEBUTTONUP ? 0 : TOUCH_GESTURE_CLICK);
                 }
             }
         }

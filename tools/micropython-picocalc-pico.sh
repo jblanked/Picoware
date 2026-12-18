@@ -96,6 +96,18 @@ rm -rf "$micropython_dir"/modules/mmbasic
 # remove C module if it exists
 rm -rf "$micropython_dir"/modules/c
 
+# remove view module if it exists
+rm -rf "$micropython_dir"/modules/view
+
+# remove view_manager module if it exists
+rm -rf "$micropython_dir"/modules/view_manager
+
+# remove PicoGTA module if it exists
+rm -rf "$micropython_dir"/modules/PicoGTA
+
+# remove input module if it exists
+rm -rf "$micropython_dir"/modules/input
+
 # Clean previous builds
 echo "Cleaning previous builds..."
 cd "$micropython_dir"
@@ -192,6 +204,18 @@ cp -r "$picoware_dir"/src/MicroPython/mmbasic "$micropython_dir"/modules/mmbasic
 # copy pshell C module
 cp -r "$picoware_dir"/src/MicroPython/c "$micropython_dir"/modules/c
 
+# copy view module
+cp -r "$picoware_dir"/src/MicroPython/view "$micropython_dir"/modules/view
+
+# copy view_manager module
+cp -r "$picoware_dir"/src/MicroPython/view_manager "$micropython_dir"/modules/view_manager
+
+# copy PicoGTA module
+cp -r "$picoware_dir"/src/MicroPython/PicoGTA "$micropython_dir"/modules/PicoGTA
+
+# copy input module
+cp -r "$picoware_dir"/src/MicroPython/input "$micropython_dir"/modules/input
+
 echo "Starting PicoCalc build process..."
 
 # move to the micropython rp2 port directory
@@ -200,6 +224,6 @@ cd "$micropython_dir"
 # PicoCalc - Pico
 CMAKE_ARGS="-DPICOWARE_ENABLE_GHOULS=OFF"
 export CMAKE_ARGS
-make -j BOARD=RPI_PICO USER_C_MODULES="$micropython_dir"/modules/PicoCalc/picoware_modules.cmake MICROPY_HW_FLASH_STORAGE_BYTES=512000 CFLAGS_EXTRA="-DPICOCALC"
+make -j BOARD=RPI_PICO USER_C_MODULES="$micropython_dir"/modules/PicoCalc/picoware_modules.cmake MICROPY_HW_FLASH_STORAGE_BYTES=479232 CFLAGS_EXTRA="-DPICOCALC"
 cp "$micropython_dir"/build-RPI_PICO/firmware.uf2 "$picoware_dir"/builds/MicroPython/Picoware-PicoCalcPico.uf2
 echo "PicoCalc - Pico build complete."

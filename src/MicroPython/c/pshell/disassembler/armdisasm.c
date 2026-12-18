@@ -235,20 +235,20 @@ static void add_insert_prefix(ARMSTATE *state, uint32_t instr)
 
     char prefix[32] = "";
     if (state->add_addr)
-        sprintf(prefix, "%08x    ", state->address);
+        sprintf(prefix, "%08lx    ", state->address);
 
     if (state->add_bin)
     {
         if (state->arm_mode)
         {
-            sprintf(tail(prefix), "%08x    ", instr);
+            sprintf(tail(prefix), "%08lx    ", instr);
         }
         else
         {
             if (state->size == 4)
-                sprintf(tail(prefix), "%04x %04x   ", (instr >> 16) & 0xffff, instr & 0xffff);
+                sprintf(tail(prefix), "%04lx %04lx   ", (instr >> 16) & 0xffff, instr & 0xffff);
             else
-                sprintf(tail(prefix), "%04x        ", instr & 0xffff);
+                sprintf(tail(prefix), "%04lx        ", instr & 0xffff);
         }
     }
 
@@ -301,7 +301,7 @@ static void append_comment_hex(ARMSTATE *state, uint32_t value)
     if (state->add_cmt && value >= 10)
     {
         char hex[40];
-        sprintf(hex, "0x%x", value);
+        sprintf(hex, "0x%lx", value);
         append_comment(state, hex, NULL);
     }
 }
@@ -332,7 +332,7 @@ static void mark_address_type(ARMSTATE *state, uint32_t address, int type)
         if (state->poolcount == state->poolsize)
         {
             int newsize = (state->poolsize == 0) ? 8 : 2 * state->poolsize;
-            ARMPOOL *list = m_malloc(newsize * sizeof(ARMPOOL));
+            ARMPOOL *list = m_malloc_maybe(newsize * sizeof(ARMPOOL));
             if (list != NULL)
             {
                 if (state->codepool != NULL)
@@ -432,7 +432,7 @@ static bool thumb_addsub_imm(ARMSTATE *state, uint32_t instr)
     add_it_cond(state, 1);
     padinstr(state->text);
     uint32_t imm = FIELD(instr, 6, 3);
-    sprintf(tail(state->text), "%s, %s, #%u", register_name(FIELD(instr, 0, 3)),
+    sprintf(tail(state->text), "%s, %s, #%lu", register_name(FIELD(instr, 0, 3)),
             register_name(FIELD(instr, 3, 3)), imm);
     append_comment_hex(state, imm);
     state->size = 2;
@@ -450,7 +450,7 @@ static bool thumb_immop(ARMSTATE *state, uint32_t instr)
         add_it_cond(state, 1);
     padinstr(state->text);
     uint32_t imm = FIELD(instr, 0, 8);
-    sprintf(tail(state->text), "%s, #%u", register_name(FIELD(instr, 8, 3)), imm);
+    sprintf(tail(state->text), "%s, #%lu", register_name(FIELD(instr, 8, 3)), imm);
     append_comment_hex(state, imm);
     state->size = 2;
     return true;
@@ -527,7 +527,7 @@ static bool thumb_load_lit(ARMSTATE *state, uint32_t instr)
     add_it_cond(state, 0);
     padinstr(state->text);
     uint32_t offs = 4 * FIELD(instr, 0, 8);
-    sprintf(tail(state->text), "%s, [pc, #%u]", register_name(FIELD(instr, 8, 3)), offs);
+    sprintf(tail(state->text), "%s, [pc, #%lu]", register_name(FIELD(instr, 8, 3)), offs);
     state->ldr_addr = ALIGN4(state->address + 4) + offs;
     append_comment_hex(state, state->ldr_addr);
     mark_address_type(state, state->ldr_addr, POOL_LITERAL);
@@ -565,7 +565,7 @@ static bool thumb_loadstor_imm(ARMSTATE *state, uint32_t instr)
         offs *= 4;
     add_it_cond(state, 0);
     padinstr(state->text);
-    sprintf(tail(state->text), "%s, [%s, #%u]", register_name(FIELD(instr, 0, 3)),
+    sprintf(tail(state->text), "%s, [%s, #%lu]", register_name(FIELD(instr, 0, 3)),
             register_name(FIELD(instr, 3, 3)), offs);
     append_comment_hex(state, offs);
     state->size = 2;
@@ -582,7 +582,7 @@ static bool thumb_loadstor_hw(ARMSTATE *state, uint32_t instr)
     add_it_cond(state, 0);
     padinstr(state->text);
     uint32_t offs = 2 * FIELD(instr, 6, 5);
-    sprintf(tail(state->text), "%s, [%s, #%u]", register_name(FIELD(instr, 0, 3)),
+    sprintf(tail(state->text), "%s, [%s, #%lu]", register_name(FIELD(instr, 0, 3)),
             register_name(FIELD(instr, 3, 3)), offs);
     append_comment_hex(state, offs);
     state->size = 2;
@@ -599,7 +599,7 @@ static bool thumb_loadstor_stk(ARMSTATE *state, uint32_t instr)
     add_it_cond(state, 0);
     padinstr(state->text);
     uint32_t offs = 4 * FIELD(instr, 0, 7);
-    sprintf(tail(state->text), "%s, [sp, #%u]", register_name(FIELD(instr, 8, 3)), offs);
+    sprintf(tail(state->text), "%s, [sp, #%lu]", register_name(FIELD(instr, 8, 3)), offs);
     append_comment_hex(state, offs);
     state->size = 2;
     return true;
@@ -615,7 +615,7 @@ static bool thumb_add_sp_pc_imm(ARMSTATE *state, uint32_t instr)
     add_it_cond(state, 0);
     padinstr(state->text);
     uint32_t imm = FIELD(instr, 0, 7);
-    sprintf(tail(state->text), "%s, sp, #%u", register_name(FIELD(instr, 8, 3)), imm);
+    sprintf(tail(state->text), "%s, sp, #%lu", register_name(FIELD(instr, 8, 3)), imm);
     if (BIT_CLR(instr, 11))
         imm += ALIGN4(state->add_addr +
                       4); /* as it might be a code address, we cannot mark it as a literal pool */
@@ -634,7 +634,7 @@ static bool thumb_adj_sp(ARMSTATE *state, uint32_t instr)
     add_it_cond(state, 0);
     padinstr(state->text);
     uint32_t imm = 4 * FIELD(instr, 0, 7);
-    sprintf(tail(state->text), "sp, #%u", imm);
+    sprintf(tail(state->text), "sp, #%lu", imm);
     append_comment_hex(state, imm);
     state->size = 2;
     return true;
@@ -667,7 +667,7 @@ static bool thumb_cmp_branch(ARMSTATE *state, uint32_t instr)
     if (BIT_SET(instr, 9))
         address += 32;
     address = state->address + 4 + 2 * address;
-    sprintf(tail(state->text), "%s, %07x", register_name(FIELD(instr, 0, 3)), address);
+    sprintf(tail(state->text), "%s, %07lx", register_name(FIELD(instr, 0, 3)), address);
     mark_address_type(state, address, POOL_CODE);
     state->size = 2;
     return true;
@@ -765,7 +765,7 @@ static bool thumb_break(ARMSTATE *state, uint32_t instr)
     /* 1011 1110 xxxx xxxx - software breakpoint */
     strcpy(state->text, "bkpt");
     padinstr(state->text);
-    sprintf(tail(state->text), "#%u", FIELD(instr, 0, 8));
+    sprintf(tail(state->text), "#%lu", FIELD(instr, 0, 8));
     state->size = 2;
     return true;
 }
@@ -865,7 +865,7 @@ static bool thumb_condbranch(ARMSTATE *state, uint32_t instr)
     int32_t address = FIELD(instr, 0, 8);
     SIGN_EXT(address, 8);
     address = state->address + 4 + 2 * address;
-    sprintf(tail(state->text), "%07x", address);
+    sprintf(tail(state->text), "%07lx", address);
     mark_address_type(state, address, POOL_CODE);
     state->size = 2;
     return true;
@@ -877,7 +877,7 @@ static bool thumb_service(ARMSTATE *state, uint32_t instr)
     strcpy(state->text, "svc");
     add_it_cond(state, 0);
     padinstr(state->text);
-    sprintf(tail(state->text), "#%u", FIELD(instr, 0, 8));
+    sprintf(tail(state->text), "#%lu", FIELD(instr, 0, 8));
     state->size = 2;
     return true;
 }
@@ -891,7 +891,7 @@ static bool thumb_branch(ARMSTATE *state, uint32_t instr)
     int32_t offset = FIELD(instr, 0, 11);
     SIGN_EXT(offset, 11);
     int32_t address = state->address + 4 + 2 * offset;
-    sprintf(tail(state->text), "%07x", address);
+    sprintf(tail(state->text), "%07lx", address);
     mark_address_type(state, address, POOL_CODE);
     state->size = 2;
     return true;
@@ -1583,7 +1583,7 @@ static bool thumb2_imm_br_misc(ARMSTATE *state, uint32_t instr)
             if (opc == 4)
                 address = ALIGN4(state->address + 4); /* BLX target is aligned to 32-bit address */
             address += offset;
-            sprintf(tail(state->text), "%07x", address);
+            sprintf(tail(state->text), "%07lx", address);
             append_comment_symbol(state, address);
             mark_address_type(state, address, POOL_CODE);
         }
@@ -1604,7 +1604,7 @@ static bool thumb2_imm_br_misc(ARMSTATE *state, uint32_t instr)
             strcat(state->text, conditions[c]);
             padinstr(state->text);
             int32_t address = state->address + 4 + offset;
-            sprintf(tail(state->text), "%07x", address);
+            sprintf(tail(state->text), "%07lx", address);
             append_comment_symbol(state, address);
             mark_address_type(state, address, POOL_CODE);
         }
@@ -1617,7 +1617,7 @@ static bool thumb2_imm_br_misc(ARMSTATE *state, uint32_t instr)
             add_it_cond(state, 0);
             padinstr(state->text);
             uint32_t imm = FIELD(instr, 16, 4);
-            sprintf(tail(state->text), "#%u", imm);
+            sprintf(tail(state->text), "#%lu", imm);
             append_comment_hex(state, imm);
         }
         else
@@ -1650,7 +1650,7 @@ static bool thumb2_imm_br_misc(ARMSTATE *state, uint32_t instr)
                     if ((opc & 0xf0) == 0xf0)
                     {
                         padinstr(state->text);
-                        sprintf(tail(state->text), "#%u", FIELD(instr, 0, 4));
+                        sprintf(tail(state->text), "#%lu", FIELD(instr, 0, 4));
                     }
                 }
                 else
@@ -1682,7 +1682,7 @@ static bool thumb2_imm_br_misc(ARMSTATE *state, uint32_t instr)
                     strcpy(state->text, "subs");
                     add_it_cond(state, 0);
                     padinstr(state->text);
-                    sprintf(tail(state->text), "pc, lr, #%d", FIELD(instr, 0, 8));
+                    sprintf(tail(state->text), "pc, lr, #%ld", FIELD(instr, 0, 8));
                 }
                 else
                 {
@@ -1836,13 +1836,13 @@ static bool thumb2_imm_br_misc(ARMSTATE *state, uint32_t instr)
             padinstr(state->text);
             if (opc == 0 || opc == 6)
             {
-                sprintf(tail(state->text), "%s, %s, #%u", register_name(Rd), register_name(Rn),
+                sprintf(tail(state->text), "%s, %s, #%lu", register_name(Rd), register_name(Rn),
                         imm);
                 append_comment_hex(state, imm);
             }
             else
             {
-                sprintf(tail(state->text), "%s, %07x", register_name(Rd), imm);
+                sprintf(tail(state->text), "%s, %07lx", register_name(Rd), imm);
                 append_comment_symbol(state, imm);
             }
         }
@@ -1853,7 +1853,7 @@ static bool thumb2_imm_br_misc(ARMSTATE *state, uint32_t instr)
             strcpy(state->text, "movw");
             add_it_cond(state, 0);
             padinstr(state->text);
-            sprintf(tail(state->text), "%s, #%u", register_name(Rd), imm);
+            sprintf(tail(state->text), "%s, #%lu", register_name(Rd), imm);
             append_comment_hex(state, imm);
         }
         else if ((instr & 0x03108000) == 0x03000000)
@@ -2208,7 +2208,7 @@ static bool thumb2_loadstor_mul(ARMSTATE *state, uint32_t instr)
         strcat(state->text, (cat == 0) ? "db" : "ia");
         add_it_cond(state, 0);
         padinstr(state->text);
-        sprintf(tail(state->text), "#%u", FIELD(instr, 0, 5));
+        sprintf(tail(state->text), "#%lu", FIELD(instr, 0, 5));
         if (BIT_CLR(instr, 21))
             strcat(state->text, "!");
     }
@@ -2234,7 +2234,7 @@ static bool thumb2_co_loadstor(ARMSTATE *state, uint32_t instr)
     padinstr(state->text);
     if (opc == 2)
     {
-        sprintf(tail(state->text), "%u, %u, %s, %s, cr%u", FIELD(instr, 8, 4), FIELD(instr, 4, 4),
+        sprintf(tail(state->text), "%lu, %lu, %s, %s, cr%lu", FIELD(instr, 8, 4), FIELD(instr, 4, 4),
                 register_name(FIELD(instr, 12, 4)), register_name(FIELD(instr, 16, 4)),
                 FIELD(instr, 0, 4));
     }
@@ -2245,14 +2245,14 @@ static bool thumb2_co_loadstor(ARMSTATE *state, uint32_t instr)
             imm = -imm;
         if (BIT_SET(instr, 24))
         {
-            sprintf(tail(state->text), "%u, cr%u, [%s, #%d]", FIELD(instr, 8, 4),
+            sprintf(tail(state->text), "%lu, cr%lu, [%s, #%d]", FIELD(instr, 8, 4),
                     FIELD(instr, 12, 4), register_name(FIELD(instr, 20, 4)), imm);
             if (BIT_CLR(instr, 25))
                 strcat(state->text, "!");
         }
         else
         {
-            sprintf(tail(state->text), "%u, cr%u, [%s], #%d", FIELD(instr, 8, 4),
+            sprintf(tail(state->text), "%lu, cr%lu, [%s], #%d", FIELD(instr, 8, 4),
                     FIELD(instr, 12, 4), register_name(FIELD(instr, 20, 4)), imm);
         }
     }
@@ -2270,7 +2270,7 @@ static bool thumb2_co_dataproc(ARMSTATE *state, uint32_t instr)
         strcat(state->text, "2");
     add_it_cond(state, 0);
     padinstr(state->text);
-    sprintf(tail(state->text), "%u, %u, cr%u, cr%u, cr%u, {%u}", FIELD(instr, 8, 4),
+    sprintf(tail(state->text), "%lu, %lu, cr%lu, cr%lu, cr%lu, {%lu}", FIELD(instr, 8, 4),
             FIELD(instr, 20, 4), FIELD(instr, 12, 4), FIELD(instr, 16, 4), FIELD(instr, 0, 4),
             FIELD(instr, 5, 3));
     state->size = 4;
@@ -2292,7 +2292,7 @@ static bool thumb2_co_trans(ARMSTATE *state, uint32_t instr)
 
     int Rt = FIELD(instr, 12, 4);
     const char *Rt_name = (Rt == 15) ? "APSR_nzcv" : register_name(Rt);
-    sprintf(tail(state->text), "%u, %u, %s, cr%u, cr%u, {%u}", FIELD(instr, 8, 4),
+    sprintf(tail(state->text), "%lu, %lu, %s, cr%lu, cr%lu, {%lu}", FIELD(instr, 8, 4),
             FIELD(instr, 21, 3), Rt_name, FIELD(instr, 16, 4), FIELD(instr, 0, 4),
             FIELD(instr, 5, 3));
     state->size = 4;
@@ -2308,7 +2308,7 @@ static bool v_ldr(ARMSTATE *state, uint32_t instr)
     strcpy(state->text, "vldr");
     padinstr(state->text);
     strcat(state->text, "s15, [r0, #");
-    sprintf(state->text + strlen(state->text), "%d", (instr & 0x1f) * 4);
+    sprintf(state->text + strlen(state->text), "%ld", (instr & 0x1f) * 4);
     strcat(state->text, "]");
     return true;
 }
@@ -2345,7 +2345,7 @@ static bool v_ldr15(ARMSTATE *state, uint32_t instr)
     state->size = 4;
     strcpy(state->text, "vldr");
     padinstr(state->text);
-    sprintf(state->text + strlen(state->text), "s15, [pc, #%d]", (instr & 0xff) * 4);
+    sprintf(state->text + strlen(state->text), "s15, [pc, #%ld]", (instr & 0xff) * 4);
     append_comment_hex(state, ALIGN4(state->address + 4 + (instr & 0xff) * 4));
     return true;
 }
@@ -3454,13 +3454,13 @@ static void dump_word(ARMSTATE *state, uint32_t w)
     {
         strcpy(state->text, ".word");
         padinstr(state->text);
-        sprintf(tail(state->text), "0x%08x", w);
+        sprintf(tail(state->text), "0x%8lx", w);
     }
     else
     {
         strcpy(state->text, ".hword");
         padinstr(state->text);
-        sprintf(tail(state->text), "0x%04x", w & 0xffff);
+        sprintf(tail(state->text), "0x%4lx", w & 0xffff);
     }
     if (state->add_cmt && state->size == 4)
     {
@@ -3695,7 +3695,7 @@ void disasm_symbol(ARMSTATE *state, const char *name, uint32_t address, int mode
         if (state->symbolcount == state->symbolsize)
         {
             int newsize = (state->symbolsize == 0) ? 8 : 2 * state->symbolsize;
-            ARMSYMBOL *list = m_malloc(newsize * sizeof(ARMSYMBOL));
+            ARMSYMBOL *list = m_malloc_maybe(newsize * sizeof(ARMSYMBOL));
             if (list != NULL)
             {
                 if (state->symbols != NULL)

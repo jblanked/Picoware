@@ -11,7 +11,7 @@
 
 void *JPEGdummy = {readFLASH}; // to avoid compiler error
 
-#if defined(PICOCALC)
+#if defined(PICOCALC) || defined(PICOCALC_ESP32_P4)
 #include "../../lcd/lcd_config.h"
 #elif defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(CROWPANEL_WATCH_2_01) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(FLIPPER_ZERO) || defined(PICO_DUO) || defined(POOM) || defined(WAVESHARE_C6_2_06)
 #include "../lcd/lcd_config.h"
@@ -23,7 +23,7 @@ void *JPEGdummy = {readFLASH}; // to avoid compiler error
 #include LCD_INCLUDE
 #endif
 
-#if defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(CROWPANEL_WATCH_2_01) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM) || defined(WAVESHARE_C6_2_06)
+#if defined(CARDPUTER) || defined(PICOCALC_ESP32_P4) || defined(WAVESHARE_2_06) || defined(CROWPANEL_WATCH_2_01) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM) || defined(WAVESHARE_C6_2_06)
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/idf_additions.h"
@@ -42,7 +42,7 @@ uint32_t core1_stack[CORE1_STACK_SIZE];
 
 uint32_t JPEG_msg_core1;
 
-#if defined(CARDPUTER) || defined(WAVESHARE_2_06) || defined(CROWPANEL_WATCH_2_01) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM) || defined(WAVESHARE_C6_2_06)
+#if defined(CARDPUTER) || defined(PICOCALC_ESP32_P4) || defined(WAVESHARE_2_06) || defined(CROWPANEL_WATCH_2_01) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM) || defined(WAVESHARE_C6_2_06)
 static TaskHandle_t s_jpeg_core1_task = NULL;
 static volatile bool s_jpeg_core1_result_pending = false;
 static volatile uint32_t s_jpeg_core1_result = 0;
@@ -371,7 +371,7 @@ static void decode_core1_split()
     docode_result = DecodeJPEG(g_context);
     g_context = NULL;
     JPEG_msg_core1 = (uint32_t)docode_result;
-#if defined(CARDPUTER) || defined(CROWPANEL_WATCH_2_01) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM)
+#if defined(CARDPUTER) || defined(PICOCALC_ESP32_P4) || defined(CROWPANEL_WATCH_2_01) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(V8) || defined(POOM)
     s_jpeg_core1_result = JPEG_msg_core1;
     s_jpeg_core1_result_pending = true;
 #endif
@@ -380,7 +380,7 @@ static void decode_core1_split()
 
 void *jpegdec_context_alloc(void)
 {
-    return m_malloc(sizeof(JPEGIMAGE));
+    return m_malloc_maybe(sizeof(JPEGIMAGE));
 }
 
 void jpegdec_context_free(void *context)
@@ -449,7 +449,7 @@ mp_obj_t jpegdec_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_
     self->base.type = &jpegdec_mp_type;
     self->freed = false;
     self->initialized = false;
-    self->context = (JPEGIMAGE *)m_malloc(sizeof(JPEGIMAGE));
+    self->context = (JPEGIMAGE *)m_malloc_maybe(sizeof(JPEGIMAGE));
     if (self->context == NULL)
     {
         mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Failed to allocate JPEGIMAGE context"));
@@ -506,6 +506,11 @@ void jpegdec_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
         else if (attribute == MP_QSTR___del__)
         {
             destination[0] = MP_OBJ_FROM_PTR(&jpegdec_mp_del_obj);
+            destination[1] = self_in;
+        }
+        else
+        {
+            destination[1] = MP_OBJ_SENTINEL;
         }
     }
 }

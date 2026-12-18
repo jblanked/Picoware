@@ -65,7 +65,9 @@ class SearchBar:
         self.max_lines = 2
         self._margin_x, self._margin_y = self.draw.scale(5, 5)
         self._row_height = self.draw.scale_y(20)
-        self._text_box_height = self.max_lines * self.draw.font_size.y + self._margin_y * 2
+        self._text_box_height = (
+            self.max_lines * self.draw.font_size.y + self._margin_y * 2
+        )
 
         # Results area below text box
         self._results_top = self._text_box_height + self._margin_y
@@ -134,7 +136,7 @@ class SearchBar:
         if self.just_stopped or self.is_save_pressed:
             return False
 
-        self._dpad_input = self.input_manager.button
+        self._dpad_input = self._view_manager.button
         has_touch_point = (
             self._touch_enabled
             and self.input_manager.point
@@ -145,7 +147,6 @@ class SearchBar:
             if self._dpad_input == BUTTON_BACK:
                 # Exit search without saving
                 self.just_stopped = True
-                self.input_manager.reset()
                 return False
 
             self.draw.erase()
@@ -153,8 +154,6 @@ class SearchBar:
             # Process input and redraw
             self._handle_input()
             self._draw()
-
-            self.input_manager.reset()
 
             if swap or force:
                 self.draw.swap()
@@ -311,9 +310,7 @@ class SearchBar:
             return
         longest = max(self.draw.len(str(item)) for item in self._filtered_items)
         column_width = longest + self._margin_x
-        self._num_columns = max(
-            1, (self._size.x - self._margin_x * 2) // column_width
-        )
+        self._num_columns = max(1, (self._size.x - self._margin_x * 2) // column_width)
         column_width = (self._size.x - self._margin_x * 2) // self._num_columns
         for i in range(len(self._filtered_items)):
             row = i // self._num_columns
@@ -438,5 +435,3 @@ class SearchBar:
                 label,
                 self._text_color,
             )
-
-    

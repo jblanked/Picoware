@@ -79,7 +79,7 @@ mp_obj_t picoware_lvgl_alert_make_new(const mp_obj_type_t *type, size_t n_args, 
     lv_obj_t *content = lv_msgbox_get_content(self->msgbox);
     lv_obj_set_flex_flow(content, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(content, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_right(content, -1, LV_PART_SCROLLBAR);
+    lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_AUTO);
 
     // Add Back button
     lv_obj_t *apply_button = lv_msgbox_add_footer_button(self->msgbox, "Back");
@@ -106,7 +106,7 @@ mp_obj_t picoware_lvgl_alert_make_new(const mp_obj_type_t *type, size_t n_args, 
 mp_obj_t picoware_lvgl_alert_del(mp_obj_t self_in)
 {
     picoware_lvgl_alert_obj_t *self = MP_OBJ_TO_PTR(self_in);
-    if (!self || self->freed)
+    if (!self)
     {
         return mp_const_none;
     }
@@ -146,6 +146,7 @@ void picoware_lvgl_alert_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destin
             break;
         case MP_QSTR__del__:
             destination[0] = MP_OBJ_FROM_PTR(&picoware_lvgl_alert_del_obj);
+            destination[1] = self_in;
             break;
         default:
             destination[1] = MP_OBJ_SENTINEL;
@@ -225,11 +226,11 @@ mp_obj_t picoware_lvgl_alert_draw(mp_obj_t self_in, mp_obj_t title_in)
 
     lv_obj_update_layout(self->msgbox);
 
-    // Scroll the content area to the bottom
+    // Start at the first line of the message.
     lv_obj_t *content = lv_msgbox_get_content(self->msgbox);
     if (content)
     {
-        lv_obj_scroll_to_y(content, LV_COORD_MAX, LV_ANIM_OFF);
+        lv_obj_scroll_to_y(content, 0, LV_ANIM_OFF);
     }
 
     // Refresh display
@@ -238,6 +239,23 @@ mp_obj_t picoware_lvgl_alert_draw(mp_obj_t self_in, mp_obj_t title_in)
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(picoware_lvgl_alert_draw_obj, picoware_lvgl_alert_draw);
+
+// Keep navigation keys in the dialog while any part of the message is offscreen.
+static mp_obj_t picoware_lvgl_alert_scroll(mp_obj_t self_in, mp_obj_t direction_in, mp_obj_t page_in)
+{
+    picoware_lvgl_alert_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    lv_obj_t *content = self->msgbox ? lv_msgbox_get_content(self->msgbox) : NULL;
+    if (!content || (lv_obj_get_scroll_top(content) <= 0 && lv_obj_get_scroll_bottom(content) <= 0))
+    {
+        return mp_const_false;
+    }
+
+    int32_t step = mp_obj_is_true(page_in) ? lv_obj_get_content_height(content) : LVGL_LINE_HEIGHT;
+    lv_obj_scroll_by_bounded(content, 0, mp_obj_get_int(direction_in) < 0 ? step : -step, LV_ANIM_OFF);
+    lv_refr_now(lvgl_display);
+    return mp_const_true;
+}
+static MP_DEFINE_CONST_FUN_OBJ_3(picoware_lvgl_alert_scroll_obj, picoware_lvgl_alert_scroll);
 
 mp_obj_t picoware_lvgl_alert_get_text(mp_obj_t self_in)
 {
@@ -298,6 +316,7 @@ static MP_DEFINE_CONST_FUN_OBJ_2(picoware_lvgl_alert_set_text_obj, picoware_lvgl
 static const mp_rom_map_elem_t picoware_lvgl_alert_locals_dict_table[] = {
     {MP_ROM_QSTR(MP_QSTR_clear), MP_ROM_PTR(&picoware_lvgl_alert_clear_obj)},
     {MP_ROM_QSTR(MP_QSTR_draw), MP_ROM_PTR(&picoware_lvgl_alert_draw_obj)},
+    {MP_ROM_QSTR(MP_QSTR_scroll), MP_ROM_PTR(&picoware_lvgl_alert_scroll_obj)},
     {MP_ROM_QSTR(MP_QSTR_get_text), MP_ROM_PTR(&picoware_lvgl_alert_get_text_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_text), MP_ROM_PTR(&picoware_lvgl_alert_set_text_obj)},
 };

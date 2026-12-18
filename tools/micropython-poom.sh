@@ -9,7 +9,7 @@ picoware_dir="$(cd "$script_dir/.." && pwd)"
 # Override these with env vars if your setup uses different locations.
 micropython_dir="${MICROPYTHON_ESP32_PORT:-/Users/user/pico/micropython/ports/esp32}"
 micropython_root="${MICROPYTHON_ROOT:-/Users/user/pico/micropython}"
-esp_idf_dir="${ESP_IDF_DIR:-/Users/user/.espressif/v5.5.2/esp-idf}"
+esp_idf_dir="${ESP_IDF_DIR:-/Users/user/.espressif/v5.5.5/esp-idf}"
 idf_tools_dir="${IDF_TOOLS_PATH:-$HOME/.espressif}"
 
 poom_src_dir="$picoware_dir/src/MicroPython/Poom"
@@ -93,6 +93,14 @@ fi
 if ! grep -q '^CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y$' "$poom_src_dir/sdkconfig.defaults"; then
     echo "ERROR: POOM sdkconfig.defaults must set CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y"
     exit 1
+fi
+
+# Some ESP-IDF 5.5.5 installations reference this port include directory even
+# when the package does not provide it. Create it if absent.
+mspi_include_dir="$esp_idf_dir/components/esp_hw_support/mspi_timing_tuning/port/esp32c5/include"
+if [ ! -d "$mspi_include_dir" ]; then
+    echo "Creating missing ESP-IDF include directory: $mspi_include_dir"
+    mkdir -p "$mspi_include_dir"
 fi
 
 mkdir -p "$output_dir"

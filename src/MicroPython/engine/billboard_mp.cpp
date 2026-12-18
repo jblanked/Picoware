@@ -32,9 +32,12 @@ mp_obj_t billboard_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t 
     int poses = n_args > 1 ? mp_obj_get_int(args[1]) : 1;
     if (dirs < 1 || dirs > 8 || poses < 1 || poses > 8)
         mp_raise_ValueError(MP_ERROR_TEXT("counts must be 1..8"));
-    Billboard *ctx = new Billboard();
+    Billboard *ctx = ENGINE_MEM_NEW Billboard();
+    if (!ctx)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("unable to allocate Billboard"));
     ctx->setCounts(dirs, poses);
     self->context = ctx;
+    self->owned = true;
     return MP_OBJ_FROM_PTR(self);
 }
 
@@ -45,7 +48,11 @@ mp_obj_t billboard_mp_del(mp_obj_t self_in)
         return mp_const_none;
     Billboard *ctx = billboard_get_context(self);
     if (ctx)
-        delete ctx;
+    {
+        if (self->owned)
+            ENGINE_MEM_DELETE ctx;
+        ctx = nullptr;
+    }
     self->context = nullptr;
     return mp_const_none;
 }
@@ -53,16 +60,17 @@ static MP_DEFINE_CONST_FUN_OBJ_1(billboard_mp_del_obj, billboard_mp_del);
 
 void billboard_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
 {
-    billboard_mp_obj_t *self = static_cast<billboard_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (!self)
-        return;
-
     if (destination[0] == MP_OBJ_NULL)
     {
         // Load attributes
         if (attribute == MP_QSTR___del__)
         {
             destination[0] = MP_OBJ_FROM_PTR(&billboard_mp_del_obj);
+            destination[1] = self_in;
+        }
+        else
+        {
+            destination[1] = MP_OBJ_SENTINEL; // indicate attribute not found
         }
     }
 }
@@ -106,13 +114,14 @@ mp_obj_t billboard_mp_set_direction_pose(size_t, const mp_obj_t *args)
             mp_raise_ValueError(MP_ERROR_TEXT("image has no readable pixel data"));
         if (!copy->hasData())
         {
-            delete copy;
+            ENGINE_MEM_DELETE copy;
             mp_raise_ValueError(MP_ERROR_TEXT("expected RGB332 image"));
         }
+        image->owned = false; // once Billboard has it, it owns the memory
     }
     if (!bb->setDirectionPose(dir, pose, copy))
     {
-        delete copy;
+        ENGINE_MEM_DELETE copy;
         copy = nullptr;
         return mp_const_false;
     }

@@ -85,10 +85,21 @@
 #define KEY_B 1
 #define KEY_START 3
 #define KEY_SELECT 2
+#ifndef KEY_RIGHT
 #define KEY_RIGHT 7
+#endif
+
+#ifndef KEY_DOWN
 #define KEY_DOWN 5
+#endif
+
+#ifndef KEY_LEFT
 #define KEY_LEFT 6
+#endif
+
+#ifndef KEY_UP
 #define KEY_UP 4
+#endif
 
 // buttons
 // #define BUTTON_INCLUDE "../gameboy/buffer.h"

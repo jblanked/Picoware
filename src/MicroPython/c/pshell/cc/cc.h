@@ -15,6 +15,21 @@
 #include <stdint.h>
 #include "../../lib.h"
 
+enum cc_arithmetic_helper
+{
+    aeabi_idiv = 1,
+    aeabi_i2f,
+    aeabi_f2iz,
+    aeabi_fadd,
+    aeabi_fsub,
+    aeabi_fmul,
+    aeabi_fdiv,
+    aeabi_fcmple,
+    aeabi_fcmpgt,
+    aeabi_fcmplt,
+    aeabi_fcmpge,
+};
+
 int cc(int mode, int argc, char *argv[]);
 int cc_run_source(const char *source, size_t len);
 

@@ -178,6 +178,7 @@ private:
     const char *storeRemoteEntityName(const char *entityName);                                         // store server entity name
     void updateEntitiesFromServer(const char *json);                                                   // parse server entity state and update local entity positions
     void updateEntityFromServerLine(Level *currentLevel, const char *line);                            // process one server entity line
+    void updateCollisionAABB();
     bool isPendingGhoulKill(const char *ghoulName) const;                                              // check if a ghoul was killed locally
     void removePendingGhoulKill(const char *ghoulName);                                                // clear a server-confirmed ghoul kill
     void sendOnlineFireEvent(Weapon *weapon);                                                          // notify the server the player fired

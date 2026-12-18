@@ -14,7 +14,7 @@ WIFI_STATE_TIMEOUT = const(4)
 
 class WiFi:
     """Class to manage WiFi functionality on a MicroPython device.
-    
+
     Attributes:
         ssid (str): The SSID of the WiFi network.
         password (str): The password for the WiFi network.
@@ -40,6 +40,7 @@ class WiFi:
         if not self._is_flipper:
             try:
                 from _thread import allocate_lock
+
                 self._thread_lock = allocate_lock()
             except ImportError:
                 pass
@@ -47,7 +48,7 @@ class WiFi:
         self.ssid = ""
         self.password = ""
         self._wifi_uart = None
-        self.wlan = None 
+        self.wlan = None
         self.mode = 0
         if self._is_flipper:
             try:
@@ -56,6 +57,7 @@ class WiFi:
                 self._wifi_uart = None
         else:
             from network import STA_IF, WLAN
+
             try:
                 self.wlan = WLAN(self.mode)
                 self.mode = STA_IF
@@ -69,7 +71,7 @@ class WiFi:
         self.error = ""
         #
         self._thread = None
-        self._thread_running = False 
+        self._thread_running = False
         self._thread_manager = view_manager.thread_manager
         self._current_task = None
         #
@@ -77,37 +79,41 @@ class WiFi:
 
     def __del__(self):
         """Destructor to clean up resources."""
+        self.__deinit()
+
+    def __close_thread(self):
+        """Internal method to close the background thread."""
+        if self._is_flipper or self._thread_lock is None:
+            return
+        with self._thread_lock:
+            if self._current_task:
+                self._current_task.stop()
+                self._current_task = None
+            self._thread_running = False
+            self._thread = None
+
+    def __deinit(self):
+        """Deinitialize the Wi-Fi interface."""
         if self._is_flipper and self._wifi_uart:
             self._wifi_uart.reset()
             del self._wifi_uart
             self._wifi_uart = None
             return
         if self.wlan:
-            self.wlan.active(False)
+            try:
+                self.wlan.active(False)
+            except Exception:
+                pass
             del self.wlan
             self.wlan = None
         self.reset()
         self.callback_connect = None
-        self.__close_thread()
-
-    def __close_thread(self):
-        """Internal method to close the background thread."""
-        if self._is_flipper:
-            return
-        if self._current_task:
-            self._current_task.stop()
-            self._current_task = None
-        if self._thread_lock is None:
-            return
-        with self._thread_lock:
-            self._thread_running = False
-            self._thread = None
 
     def _should_continue(self) -> bool:
         """Check if the operation should continue running."""
         if self._is_flipper or self._thread_lock is None:
             return False
-        
+
         with self._thread_lock:
             if self._thread_manager is not None and self._current_task is not None:
                 return self._thread_running and not self._current_task.should_stop
@@ -118,7 +124,7 @@ class WiFi:
         """Get the connection callback function."""
         if self._is_flipper or self._thread_lock is None:
             return None
-        
+
         with self._thread_lock:
             return self._callback_connect
 
@@ -133,7 +139,7 @@ class WiFi:
         """
         if self._is_flipper or self._thread_lock is None:
             return
-        
+
         with self._thread_lock:
             self._callback_connect = func
 
@@ -142,7 +148,7 @@ class WiFi:
         """Get the current device IP address."""
         if self._is_flipper or self._thread_lock is None or not self.wlan:
             return ""
-        
+
         with self._thread_lock:
             return self.wlan.ifconfig()[0] if self.wlan else ""
 
@@ -153,10 +159,10 @@ class WiFi:
             if not self._wifi_uart:
                 return ""
             return self._wifi_uart.last_error
-        
+
         if self._thread_lock is None or not self.wlan:
             return ""
-        
+
         with self._thread_lock:
             return self.error
 
@@ -167,10 +173,10 @@ class WiFi:
             if not self._wifi_uart:
                 return ""
             return self._wifi_uart.mac_address
-        
+
         if self._thread_lock is None or not self.wlan:
             return ""
-        
+
         with self._thread_lock:
             mac = self.wlan.config("mac")
             return ":".join("{:02x}".format(b) for b in mac)
@@ -182,10 +188,10 @@ class WiFi:
             if not self._wifi_uart:
                 return WIFI_STATE_INACTIVE
             return self._wifi_uart.state
-        
+
         if self._thread_lock is None or not self.wlan:
             return WIFI_STATE_INACTIVE
-        
+
         with self._thread_lock:
             return self._state
 
@@ -194,10 +200,10 @@ class WiFi:
         """Get the connection timeout in seconds."""
         if self._is_flipper:
             return self.connection_timeout
-        
+
         if self._thread_lock is None or not self.wlan:
             return 0
-        
+
         with self._thread_lock:
             return self.connection_timeout
 
@@ -211,10 +217,10 @@ class WiFi:
         if self._is_flipper:
             self.connection_timeout = seconds
             return
-        
+
         if self._thread_lock is None or not self.wlan:
             return
-        
+
         with self._thread_lock:
             self.connection_timeout = seconds
 
@@ -241,7 +247,7 @@ class WiFi:
 
         if self.wlan is None:
             return False
-        
+
         from network import STA_IF, AP_IF
 
         _mode = STA_IF if sta_mode else AP_IF
@@ -269,10 +275,10 @@ class WiFi:
                             self.error = "Connection timed out."
                             if self._callback_connect:
                                 self._callback_connect(self._state, self.error)
-                            self._thread_running = False
-                            self._thread = None
+                            self.__close_thread()
                             return False
                         if not self._should_continue():
+                            self.__close_thread()
                             return False
                         sleep(0.1)
                 self.mode = _mode
@@ -283,11 +289,11 @@ class WiFi:
                 self.error = ""
                 if self._callback_connect:
                     self._callback_connect(self._state, self.error)
-                self._thread_running = False
-                self._thread = None
+                self.__close_thread()
                 return True
             except Exception as e:
-                self.error = f"Error: {e}"
+                self.error = "Error: %s" % str(e)
+                self.__close_thread()
                 return False
 
         try:
@@ -298,7 +304,7 @@ class WiFi:
             self.password = password
             return True
         except Exception as e:
-            self.error = f"Failed to set up Access Point: {e}"
+            self.error = "Failed to set up Access Point: %s" % str(e)
             return False
 
     def connect_async(
@@ -358,8 +364,79 @@ class WiFi:
             self._state = WIFI_STATE_ISSUE
             return False
         except Exception as e:
-            self.error = f"Failed to start WiFi connection thread: {e}"
+            self.error = "Failed to start WiFi connection thread: %s" % str(e)
             self._state = WIFI_STATE_ISSUE
+            return False
+
+    def csi(
+        self, enable: bool, buffer_size: int = 32, callback: callable = None
+    ) -> bool:
+        """Enable or disable Channel State Information (CSI), which provides per-packet physical layer channel data derived from received Wi-Fi frames
+
+        If the Wi-Fi driver does not support CSI, this returns False and records that reason in self.error.
+
+        https://docs.micropython.org/en/v1.29.0/library/network.WLAN.html#csi-methods-esp32-only
+
+        Args:
+            enable (bool): True to enable CSI, False to disable.
+            buffer_size (int, optional): Size of the buffer for CSI data. Defaults to 32.
+            callback (callable, optional): Function to call with CSI data. It should accept two arguments: the CSI buffer and the number of dropped CSI packets. (disable and re-enable with higher buffer size if frequent drops occur)
+
+        Returns:
+            bool: True if the operation was successful.
+        """
+        if self._is_flipper or self.wlan is None:
+            self.error = "CSI not supported on this device."
+            return False
+        if enable and not self.is_connected():
+            self.error = "CSI can only be enabled when connected to a Wi-Fi network."
+            return False
+
+        try:
+            if enable:
+                self.wlan.csi_enable(buffer_size=buffer_size)
+                if callback:
+                    if self._thread_lock is None:
+                        self.error = "Threading not available for CSI callback."
+                        return False
+                    from picoware.system.thread import ThreadTask
+
+                    self._thread_running = True
+
+                    def csi_callback():
+                        csi_buffer = []
+                        wlan = self.wlan
+                        while self._thread_running:
+                            csi_buffer = wlan.csi_read(csi_buffer)
+                            if csi_buffer:
+                                callback(
+                                    csi_buffer, wlan.csi_available(), wlan.csi_dropped()
+                                )
+
+                    task = ThreadTask(
+                        "CSI",
+                        function=csi_callback,
+                        args=(),
+                    )
+                    self._current_task = task
+                    self._thread_manager.add_task(task)
+                    return True
+
+            else:
+                self.wlan.csi_disable()
+                if self._current_task:
+                    self._current_task.stop()
+                    self._current_task = None
+                self._thread_running = False
+            return True
+        except Exception as e:
+            error_message = str(e)
+            # ESP_ERR_NOT_SUPPORTED falls through MicroPython's generic Wi-Fi error formatter.
+            if error_message == "Wifi Unknown Error 0x0106":
+                self.error = "CSI is not supported by this Wi-Fi driver."
+            else:
+                self.error = "Failed to configure CSI: %s" % error_message
+            self._thread_running = False
             return False
 
     def disconnect(self):
@@ -408,7 +485,7 @@ class WiFi:
 
         if self.wlan is None:
             return WIFI_STATE_INACTIVE
-        
+
         from network import (
             STAT_IDLE,
             STAT_CONNECTING,
@@ -420,7 +497,7 @@ class WiFi:
 
         if self._thread_lock is None:
             return WIFI_STATE_INACTIVE
-        
+
         with self._thread_lock:
             status = self.wlan.status()
             if status == STAT_IDLE:
@@ -452,7 +529,11 @@ class WiFi:
         if self._thread_lock is None or self.wlan is None:
             return
         with self._thread_lock:
-            self.wlan.active(False)
+            if self.wlan:
+                try:
+                    self.wlan.active(False)
+                except Exception:
+                    pass
             self.ssid = ""
             self.password = ""
             self._state = WIFI_STATE_IDLE
@@ -461,15 +542,17 @@ class WiFi:
             self.error = ""
         self.__close_thread()
 
+
 class WiFiUART:
     """Class to manage WiFi functionality on a MicroPython device.
-        
+
     Attributes:
         uart: The UART object for communication with the WiFi module.
         error (str): The last error message encountered during WiFi operations.
         timeout_ms (int): The timeout for UART receiving
     """
-    def __init__(self, uart = None, timeout_ms: int = 5000):
+
+    def __init__(self, uart=None, timeout_ms: int = 5000):
         """Initialize the WiFiUART instance.
 
         Args:
@@ -479,6 +562,7 @@ class WiFiUART:
         self.uart = None
         if uart is None:
             from picoware.system.uart import UART
+
             self.uart = UART(timeout=timeout_ms)
         else:
             self.uart = uart
@@ -548,12 +632,16 @@ class WiFiUART:
         if not self.uart:
             return False
         if sta_mode:
-            response = self.__send_and_wait("[WIFI/SAVE]{\"ssid\":\"%s\",\"password\":\"%s\"}" % (ssid, password))
+            response = self.__send_and_wait(
+                '[WIFI/SAVE]{"ssid":"%s","password":"%s"}' % (ssid, password)
+            )
             return "[ERROR]" not in response
-        response = self.__send_and_wait("[WIFI/AP]{\"ssid\":\"%s\"}" % ssid)
+        response = self.__send_and_wait('[WIFI/AP]{"ssid":"%s"}' % ssid)
         return "[AP/CONNECTED]" in response
-    
-    def connect_async(self, ssid: str, password: str = "", sta_mode: bool = True) -> bool:
+
+    def connect_async(
+        self, ssid: str, password: str = "", sta_mode: bool = True
+    ) -> bool:
         """Initiate an asynchronous connection to a Wi-Fi network.
 
         Args:
@@ -586,7 +674,7 @@ class WiFiUART:
             bool: True if connected, False otherwise.
         """
         return self.state == WIFI_STATE_CONNECTED
-    
+
     def ping(self) -> bool:
         """Check for pong response"""
         return "PONG" in self.__send_and_wait("[PING]")
@@ -603,7 +691,7 @@ class WiFiUART:
                 d = loads(_res)
                 return d["networks"]
             except Exception as e:
-                print(f"Failed to load response: {e}")
+                print("Failed to load response: %s" % str(e))
         return []
 
     def status(self) -> int:
@@ -621,15 +709,17 @@ class WiFiUART:
             None
         """
         self.error = ""
-    
+
+
 class WiFiBLE:
     """Class to manage WiFi functionality on a MicroPython device.
-        
+
     Attributes:
         bluetooth: The Bluetooth object for communication with the WiFi module.
         error (str): The last error message encountered during WiFi operations.
         timeout_ms (int): The timeout for BLE connecting in milliseconds. Defaults to 10000.
     """
+
     RECEIVER = 0
     SENDER = 1
 
@@ -645,7 +735,7 @@ class WiFiBLE:
         """
         self.ble = bluetooth
         self.error = ""
-        self.timeout_ms = timeout_ms # for connecting
+        self.timeout_ms = timeout_ms  # for connecting
         self._last_message = None
         self._type = _type
         if self.ble is None or not self.ping():
@@ -757,12 +847,16 @@ class WiFiBLE:
         if not self.ble:
             return False
         if sta_mode:
-            response = self.__send_and_wait("[WIFI/SAVE]{\"ssid\":\"%s\",\"password\":\"%s\"}" % (ssid, password))
+            response = self.__send_and_wait(
+                '[WIFI/SAVE]{"ssid":"%s","password":"%s"}' % (ssid, password)
+            )
             return "[ERROR]" not in response
-        response = self.__send_and_wait("[WIFI/AP]{\"ssid\":\"%s\"}" % ssid)
+        response = self.__send_and_wait('[WIFI/AP]{"ssid":"%s"}' % ssid)
         return "[AP/CONNECTED]" in response
-    
-    def connect_async(self, ssid: str, password: str = "", sta_mode: bool = True) -> bool:
+
+    def connect_async(
+        self, ssid: str, password: str = "", sta_mode: bool = True
+    ) -> bool:
         """Initiate an asynchronous connection to a Wi-Fi network.
 
         Args:
@@ -795,7 +889,7 @@ class WiFiBLE:
             bool: True if connected, False otherwise.
         """
         return self.state == WIFI_STATE_CONNECTED
-    
+
     def ping(self) -> bool:
         """Check for pong response"""
         return "PONG" in self.__send_and_wait("[PING]")
@@ -813,7 +907,7 @@ class WiFiBLE:
                 d = loads(_res)
                 return d["networks"]
             except Exception as e:
-                print(f"Failed to load response: {e}")
+                print("Failed to load response: %s" % str(e))
         return []
 
     def status(self) -> int:

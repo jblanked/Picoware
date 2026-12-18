@@ -3,6 +3,12 @@
 
 const mp_obj_type_t vector_mp_type;
 
+vector_mp_obj_t *vector_mp_get(mp_obj_t obj)
+{
+    mp_obj_t native_vec = mp_obj_cast_to_native_base(obj, MP_OBJ_FROM_PTR(&vector_mp_type));
+    return native_vec == MP_OBJ_NULL ? NULL : MP_OBJ_TO_PTR(native_vec);
+}
+
 mp_obj_t vector_mp_init(float x, float y, float z, bool integer)
 {
     vector_mp_obj_t *vector_obj = mp_obj_malloc(vector_mp_obj_t, &vector_mp_type);
@@ -73,6 +79,7 @@ void vector_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
             break;
         case MP_QSTR___del__:
             destination[0] = MP_OBJ_FROM_PTR(&vector_mp_del_obj);
+            destination[1] = self_in;
             break;
         default:
             destination[1] = MP_OBJ_SENTINEL; // not found here; fall through to locals_dict

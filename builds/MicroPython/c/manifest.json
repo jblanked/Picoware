@@ -8,10 +8,34 @@
         "version": "1.0"
     },
     {
+        "title": "Input",
+        "description": "A simple Input test script",
+        "file_structure": [
+            "picoware/c/input.c"
+        ],
+        "version": "1.0"
+    },
+    {
         "title": "Storage",
         "description": "A simple Storage test script",
         "file_structure": [
             "picoware/c/storage.c"
+        ],
+        "version": "1.0"
+    },
+    {
+        "title": "Fire Effect",
+        "description": "A fire effect screensaver",
+        "file_structure": [
+            "picoware/c/fire-effect.c"
+        ],
+        "version": "1.0"
+    },
+    {
+        "title": "FPS",
+        "description": "Frames per second script",
+        "file_structure": [
+            "picoware/c/fps.c"
         ],
         "version": "1.0"
     }

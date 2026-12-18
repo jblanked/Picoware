@@ -29,3 +29,6 @@ An ESP32-C5 multitool with a 128x64 monochrome OLED, a six-button directional pa
 
 ## CrowPanel
 An esp32 "tablet" by Elecrow. More details [here](https://github.com/jblanked/Picoware/tree/main/guides/CrowPanel.md).
+
+## Cardputer Zero
+An M5Stack Linux handheld with a 320x170 display, Wi-Fi, Ethernet, microSD, and an aarch64 SoC. Picoware builds there as a native LVGL application from `src/MicroPython/Cardputer/Zero` using `tools/cardputer-zero.sh`. More details [here](https://github.com/jblanked/Picoware/tree/main/guides/CardputerZero.md).

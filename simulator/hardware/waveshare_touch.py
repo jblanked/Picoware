@@ -1,12 +1,14 @@
-TOUCH_GESTURE_MODE = 1
-TOUCH_POINT_MODE = 2
+TOUCH_POINT_MODE = 1
+TOUCH_GESTURE_MODE = 2
+TOUCH_ALL_MODE = 3
 TOUCH_GESTURE_NONE = 0
 TOUCH_GESTURE_UP = 1
 TOUCH_GESTURE_DOWN = 2
 TOUCH_GESTURE_LEFT = 3
 TOUCH_GESTURE_RIGHT = 4
-TOUCH_GESTURE_LONG_PRESS = 5
-TOUCH_GESTURE_CLICK = 6
+TOUCH_GESTURE_CLICK = 5
+TOUCH_GESTURE_DOUBLE_CLICK = 0x0B
+TOUCH_GESTURE_LONG_PRESS = 0x0C
 
 _mode = TOUCH_POINT_MODE
 _cached_point = (0, 0)
@@ -53,14 +55,9 @@ def read_data(_=None):
 
 
 def reset_state():
+    """Clear cached data without pretending that the finger was lifted."""
     global _cached_point
     _cached_point = (0, 0)
-    try:
-        import sim_runtime
-
-        sim_runtime.clear_touch()
-    except Exception:
-        pass
     return True
 
 

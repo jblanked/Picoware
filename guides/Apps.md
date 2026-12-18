@@ -60,11 +60,10 @@ Although apps can be created and tested on-device, developers can also use Thonn
 
 ## Best Practices
 
-1. Always handle BACK/LEFT buttons to allow users to exit
-2. Call `input_manager.reset()` after handling each button press
-3. Clean up all resources in the `stop()` function
-4. Use global variables sparingly and clean them up properly
-5. Test your app thoroughly before deployment
+1. Always handle BACK buttons to allow users to exit
+2. Clean up all resources in the `stop()` function
+3. Use global variables sparingly and clean them up properly
+4. Test your app thoroughly before deployment
 
 ## Main GUI Components
 
@@ -266,43 +265,6 @@ if image.from_path("desktop.bmp"):
 # or create from byte array
 # image_data = bytearray([...])
 # image.from_byte_array(image_data, Vector(100, 100), is_8bit=True)
-```
-
-### Keyboard
-Use the `Keyboard` component to create an on-screen keyboard for text input.
-```python
-from picoware.gui.draw import Draw
-from picoware.gui.keyboard import Keyboard
-from picoware.system.colors import TFT_WHITE, TFT_BLACK, TFT_BLUE
-
-# create draw instance
-draw = Draw()
-
-# assume input_manager is available from view_manager
-# input_manager = view_manager.input_manager
-
-# create keyboard instance
-keyboard = Keyboard(
-    draw, 
-    input_manager, 
-    text_color=TFT_WHITE, 
-    background_color=TFT_BLACK, 
-    selected_color=TFT_BLUE
-)
-
-# in the run loop, handle input and draw
-# if not keyboard.is_finished:
-#     if not keyboard.run():
-#         input_manager.reset()
-#         view_manager.back()
-# else:
-#     view_manager.back()
-
-# get the entered text
-# response = keyboard.response
-
-# reset the keyboard for next use
-# keyboard.reset()
 ```
 
 ### Loading

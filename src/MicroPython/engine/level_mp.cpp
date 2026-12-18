@@ -1,10 +1,10 @@
 #include "level_mp.h"
 #include "game_mp.h"
+#include "scenery_mp.h"
+#include "sprite3d_mp.h"
 #include "pico-game-engine/engine/game.hpp"
 #include "pico-game-engine/engine/level.hpp"
 #include "pico-game-engine/engine/entity.hpp"
-
-static Draw *g_draw_ctx = nullptr;
 
 static inline Level *level_get_context(level_mp_obj_t *self)
 {
@@ -15,7 +15,7 @@ void level_mp_print(const mp_print_t *print, mp_obj_t self_in, mp_print_kind_t k
 {
     (void)kind;
     level_mp_obj_t *self = static_cast<level_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (self->freed)
+    if (!self || self->freed)
         return;
     Level *ctx = level_get_context(self);
     mp_print_str(print, "Level(");
@@ -75,19 +75,21 @@ mp_obj_t level_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw
     level_mp_obj_t *self = mp_obj_malloc_with_finaliser(level_mp_obj_t, &level_mp_type);
     self->base.type = &level_mp_type;
     self->freed = false;
+    self->owned = true;
 
     // Parse name
     size_t name_len;
     const char *name_str = mp_obj_str_get_data(args[0], &name_len);
-    char *name_buf = static_cast<char *>(m_malloc(name_len + 1));
+    char *name_buf = static_cast<char *>(m_malloc_maybe(name_len + 1));
+    if (!name_buf)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Failed to allocate name buffer"));
     memcpy(name_buf, name_str, name_len);
     name_buf[name_len] = '\0';
 
     // Parse size
-    mp_obj_t native_size = mp_obj_cast_to_native_base(args[1], MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_size == MP_OBJ_NULL)
+    vector_mp_obj_t *size_vec = static_cast<vector_mp_obj_t *>(vector_mp_get(args[1]));
+    if (!size_vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector for size"));
-    vector_mp_obj_t *size_vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_size));
     Vector size(size_vec->x, size_vec->y, size_vec->z, size_vec->integer);
     self->size_obj = args[1];
 
@@ -97,9 +99,6 @@ mp_obj_t level_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw
         mp_raise_TypeError(MP_ERROR_TEXT("expected Game"));
     game_mp_obj_t *game_mp = static_cast<game_mp_obj_t *>(MP_OBJ_TO_PTR(native_game));
     Game *game_ctx = static_cast<Game *>(game_mp->context);
-
-    if (g_draw_ctx == nullptr)
-        g_draw_ctx = game_ctx->draw;
 
     // pointers to start and stop functions (optional)
     self->start = mp_const_none;
@@ -123,8 +122,12 @@ mp_obj_t level_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw
         }
     }
     // Create the C++ Level — all state lives in this single context
-    self->context = new Level(name_buf, size, game_ctx, start_func, stop_func);
+    self->context = ENGINE_MEM_NEW Level(name_buf, size, game_ctx, start_func, stop_func);
+    if (!self->context)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Failed to allocate Level"));
 
+    Level *level_ctx = static_cast<Level *>(self->context);
+    self->scenery_obj = scenery_mp_init(&level_ctx->scenery);
     return MP_OBJ_FROM_PTR(self);
 }
 
@@ -133,32 +136,22 @@ mp_obj_t level_mp_del(mp_obj_t self_in)
     level_mp_obj_t *self = static_cast<level_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     if (!self)
         return mp_const_none;
-    if (self->freed)
-    {
-        return mp_const_none;
-    }
     Level *ctx = level_get_context(self);
     if (ctx)
     {
-        // Free the name buffer we allocated in make_new
-        if (ctx->name != NULL)
+        if (self->owned)
         {
-            m_free(const_cast<char *>(ctx->name));
             ctx->name = NULL;
+            ENGINE_MEM_DELETE ctx;
         }
-        delete ctx;
+        ctx = nullptr;
     }
     self->context = nullptr;
     self->freed = true;
     self->start = mp_const_none;
     self->stop = mp_const_none;
     self->size_obj = MP_OBJ_NULL;
-    if (g_draw_ctx)
-    {
-        // just set to null
-        // game deletes this
-        g_draw_ctx = nullptr;
-    }
+    self->scenery_obj = MP_OBJ_NULL;
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(level_mp_del_obj, level_mp_del);
@@ -166,10 +159,6 @@ static MP_DEFINE_CONST_FUN_OBJ_1(level_mp_del_obj, level_mp_del);
 void level_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
 {
     level_mp_obj_t *self = static_cast<level_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
-    if (self->freed)
-    {
-        return;
-    }
     if (destination[0] == MP_OBJ_NULL)
     {
         // Load attributes
@@ -188,8 +177,12 @@ void level_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
         case MP_QSTR_clear_allowed:
             destination[0] = mp_obj_new_bool(ctx->isClearAllowed());
             break;
+        case MP_QSTR_scenery:
+            destination[0] = self->scenery_obj;
+            break;
         case MP_QSTR___del__:
             destination[0] = MP_OBJ_FROM_PTR(&level_mp_del_obj);
+            destination[1] = self_in;
             break;
         default:
             destination[1] = MP_OBJ_SENTINEL; // not found here; fall through to locals_dict
@@ -244,6 +237,8 @@ mp_obj_t level_mp_entity_add(mp_obj_t self_in, mp_obj_t entity_in)
         mp_raise_ValueError(MP_ERROR_TEXT("Entity context is null"));
     }
     ctx->entity_add(entity_ctx);
+    if (!entity_ctx->is_player)
+        entity->owned = false; // once Level has it, it owns the memory
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(level_mp_entity_add_obj, level_mp_entity_add);
@@ -280,7 +275,9 @@ mp_obj_t level_mp_set_name(mp_obj_t self_in, mp_obj_t name_obj)
     {
         m_free(const_cast<char *>(ctx->name));
     }
-    char *name_buf = static_cast<char *>(m_malloc(name_len + 1));
+    char *name_buf = static_cast<char *>(m_malloc_maybe(name_len + 1));
+    if (!name_buf)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Failed to allocate name buffer"));
     memcpy(name_buf, name_str, name_len);
     name_buf[name_len] = '\0';
     ctx->name = name_buf;
@@ -292,10 +289,9 @@ mp_obj_t level_mp_set_size(mp_obj_t self_in, mp_obj_t size_obj)
 {
     level_mp_obj_t *self = static_cast<level_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     Level *ctx = level_get_context(self);
-    mp_obj_t native_vec = mp_obj_cast_to_native_base(size_obj, MP_OBJ_FROM_PTR(&vector_mp_type));
-    if (native_vec == MP_OBJ_NULL)
+    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(size_obj));
+    if (!vec)
         mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
-    vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(MP_OBJ_TO_PTR(native_vec));
     ctx->size.x = vec->x;
     ctx->size.y = vec->y;
     ctx->size.z = vec->z;
@@ -358,41 +354,66 @@ static MP_DEFINE_CONST_FUN_OBJ_2(level_mp_get_entity_obj, level_mp_get_entity);
 
 mp_obj_t level_mp_render_3d_sprite(size_t n_args, const mp_obj_t *args)
 {
-    if (g_draw_ctx == nullptr)
-    {
-        mp_raise_ValueError(MP_ERROR_TEXT("Draw context is null"));
-    }
-    // Arguments: self, path (char *), view_height (float - optional), clamp (bool - optional), wireframe (bool - optional)
+    // Arguments: self, path (char *) or Sprite3D, player_pos (Vector), player_dir (Vector), view_height, clamp (bool - optional/false), wireframe (bool - optional/false), drawShadow (bool - optional/false)
     level_mp_obj_t *self = static_cast<level_mp_obj_t *>(MP_OBJ_TO_PTR(args[0]));
     Level *ctx = level_get_context(self);
-    const char *path = mp_obj_str_get_str(args[1]);
-    float view_height = 0.0f;
+    const char *path = nullptr;
+    Sprite3D *sprite = nullptr;
+    Vector player_pos;
+    {
+        vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(args[2]));
+        if (!vec)
+            mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
+        player_pos.x = vec->x;
+        player_pos.y = vec->y;
+        player_pos.z = vec->z;
+        player_pos.integer = vec->integer;
+    }
+    Vector player_dir;
+    {
+        vector_mp_obj_t *vec = static_cast<vector_mp_obj_t *>(vector_mp_get(args[3]));
+        if (!vec)
+            mp_raise_TypeError(MP_ERROR_TEXT("expected Vector"));
+        player_dir.x = vec->x;
+        player_dir.y = vec->y;
+        player_dir.z = vec->z;
+        player_dir.integer = vec->integer;
+    }
     bool clamp = false;
-    bool wireframe = true;
-    if (n_args > 2)
+    bool wireframe = false;
+    bool drawShadow = false;
+    float view_height = mp_obj_get_float(args[4]);
+    if (n_args > 5)
     {
-        view_height = mp_obj_get_float(args[2]);
+        clamp = mp_obj_is_true(args[5]);
     }
-    if (n_args > 3)
+    if (n_args > 6)
     {
-        clamp = mp_obj_is_true(args[3]);
+        wireframe = mp_obj_is_true(args[6]);
     }
-    if (n_args > 4)
+    if (n_args > 7)
     {
-        wireframe = mp_obj_is_true(args[4]);
+        drawShadow = mp_obj_is_true(args[7]);
     }
-    for (int i = 0; i < ctx->getEntityCount(); i++)
+    if (mp_obj_is_str(args[1]))
     {
-        Entity *entity_ctx = ctx->getEntity(i);
-        if (entity_ctx != nullptr && entity_ctx->is_player)
-        {
-            ctx->render3DSprite(path, g_draw_ctx, entity_ctx->position, entity_ctx->direction, view_height, clamp, wireframe);
-            break;
-        }
+        path = mp_obj_str_get_str(args[1]);
+        ctx->render3DSprite(path, ctx->getDraw(), player_pos, player_dir, view_height, clamp, wireframe, drawShadow);
+    }
+    else
+    {
+        mp_obj_t native = mp_obj_cast_to_native_base(args[1], MP_OBJ_FROM_PTR(&sprite3d_mp_type));
+        if (native == MP_OBJ_NULL)
+            mp_raise_TypeError(MP_ERROR_TEXT("expected path or Sprite3D"));
+        sprite3d_mp_obj_t *wrapper = static_cast<sprite3d_mp_obj_t *>(MP_OBJ_TO_PTR(native));
+        if (wrapper->freed || !wrapper->context)
+            mp_raise_ValueError(MP_ERROR_TEXT("expected live Sprite3D"));
+        sprite = static_cast<Sprite3D *>(wrapper->context);
+        ctx->render3DSprite(sprite, ctx->getDraw(), player_pos, player_dir, view_height, clamp, drawShadow);
     }
     return mp_const_none;
 }
-static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(level_mp_render_3d_sprite_obj, 2, 5, level_mp_render_3d_sprite);
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(level_mp_render_3d_sprite_obj, 5, 8, level_mp_render_3d_sprite);
 
 static const mp_rom_map_elem_t level_mp_locals_dict_table[] = {
     {MP_ROM_QSTR(MP_QSTR_clear), MP_ROM_PTR(&level_mp_clear_obj)},

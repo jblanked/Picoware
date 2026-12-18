@@ -1,25 +1,15 @@
-//
-//  PicoCalc keyboard driver
-//
-//  This driver implements a simple keyboard interface for the PicoCalc
-//  using the I2C bus. It handles key presses and releases, modifier keys,
-//  and user interrupts.
-//
-//  The PicoCalc only allows for polling the keyboard, and the API is
-//  limited. To support user interrupts, we need to poll the keyboard and
-//  buffer the key events for when needed, except for the user interrupt
-//  where we process it immediately. We use a semaphore to protect access
-//  to the I2C bus and a repeating timer to poll for the key events.
-//
-//  We also provide functions to interact with other features in the system,
-//  such as reading the battery level.
-//
-
-#include "pico/stdlib.h"
-
 #include "keyboard.h"
 #include "southbridge.h"
+#if defined(PICOCALC_ESP32_P4)
+#include "esp_err.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#else
+#include "pico/stdlib.h"
 #include "hardware/sync.h"
+#endif
 
 volatile bool user_interrupt = false;
 
@@ -35,18 +25,34 @@ static bool key_alt = false;     // alt key state
 static volatile char rx_buffer[KBD_BUFFER_SIZE];
 static volatile uint16_t rx_head = 0;
 static volatile uint16_t rx_tail = 0;
+#if defined(PICOCALC_ESP32_P4)
+static esp_timer_handle_t key_timer;
+#else
 static repeating_timer_t key_timer;
+#endif
+static bool key_timer_running;
+static int last_key = -1;
 
-//
-//  Keyboard Driver
-//
-//  This section implements the keyboard driver, which polls the
-//  keyboard for key events and buffers them for processing. It uses
-//  a repeating timer to poll the keyboard at regular intervals.
-//
+static bool game_mode = false;
+
+static void keyboard_callback()
+{
+    if (keyboard_key_available())
+    {
+        last_key = (unsigned char)keyboard_get_key();
+    }
+    else
+    {
+        last_key = -1; // no input available
+    }
+}
 
 void keyboard_poll()
 {
+    if (!keyboard_initialised)
+    {
+        return;
+    }
     uint16_t key = sb_read_keyboard();
     uint8_t key_state = (key >> 8) & 0xFF;
     uint8_t key_code = key & 0xFF;
@@ -133,6 +139,16 @@ void keyboard_poll()
     }
 }
 
+#if defined(PICOCALC_ESP32_P4)
+static void on_keyboard_timer(void *arg)
+{
+    (void)arg;
+    if (sb_available())
+    {
+        keyboard_poll();
+    }
+}
+#else
 static bool on_keyboard_timer(repeating_timer_t *rt)
 {
     if (!sb_available())
@@ -144,10 +160,7 @@ static bool on_keyboard_timer(repeating_timer_t *rt)
 
     return true; // continue the timer
 }
-
-//
-// Keyboard API
-//
+#endif
 
 bool keyboard_key_available()
 {
@@ -158,7 +171,11 @@ char keyboard_get_key()
 {
     while (!keyboard_key_available())
     {
+#if defined(PICOCALC_ESP32_P4)
+        vTaskDelay(pdMS_TO_TICKS(1));
+#else
         tight_loop_contents();
+#endif
     }
 
     char ch = rx_buffer[rx_tail];
@@ -166,45 +183,157 @@ char keyboard_get_key()
     return ch;
 }
 
-//
-// Keyboard Callback Setters
-//
+int keyboard_get_input(void)
+{
+    if (!game_mode)
+    {
+        int key = last_key;
+        last_key = -1;
+        return key;
+    }
+
+    keyboard_poll();
+    if (keyboard_key_available())
+    {
+        return keyboard_get_key();
+    }
+    return -1;
+}
 
 void keyboard_set_key_available_callback(keyboard_key_available_callback_t callback)
 {
     keyboard_key_available_callback = callback;
 }
 
-void keyboard_set_background_poll(bool enable)
+bool keyboard_set_background_poll(bool enable)
 {
+#if defined(PICOCALC_ESP32_P4)
     if (enable)
     {
+        if (key_timer_running)
+        {
+            return true;
+        }
+
+        if (key_timer == NULL)
+        {
+            const esp_timer_create_args_t timer_args = {
+                .callback = on_keyboard_timer,
+                .name = "picocalc-kbd",
+            };
+            esp_err_t err = esp_timer_create(&timer_args, &key_timer);
+            if (err != ESP_OK)
+            {
+                ESP_LOGE("picocalc-kbd", "failed to create poll timer: %s", esp_err_to_name(err));
+                return false;
+            }
+        }
+
+        esp_err_t err = esp_timer_start_periodic(key_timer, KEYBOARD_POLL_MS * 1000);
+        if (err != ESP_OK)
+        {
+            ESP_LOGE("picocalc-kbd", "failed to start poll timer: %s", esp_err_to_name(err));
+            return false;
+        }
+        key_timer_running = true;
+        return true;
+    }
+
+    if (!key_timer_running)
+    {
+        return true;
+    }
+    esp_err_t err = esp_timer_stop(key_timer);
+    if (err != ESP_OK)
+    {
+        ESP_LOGE("picocalc-kbd", "failed to stop poll timer: %s", esp_err_to_name(err));
+        return false;
+    }
+    key_timer_running = false;
+    return true;
+#else
+    if (enable)
+    {
+        if (key_timer_running)
+        {
+            return true;
+        }
         // Start the repeating timer to poll the keyboard
         // poll every 100 ms for key events
-        add_repeating_timer_ms(-KEYBOARD_POLL_MS, on_keyboard_timer, NULL, &key_timer);
+        key_timer_running = add_repeating_timer_ms(-KEYBOARD_POLL_MS, on_keyboard_timer, NULL, &key_timer);
+        return key_timer_running;
     }
     else
     {
+        if (!key_timer_running)
+        {
+            return true;
+        }
         // Stop the repeating timer
-        cancel_repeating_timer(&key_timer);
+        bool cancelled = cancel_repeating_timer(&key_timer);
+        key_timer_running = false;
+        return cancelled;
     }
+#endif
 }
 
-//
-//  Initialize the keyboard driver
-//
-
-void keyboard_init(void)
+bool keyboard_init(void)
 {
     if (keyboard_initialised)
     {
-        return; // already initialized
+        return true; // already initialized
     }
 
+#if !defined(PICOCALC_ESP32_P4)
     enable_interrupts();
+#endif
 
     // Initialize the south bridge if not already done
     sb_init(); // Initialize the south bridge
 
     keyboard_initialised = true;
+    keyboard_set_key_available_callback(keyboard_callback);
+    keyboard_set_background_poll(true);
+
+    game_mode = false;
+    return true;
+}
+
+void keyboard_deinit(void)
+{
+    // Stop polling before releasing the I2C bus or any callback state.
+    keyboard_set_background_poll(false);
+    keyboard_set_key_available_callback(NULL);
+    if (!keyboard_initialised)
+    {
+        return; // not initialized
+    }
+    keyboard_initialised = false;
+    sb_deinit();
+    rx_head = rx_tail = 0;
+    key_control = key_shift = key_alt = false;
+    user_interrupt = false;
+}
+
+void keyboard_game_mode(bool enable)
+{
+#ifdef PICOCALC
+    if (!keyboard_initialised || game_mode == enable)
+    {
+        return;
+    }
+    game_mode = enable;
+    if (enable)
+    {
+        keyboard_set_background_poll(false);
+        keyboard_set_key_available_callback(NULL);
+    }
+    else
+    {
+        keyboard_set_background_poll(true);
+        keyboard_set_key_available_callback(keyboard_callback);
+    }
+#else
+    (void)enable;
+#endif
 }

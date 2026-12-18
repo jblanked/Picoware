@@ -226,7 +226,7 @@ void sprite3d_set(struct mjs *mjs)
             float x, y, z;
             if (mjs_get_vector(mjs, 1, &x, &y, &z))
             {
-                sprite3d_instance->setPosition(Vector(x, y, z, false));
+                sprite3d_instance->positionSet(x, y, z);
             }
         }
         else if (strcmp(name, "rotation") == 0)
@@ -535,7 +535,11 @@ void sprite3d_create_triangular_prism(struct mjs *mjs)
 
 void sprite3d_create(struct mjs *mjs, mjs_val_t *sprite3d_obj)
 {
-    Sprite3D *sprite3d_instance = new Sprite3D();
+    // Arguments: psramAllowed (bool, optional)
+    // shifted because parent func has the first arg as the import name
+    mjs_val_t val = mjs_arg(mjs, 1);
+    bool psramAllowed = mjs_is_boolean(val) ? mjs_get_boolean(mjs, 1) : ENGINE_SPRITE3D_PSRAM_DEFAULT;
+    Sprite3D *sprite3d_instance = new Sprite3D(psramAllowed);
     mjs_slot_set(sprite3d_instance);
     *sprite3d_obj = sprite3d_get_object(mjs, sprite3d_instance);
 }

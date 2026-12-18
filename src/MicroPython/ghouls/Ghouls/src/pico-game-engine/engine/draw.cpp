@@ -90,6 +90,27 @@ void Draw::fillTriangleAlpha(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2,
 #endif
 }
 
+void Draw::fillTexturedTriangle(const Vector vertices[3], const float uv[6], const uint16_t *texture, uint16_t texture_width, uint16_t texture_height, uint16_t tint)
+{
+#ifdef ENGINE_LCD_TEXTURED_TRIANGLE
+    if (!vertices || !uv || !texture || texture_width == 0 || texture_height == 0)
+        return;
+
+    ENGINE_LCD_TEXTURED_TRIANGLE(
+        vertices[0].x, vertices[0].y, uv[0], uv[1],
+        vertices[1].x, vertices[1].y, uv[2], uv[3],
+        vertices[2].x, vertices[2].y, uv[4], uv[5],
+        texture, texture_width, texture_height, tint);
+#else
+    (void)vertices;
+    (void)uv;
+    (void)texture;
+    (void)texture_width;
+    (void)texture_height;
+    (void)tint;
+#endif
+}
+
 void Draw::image(Vector position, const uint8_t *bitmap, Vector size)
 {
     ENGINE_LCD_BLIT(position.x, position.y, size.x, size.y, bitmap);

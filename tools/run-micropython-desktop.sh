@@ -15,13 +15,23 @@ native_sources_newer() {
         -newer "$binary" -print -quit)" ]
 }
 
-if [ ! -x "$binary" ] || native_sources_newer || ! "$binary" -c 'import engine, ghouls, mjs, vector
+if [ ! -x "$binary" ] || native_sources_newer || ! "$binary" -c 'import engine, ghouls, input_mp, mjs, pico_gta, vector, view, view_manager
 from micropython import alloc_emergency_exception_buf
 alloc_emergency_exception_buf(100)
+assert hasattr(pico_gta.PicoGTA, "run")
+assert hasattr(ghouls.Ghouls, "run")
+assert hasattr(input_mp.Input, "get_last_button")
+assert hasattr(input_mp.Input, "reset")
+input_mp.Input.get_point  # Require the consuming touch API before launching.
+from engine import GameEngine
 assert hasattr(engine, "Billboard")
 assert hasattr(engine.Entity, "set_billboard")
 assert hasattr(engine.Entity, "set_billboard_pose")
+assert hasattr(engine.Sprite3D, "from_texture_path")
+assert hasattr(engine.Sprite3D, "get_triangle_uvs")
 assert hasattr(engine.Sprite3D, "reserve_triangles")
+assert hasattr(engine.Sprite3D, "set_depth_sort_enabled")
+assert hasattr(engine.Sprite3D, "position_set")
 engine.Image(vector.Vector(1, 1), True, bytes([255]), None, bytes([128]))
 js = mjs.MJS()
 js.run("let camera = import(\"camera\");")

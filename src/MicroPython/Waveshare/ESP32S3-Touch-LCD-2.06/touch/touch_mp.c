@@ -120,11 +120,16 @@ STATIC void touch_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destinatio
         else if (attribute == MP_QSTR_read)
         {
             destination[0] = MP_OBJ_FROM_PTR(&touch_mp_read_obj);
-            destination[1] = self_in;   // binds it as touch.read() rather than Touch.read(touch)
+            destination[1] = self_in; // binds it as touch.read() rather than Touch.read(touch)
         }
         else if (attribute == MP_QSTR___del__)
         {
             destination[0] = MP_OBJ_FROM_PTR(&touch_mp_del_obj);
+            destination[1] = self_in;
+        }
+        else
+        {
+            destination[1] = MP_OBJ_SENTINEL;
         }
     }
     else if (destination[1] != MP_OBJ_NULL)
@@ -187,3 +192,95 @@ const mp_obj_module_t touch_user_cmodule = {
 };
 
 MP_REGISTER_MODULE(MP_QSTR_touch, touch_user_cmodule);
+
+static bool touch_input_pressed = false;
+static uint16_t touch_input_last_x = 0;
+static uint16_t touch_input_last_y = 0;
+
+static int touch_input_map_point(uint16_t x, uint16_t y)
+{
+    if (x <= (WATCH_TOUCH_WIDTH * 15 / 100) &&
+        y <= (WATCH_TOUCH_HEIGHT * 12 / 100))
+    {
+        return 5;
+    }
+    if (WATCH_TOUCH_WIDTH * 85 / 100 <= x &&
+        WATCH_TOUCH_HEIGHT * 30 / 100 <= y &&
+        y <= WATCH_TOUCH_HEIGHT * 70 / 100)
+    {
+        return 2;
+    }
+    if (x <= WATCH_TOUCH_WIDTH * 15 / 100 &&
+        WATCH_TOUCH_HEIGHT * 30 / 100 <= y &&
+        y <= WATCH_TOUCH_HEIGHT * 70 / 100)
+    {
+        return 3;
+    }
+    if (WATCH_TOUCH_WIDTH * 20 / 100 <= x &&
+        x <= WATCH_TOUCH_WIDTH * 80 / 100 &&
+        y <= WATCH_TOUCH_HEIGHT * 20 / 100)
+    {
+        return 0;
+    }
+    if (WATCH_TOUCH_WIDTH * 20 / 100 <= x &&
+        x <= WATCH_TOUCH_WIDTH * 80 / 100 &&
+        y >= WATCH_TOUCH_HEIGHT * 80 / 100)
+    {
+        return 1;
+    }
+    if (WATCH_TOUCH_WIDTH * 40 / 100 <= x &&
+        x <= WATCH_TOUCH_WIDTH * 60 / 100 &&
+        WATCH_TOUCH_HEIGHT * 40 / 100 <= y &&
+        y <= WATCH_TOUCH_HEIGHT * 60 / 100)
+    {
+        return 4;
+    }
+    return -1;
+}
+
+bool touch_input_init(void)
+{
+    touch_input_pressed = false;
+    return touch_init();
+}
+
+void touch_input_deinit(void)
+{
+    touch_input_pressed = false;
+    touch_input_last_x = 0;
+    touch_input_last_y = 0;
+    touch_deinit();
+}
+
+int touch_input_read(void)
+{
+    if (!touch_read())
+    {
+        touch_input_pressed = false;
+        return -1;
+    }
+
+    TouchPoint point = touch_get_point();
+    touch_input_last_x = point.pressed ? point.x : 0;
+    touch_input_last_y = point.pressed ? point.y : 0;
+    if (!point.pressed)
+    {
+        touch_input_pressed = false;
+        return -1;
+    }
+
+    if (touch_input_pressed)
+    {
+        return -1;
+    }
+    touch_input_pressed = true;
+    return touch_input_map_point(point.x, point.y);
+}
+
+void touch_input_point(uint16_t *x, uint16_t *y)
+{
+    *x = touch_input_last_x;
+    *y = touch_input_last_y;
+    touch_input_last_x = 0;
+    touch_input_last_y = 0;
+}

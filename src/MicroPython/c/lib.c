@@ -6,6 +6,13 @@
 #include LCD_INCLUDE
 #endif
 
+#include "../input/input_config.h"
+#include "../input/input.h"
+#include INPUT_MP_INCLUDE
+
+#include "../log/log_time.h"
+#include TIME_INCLUDE
+
 void c_mp_lcd_char(uint16_t x, uint16_t y, char c, uint16_t color)
 {
     LCD_MP_CHAR(x, y, c, color, FONT_DEFAULT);
@@ -84,4 +91,39 @@ void c_mp_lcd_text(uint16_t x, uint16_t y, const char *text, uint16_t color)
 void c_mp_lcd_triangle(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2, uint16_t color)
 {
     LCD_MP_TRIANGLE(x0, y0, x1, y1, x2, y2, color);
+}
+
+int c_mp_input_get_button(void)
+{
+    const int key_char = INPUT_MP_READ();
+    return input_char_to_button(key_char);
+}
+
+char c_mp_input_get_char(int *was_capatilized)
+{
+    const int key_char = INPUT_MP_READ();
+    if (was_capatilized)
+        *was_capatilized = key_char >= 65 && key_char <= 90;
+    return key_char;
+}
+
+void c_mp_get_input(int *was_capatilized, int *button, char *character)
+{
+    const int key_char = INPUT_MP_READ();
+    if (was_capatilized)
+        *was_capatilized = key_char >= 65 && key_char <= 90;
+    if (character)
+        *character = key_char;
+    if (button)
+        *button = input_char_to_button(key_char);
+}
+
+void c_mp_delay_ms(int milliseconds)
+{
+    TIME_DELAY_MS(milliseconds);
+}
+
+int c_mp_time_ms(void)
+{
+    return (int)TIME_MILLIS;
 }

@@ -128,6 +128,7 @@ void usb_video_stream_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destin
             break;
         case MP_QSTR___del__:
             destination[0] = MP_OBJ_FROM_PTR(&usb_video_stream_del_obj);
+            destination[1] = self_in;
             break;
         default:
             destination[1] = MP_OBJ_SENTINEL; // not found here; fall through to locals_dict

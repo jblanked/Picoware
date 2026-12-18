@@ -1,10 +1,13 @@
 import micropython
+
 js = None
+
 
 @micropython.native
 def start(view_manager) -> bool:
     """Start the app"""
     from picoware.system.js import JS
+
     global js
     js = JS()
     js.run(f"""
@@ -33,20 +36,20 @@ def start(view_manager) -> bool:
     """)
     return True
 
+
 @micropython.native
 def run(view_manager) -> None:
     """Run the app"""
     from picoware.system.buttons import BUTTON_BACK
 
-    inp = view_manager.input_manager
-    button = inp.button
+    button = view_manager.button
 
     if button == BUTTON_BACK:
-        inp.reset()
         view_manager.back()
         return
 
     js.run("frameUpdate();")
+
 
 @micropython.native
 def stop(view_manager) -> None:
@@ -59,6 +62,7 @@ def stop(view_manager) -> None:
     js = None
 
     collect()
+
 
 from picoware.system.view_manager import ViewManager
 from picoware.system.view import View

@@ -13,9 +13,11 @@ include_directories(${CMAKE_CURRENT_LIST_DIR}/../../JPEGDEC/src)
 
 # Include Picoware modules
 include(${CMAKE_CURRENT_LIST_DIR}/../../auto_complete/micropython.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../audio/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../c/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../engine/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../font/micropython.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../input/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../jpeg/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../jsmn/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../lcd/micropython.cmake)
@@ -28,6 +30,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../textbox/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../usb_video/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../vector/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../video/micropython.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../view/micropython.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../view_manager/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../vt/micropython.cmake)
 
 # Network modules (HTTP, WebSocket)
@@ -36,3 +40,4 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../websocket/micropython.cmake)
 
 # Game modules
 include(${CMAKE_CURRENT_LIST_DIR}/../../ghouls/micropython.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../../PicoGTA/micropython.cmake)

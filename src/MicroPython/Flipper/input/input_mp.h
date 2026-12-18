@@ -16,6 +16,10 @@ extern "C"
     mp_obj_t flipper_input_get_key(void);
     mp_obj_t flipper_input_get_key_nonblocking(void);
 
+    bool flipper_input_mp_init(void);
+    void flipper_input_mp_deinit(void);
+    int flipper_input_mp_read(void);
+
 #ifdef __cplusplus
 }
 #endif

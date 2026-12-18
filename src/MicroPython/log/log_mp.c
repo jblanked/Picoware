@@ -47,7 +47,7 @@ bool log_message_with_type(LogType type, const char *message)
         log_type_str = "";
         break;
     };
-    char *full_message = (char *)m_malloc(strlen(log_type_str) + strlen(message) + 2); // +2 for newline and null terminator
+    char *full_message = (char *)m_malloc_maybe(strlen(log_type_str) + strlen(message) + 2); // +2 for newline and null terminator
     if (!full_message)
     {
         mp_printf(&mp_plat_print, "Log: memory allocation failed for log message\n");
@@ -168,7 +168,9 @@ void log_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
             {
 #ifdef LOG_STORAGE_READ
                 const size_t file_size = LOG_FILE_SIZE(self->file_path);
-                char *buffer = (char *)m_malloc(file_size + 1);
+                char *buffer = (char *)m_malloc_maybe(file_size + 1);
+                if (!buffer)
+                    return;
                 size_t bytes_read = LOG_STORAGE_READ(self->file_path, buffer, file_size);
                 buffer[bytes_read] = '\0'; // Null-terminate the buffer
                 // return as a list of log entries split by newlines
@@ -186,6 +188,7 @@ void log_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
         break;
         case MP_QSTR___del__:
             destination[0] = MP_OBJ_FROM_PTR(&log_mp_del_obj);
+            destination[1] = self_in;
             break;
         default:
             destination[1] = MP_OBJ_SENTINEL;
@@ -240,7 +243,7 @@ mp_obj_t log_mp_log(size_t n_args, const mp_obj_t *args)
         log_type_str = "";
         break;
     };
-    char *full_message = (char *)m_malloc(strlen(log_type_str) + strlen(message) + 2); // +2 for newline and null terminator
+    char *full_message = (char *)m_malloc_maybe(strlen(log_type_str) + strlen(message) + 2); // +2 for newline and null terminator
     if (!full_message)
     {
         mp_printf(&mp_plat_print, "Log: memory allocation failed for log message\n");

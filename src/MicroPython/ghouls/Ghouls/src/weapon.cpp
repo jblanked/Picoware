@@ -66,6 +66,7 @@ Weapon::Weapon(WeaponType type, float height, Vector position) : Entity("Weapon"
     snprintf(path, sizeof(path), "%s%s.sprite3d", ASSETS_FOLDER, this->name);
     sprite_3d->fromPath(path);
     sprite_3d->setWireframe(WIREFRAME_ENABLED);
+    updateAABB();
 }
 
 Weapon::~Weapon()
@@ -128,6 +129,7 @@ bool Weapon::fire(Level *level)
     {
         currentProjectile->update3DSpritePosition();
         currentProjectile->set3DSpriteRotation(this->sprite_rotation);
+        currentProjectile->updateAABB();
     }
     ammo--;
     return true;

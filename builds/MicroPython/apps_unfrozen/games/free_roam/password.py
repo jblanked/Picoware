@@ -9,6 +9,7 @@ _free_roam_password_keyboard_ran: bool = False
 def __free_roam_util_get_password(view_manager) -> str:
     """Get the password from storage, or return empty string"""
     from picoware.system.settings import Settings
+
     settings = Settings(view_manager.storage)
     return settings.server_settings.get("password", "")
 
@@ -34,7 +35,7 @@ def __free_roam_password_start(view_manager) -> bool:
     _free_roam_password_save_verified = False
     _free_roam_password_keyboard_ran = False
 
-    keyboard.input_manager.reset()
+    view_manager.reset_input()
 
     # Set up save callback that just sets a flag instead of immediately calling back()
     keyboard.on_save_callback = __free_roam_password_callback
@@ -101,6 +102,7 @@ def __free_roam_password_stop(view_manager) -> None:
             storage = view_manager.storage
             password = view_manager.keyboard.response
             from picoware.system.settings import Settings
+
             settings = Settings(storage)
             _server_settings = settings.server_settings
             _server_settings["password"] = password

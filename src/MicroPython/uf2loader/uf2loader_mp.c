@@ -48,14 +48,120 @@ static bool uf2loader_family_valid(uint32_t family_id)
 #endif
 }
 
+// Erase/program window runs from RAM
+__attribute__((noinline, section(".time_critical.uf2loader"))) static void uf2loader_write_and_reboot(
+    uint32_t flash_offset, uint32_t data_size, const uint8_t *ram_data,
+    uint32_t psram_addr, void *qspi,
+    rom_connect_internal_flash_fn connect_fn, rom_flash_exit_xip_fn exit_xip_fn,
+    rom_flash_range_erase_fn erase_fn, rom_flash_range_program_fn program_fn,
+    rom_flash_flush_cache_fn flush_fn, rom_flash_enter_cmd_xip_fn enter_xip_fn)
+{
+    static uint8_t sector_buf[FLASH_SECTOR_SIZE] __attribute__((aligned(FLASH_PAGE_SIZE)));
+    uint32_t total_sectors = (data_size + FLASH_SECTOR_SIZE - 1) / FLASH_SECTOR_SIZE;
+    uint32_t erase_size = total_sectors * FLASH_SECTOR_SIZE;
+    (void)psram_addr;
+    (void)qspi;
+
+    // Raw-flash mode; no way back
+    connect_fn();
+    exit_xip_fn();
+
+    // Interleaved erase/program with cache flush
+    uint32_t blocks = erase_size / FLASH_BLOCK_SIZE;
+    uint32_t remainder = erase_size % FLASH_BLOCK_SIZE; // always sector-multiple
+    uint32_t done = 0;
+    for (uint32_t blk = 0; blk <= blocks; blk++)
+    {
+        uint32_t sz = (blk == blocks) ? remainder : FLASH_BLOCK_SIZE;
+        if (!sz)
+            break;
+
+        erase_fn(flash_offset + done, sz, FLASH_BLOCK_SIZE, 0xd8);
+        flush_fn();
+
+        uint32_t hi = done + sz;
+        if (hi > data_size)
+            hi = data_size;
+        for (uint32_t off = done; off < hi; off += FLASH_SECTOR_SIZE)
+        {
+            uint32_t n = hi - off;
+            if (n > FLASH_SECTOR_SIZE)
+                n = FLASH_SECTOR_SIZE;
+
+            const uint8_t *src;
+#ifdef PICOCALC
+            if (psram_addr)
+            {
+                psram_qspi_inst_t *q = (psram_qspi_inst_t *)qspi;
+                for (uint32_t i = 0; i < n; i += PSRAM_CHUNK_SIZE)
+                {
+                    uint32_t chunk = n - i;
+                    if (chunk > PSRAM_CHUNK_SIZE)
+                        chunk = PSRAM_CHUNK_SIZE;
+                    psram_qspi_read(q, psram_addr + off + i, sector_buf + i, chunk);
+                }
+                src = sector_buf;
+            }
+            else
+#endif
+                src = ram_data + off;
+
+            program_fn(flash_offset + off, src, n);
+            flush_fn();
+        }
+        done += sz;
+    }
+
+    // Re-enter XIP mode
+    connect_fn();
+    exit_xip_fn();
+    flush_fn();
+    enter_xip_fn();
+
+    // Spot-check vector, mid, tail
+    bool ok = true;
+    if (flash_offset == 0)
+    {
+        uint32_t sp = *(volatile uint32_t *)XIP_BASE;
+        uint32_t rv = *(volatile uint32_t *)(XIP_BASE + 4);
+        ok = sp >= SRAM_BASE && sp <= SRAM_END &&
+             rv >= XIP_BASE && rv < XIP_BASE + PICO_FLASH_SIZE_BYTES;
+    }
+    uint32_t mid = data_size / 2;
+    uint32_t last = data_size - 4;
+    for (uint32_t k = 0; ok && k < 3; k++)
+    {
+        uint32_t off = k == 0 ? 0 : (k == 1 ? mid : last);
+        uint8_t expected[4] __attribute__((aligned(4))), got[4];
+#ifdef PICOCALC
+        if (psram_addr)
+            psram_qspi_read((psram_qspi_inst_t *)qspi, psram_addr + off, expected, 4);
+        else
+#endif
+            for (uint32_t i = 0; i < 4; i++)
+                expected[i] = ram_data[off + i];
+
+        const volatile uint8_t *p = (const volatile uint8_t *)(XIP_BASE + flash_offset + off);
+        for (uint32_t i = 0; i < 4; i++)
+            got[i] = p[i];
+        for (uint32_t i = 0; i < 4 && ok; i++)
+            ok = got[i] == expected[i];
+    }
+    (void)ok;
+
+    // Direct watchdog reset
+    hw_clear_bits(&watchdog_hw->ctrl, WATCHDOG_CTRL_ENABLE_BITS);
+    hw_set_bits(&psm_hw->wdsel, PSM_WDSEL_BITS & ~(PSM_WDSEL_ROSC_BITS | PSM_WDSEL_XOSC_BITS));
+    watchdog_hw->scratch[4] = 0;
+    hw_set_bits(&watchdog_hw->ctrl, WATCHDOG_CTRL_TRIGGER_BITS);
+    for (;;)
+        tight_loop_contents();
+}
+
 __attribute__((noinline, section(".time_critical.uf2loader"))) static void uf2loader_flash_and_reboot_ram(
     uint32_t flash_offset, const uint8_t *data, uint32_t data_size)
 {
-    uint32_t erase_size = (data_size + FLASH_SECTOR_SIZE - 1) & ~(FLASH_SECTOR_SIZE - 1);
-
-    // Resolve ROM function pointers BEFORE disabling interrupts.
-    // Using ROM functions (not SDK wrappers) ensures we never call code that
-    // lives in the flash range we are about to erase and overwrite.
+    // Resolve ROM pointers first
     rom_connect_internal_flash_fn connect_fn =
         (rom_connect_internal_flash_fn)rom_func_lookup_inline(ROM_FUNC_CONNECT_INTERNAL_FLASH);
     rom_flash_exit_xip_fn exit_xip_fn =
@@ -69,22 +175,19 @@ __attribute__((noinline, section(".time_critical.uf2loader"))) static void uf2lo
     rom_flash_enter_cmd_xip_fn enter_xip_fn =
         (rom_flash_enter_cmd_xip_fn)rom_func_lookup_inline(ROM_FUNC_FLASH_ENTER_CMD_XIP);
 
+    if (!connect_fn || !exit_xip_fn || !erase_fn || !program_fn || !flush_fn || !enter_xip_fn)
+    {
+        SCREEN_PRINT("[uf2] ERROR: flash ROM functions unavailable\n");
+        return;
+    }
+
+    SCREEN_PRINT("[uf2] flashing %lu bytes.\nDo not power-cycle: the device\nreboots itself when done.\n", data_size);
+    mp_hal_delay_ms(100); // flush USB CDC
+
     save_and_disable_interrupts();
-
-    // Exit XIP once; stay in raw-flash mode for the full erase+program sequence.
-    connect_fn();
-    exit_xip_fn();
-
-    erase_fn(flash_offset, erase_size, FLASH_BLOCK_SIZE, 0xd8);
-    program_fn(flash_offset, data, data_size);
-
-    // Re-establish XIP before triggering the reset.
-    connect_fn();
-    exit_xip_fn();
-    flush_fn();
-    enter_xip_fn();
-
-    // restarting isnt working so removed for now...
+    uf2loader_write_and_reboot(flash_offset, data_size, data, 0, NULL,
+                               connect_fn, exit_xip_fn, erase_fn, program_fn,
+                               flush_fn, enter_xip_fn);
 }
 #endif
 
@@ -97,7 +200,7 @@ __attribute__((noinline, section(".time_critical.uf2loader"))) static void uf2lo
     static uint8_t sector_buf[FLASH_SECTOR_SIZE]
         __attribute__((aligned(FLASH_PAGE_SIZE)));
 
-    // ---- Pre-flight (USB console still works) ----
+    // Pre-flight checks
     SCREEN_PRINT("[uf2] entered uf2loader_flash_and_reboot_psram\n");
     mp_hal_delay_ms(50);
 
@@ -119,10 +222,7 @@ __attribute__((noinline, section(".time_critical.uf2loader"))) static void uf2lo
     uint32_t total_sectors = (data_size + FLASH_SECTOR_SIZE - 1) / FLASH_SECTOR_SIZE;
     uint32_t erase_size = total_sectors * FLASH_SECTOR_SIZE;
 
-    // Resolve ROM function pointers BEFORE disabling interrupts.
-    // These are low-level ROM flash functions — unlike flash_range_erase(),
-    // they do NOT toggle XIP mode per call.  We'll exit XIP once and stay
-    // in raw-flash mode for the entire erase+program sequence.
+    // Resolve ROM pointers first
     rom_connect_internal_flash_fn connect_fn =
         (rom_connect_internal_flash_fn)rom_func_lookup_inline(ROM_FUNC_CONNECT_INTERNAL_FLASH);
     rom_flash_exit_xip_fn exit_xip_fn =
@@ -133,71 +233,32 @@ __attribute__((noinline, section(".time_critical.uf2loader"))) static void uf2lo
         (rom_flash_range_program_fn)rom_func_lookup_inline(ROM_FUNC_FLASH_RANGE_PROGRAM);
     rom_flash_flush_cache_fn flush_fn =
         (rom_flash_flush_cache_fn)rom_func_lookup_inline(ROM_FUNC_FLASH_FLUSH_CACHE);
-    // RP2350: ROM function to re-enter XIP mode after raw flash operations.
-    // On RP2040 this is done by running a RAM copy of boot2, but on RP2350
-    // the ROM provides this directly.
+    // RP2350 XIP re-entry
     rom_flash_enter_cmd_xip_fn enter_xip_fn =
         (rom_flash_enter_cmd_xip_fn)rom_func_lookup_inline(ROM_FUNC_FLASH_ENTER_CMD_XIP);
 
-    SCREEN_PRINT("[uf2] flashing %lu sectors (%lu bytes)\n\nRestart your device in 5 seconds if it does not\nrestart on its own.\n",
+    // Nothing printable in window
+    SCREEN_PRINT("[uf2] flashing %lu sectors (%lu bytes).\nDo not power-cycle: the device\nreboots itself when done.\n",
                  total_sectors, erase_size);
     mp_hal_delay_ms(100); // flush USB CDC
 
-    // Force core 1 OFF via PSM hardware so it can't access flash/QMI.
+    // Drain pending PSRAM writes
+    psram_qspi_async_wait(&psram_instance);
+
+    // Force core 1 off
     hw_set_bits(&psm_hw->frce_off, PSM_FRCE_OFF_PROC1_BITS);
     while (psm_hw->done & PSM_DONE_PROC1_BITS)
         tight_loop_contents();
 
-    // Release ALL hardware spinlocks — core 1 may have held some when
-    // it was forced off, which would deadlock psram_qspi_read or flash ops.
+    // Release held spinlocks
     for (uint i = 0; i < NUM_SPIN_LOCKS; i++)
         spin_unlock_unsafe(spin_lock_instance(i));
 
-    // Disable all interrupts on core 0.
+    // Disable interrupts
     save_and_disable_interrupts();
-
-    // Exit XIP mode ONCE — stays in raw-flash mode for the entire operation.
-    connect_fn();
-    exit_xip_fn();
-
-    // Erase entire range in one call (ROM handles block/sector alignment).
-    erase_fn(flash_offset, erase_size, FLASH_BLOCK_SIZE, 0xd8);
-
-    // Program sector by sector, reading each from PSRAM.
-    // PSRAM uses PIO+DMA (not QMI/XIP), so it works with XIP disabled.
-    uint32_t offset = 0;
-    while (offset < data_size)
-    {
-        uint32_t remaining = data_size - offset;
-        uint32_t sector_bytes = remaining < FLASH_SECTOR_SIZE
-                                    ? remaining
-                                    : FLASH_SECTOR_SIZE;
-
-        for (uint32_t i = 0; i < sector_bytes; i += PSRAM_CHUNK_SIZE)
-        {
-            uint32_t chunk = sector_bytes - i;
-            if (chunk > PSRAM_CHUNK_SIZE)
-                chunk = PSRAM_CHUNK_SIZE;
-            psram_qspi_read(qspi, psram_addr + offset + i,
-                            sector_buf + i, chunk);
-        }
-        for (uint32_t i = sector_bytes; i < FLASH_SECTOR_SIZE; i++)
-            sector_buf[i] = 0xFF;
-
-        program_fn(flash_offset + offset, sector_buf, FLASH_SECTOR_SIZE);
-
-        offset += FLASH_SECTOR_SIZE;
-    }
-
-    // Re-establish flash XIP access with the full ROM sequence.
-    // This properly re-initializes the flash interface so the new
-    // contents are visible before we reboot.
-    connect_fn();   // Configure flash pins
-    exit_xip_fn();  // Init SSI, prepare flash for command mode
-    flush_fn();     // Flush & enable XIP cache
-    enter_xip_fn(); // Configure SSI with read cmd
-
-    // restarting isnt working so removed for now...
+    uf2loader_write_and_reboot(flash_offset, data_size, NULL, psram_addr, qspi,
+                               connect_fn, exit_xip_fn, erase_fn, program_fn,
+                               flush_fn, enter_xip_fn);
 }
 #endif
 
@@ -267,7 +328,7 @@ mp_obj_t uf2loader_flash_uf2(mp_obj_t filename_obj)
             continue;
         }
 
-        // Check family ID matches this platform
+        // Verify family ID
         if ((b->flags & UF2_FLAG_FAMILY_ID_PRESENT) && !uf2loader_family_valid(b->file_size))
         {
             SCREEN_PRINT("[uf2] skip block %lu: wrong family_id=0x%08lx\n",
@@ -281,7 +342,7 @@ mp_obj_t uf2loader_flash_uf2(mp_obj_t filename_obj)
         if (b->target_addr >= SRAM_BASE && b->target_addr < SRAM_END)
             continue;
 
-        // First valid block — allocate the firmware buffer
+        // Allocate firmware buffer
         if (blocks_collected == 0 && num_blocks == 0)
         {
             num_blocks = b->num_blocks - (malformed_uf2 ? 1 : 0);
@@ -313,7 +374,7 @@ mp_obj_t uf2loader_flash_uf2(mp_obj_t filename_obj)
             }
         }
 
-        // Store block payload into the buffer at the correct offset
+        // Store block payload
         if (b->target_addr >= start_addr)
         {
             uint32_t offset = b->target_addr - start_addr;
@@ -386,7 +447,7 @@ mp_obj_t uf2loader_flash_uf2(mp_obj_t filename_obj)
 #ifdef PICOCALC
     if (use_psram)
     {
-        // Read back first and last 4 bytes from PSRAM to verify writes succeeded
+        // Verify PSRAM writes
         uint8_t verify_head[4], verify_tail[4];
         psram_qspi_read(&psram_instance, UF2_PSRAM_BASE_ADDR,
                         verify_head, 4);
@@ -403,7 +464,7 @@ mp_obj_t uf2loader_flash_uf2(mp_obj_t filename_obj)
 #endif
 
     SCREEN_PRINT("[uf2] starting flash (interrupts will be disabled, device reboots)\n");
-    mp_hal_delay_ms(50); // flush USB CDC before interrupts are killed
+    mp_hal_delay_ms(50); // flush USB CDC
 
     if (use_psram)
     {

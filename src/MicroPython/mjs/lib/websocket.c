@@ -9,7 +9,7 @@ void websocket_js_get_response(struct mjs *mjs)
 {
     mjs_val_t arg = mjs_arg(mjs, 0);
     size_t buffer_size = mjs_is_null(arg) || mjs_is_undefined(arg) ? 2048 : (size_t)mjs_get_int(mjs, arg);
-    char *buffer = (char *)m_malloc(buffer_size);
+    char *buffer = (char *)m_malloc_maybe(buffer_size);
     if (buffer == NULL || !http_get_websocket_response(buffer, buffer_size))
     {
         mjs_return(mjs, MJS_UNDEFINED);

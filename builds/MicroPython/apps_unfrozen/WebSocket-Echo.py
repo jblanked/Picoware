@@ -79,7 +79,7 @@ def _connect_websocket(view_manager) -> bool:
 
     try:
         _ws = WebSocketAsync(
-            url, callback=callback, thread_manager=view_manager.thread_manager
+            url, on_receive=callback, thread_manager=view_manager.thread_manager
         )
         if not _ws.connect():
             _current_state = STATE_ERROR
@@ -204,26 +204,20 @@ def run(view_manager) -> None:
     if not _textbox:
         return
 
-    input_manager = view_manager.input_manager
-    button = input_manager.button
+    button = view_manager.button
 
     # Handle input
     if button == BUTTON_BACK:
-        input_manager.reset()
         view_manager.back()
         return
 
     if button == BUTTON_CENTER:
-        input_manager.reset()
         _send_message()
     elif button == BUTTON_UP:
-        input_manager.reset()
         _send_ping()
     elif button in (BUTTON_DOWN, BUTTON_RIGHT):
-        input_manager.reset()
         _textbox.scroll_down()
     elif button == BUTTON_LEFT:
-        input_manager.reset()
         _textbox.scroll_up()
 
     if _should_update:

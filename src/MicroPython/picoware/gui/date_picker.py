@@ -1,5 +1,6 @@
 """DatePicker - Date and time selection widget."""
 
+
 class DatePicker:
     """A GUI component for selecting and rendering a date and time.
 
@@ -119,11 +120,24 @@ class DatePicker:
 
             # Highlight active column
             if i == active_col:
-                draw._fill_round_rectangle(col_x + (_six_x // 2), line_top + 1, col_w - _six_x, line_bot - line_top - 1, draw.scale_x(8), sel)
+                draw._fill_round_rectangle(
+                    col_x + (_six_x // 2),
+                    line_top + 1,
+                    col_w - _six_x,
+                    line_bot - line_top - 1,
+                    draw.scale_x(8),
+                    sel,
+                )
 
             # Value — centered in band
             val_pw = draw.len(val, val_font)
-            draw._text(col_cx - val_pw // 2, center_y - val_h // 2, val, bg if i == active_col else fg, val_font)
+            draw._text(
+                col_cx - val_pw // 2,
+                center_y - val_h // 2,
+                val,
+                bg if i == active_col else fg,
+                val_font,
+            )
 
             # Field label at top of band
             lbl_pw = len(label) * lbl_cw
@@ -131,7 +145,9 @@ class DatePicker:
 
             # ^ / v arrows for the active column only
             if i == active_col:
-                draw._text(col_cx - lbl_cw // 2, line_top - lbl_h - draw.scale_y(2), "^", fg)
+                draw._text(
+                    col_cx - lbl_cw // 2, line_top - lbl_h - draw.scale_y(2), "^", fg
+                )
                 draw._text(col_cx - lbl_cw // 2, line_bot + draw.scale_y(3), "v", fg)
 
     def __draw(self) -> None:
@@ -251,28 +267,23 @@ class DatePicker:
             BUTTON_RIGHT,
         )
 
-        inp = self._view_manager.input_manager
-        button = inp.button
+        button = self._view_manager.button
 
         if button != -1:
             year, month, day, weekday, hour, minute, second, sub = self._time
 
             if button in (BUTTON_BACK, BUTTON_CENTER):
-                inp.reset()
                 return False
 
             if button == BUTTON_LEFT:
-                inp.reset()
                 self._field = (self._field - 1) % 6
                 self._needs_redraw = True
 
             elif button == BUTTON_RIGHT:
-                inp.reset()
                 self._field = (self._field + 1) % 6
                 self._needs_redraw = True
 
             elif button == BUTTON_UP:
-                inp.reset()
                 if self._field == 0:  # Month
                     month = month % 12 + 1
                     day = min(day, self.__max_day(month))
@@ -290,7 +301,6 @@ class DatePicker:
                 self._needs_redraw = True
 
             elif button == BUTTON_DOWN:
-                inp.reset()
                 if self._field == 0:  # Month
                     month = (month - 2) % 12 + 1
                     day = min(day, self.__max_day(month))

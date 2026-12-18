@@ -32,6 +32,8 @@ Source: https://github.com/jblanked/Picoware
 #define BOARD_WAVESHARE_C6_2_06 18
 #define BOARD_CROWPANEL_WATCH_2_01 19
 #define BOARD_WAVESHARE_C5_3_5 20
+#define BOARD_PICOCALC_ESP32_P4 21
+#define BOARD_CARDPUTER_ZERO 22
 
 #if defined(DESKTOP)
 #define BOARD_ID BOARD_DESKTOP
@@ -89,7 +91,7 @@ Source: https://github.com/jblanked/Picoware
 #define BOARD_HAS_SD 1        // has sd card
 #define BOARD_HAS_TOUCH 0     // no touch
 #define BOARD_HAS_WIFI 1      // has wifi
-#define BOARD_HAS_AUDIO 0     // no audio module in esp32 build yet
+#define BOARD_HAS_AUDIO 1     // NS4168 (original) or ES8311 (ADV) over I2S
 #define BOARD_HAS_BLUETOOTH 1 // has bluetooth
 #define BOARD_HAS_IR 1        // has infrared transmitter
 #define BOARD_HAS_IR_RX 0     // no infrared receiver
@@ -100,7 +102,7 @@ Source: https://github.com/jblanked/Picoware
 #define BOARD_HAS_SD 0
 #define BOARD_HAS_TOUCH 1
 #define BOARD_HAS_WIFI 1
-#define BOARD_HAS_AUDIO 0
+#define BOARD_HAS_AUDIO 1
 #define BOARD_HAS_BLUETOOTH 1
 #elif defined(WAVESHARE_2_06)
 // Waveshare ESP32-S3-Touch-AMOLED-2.06
@@ -109,7 +111,7 @@ Source: https://github.com/jblanked/Picoware
 #define BOARD_HAS_SD 1        // has sd card
 #define BOARD_HAS_TOUCH 1     // has touch
 #define BOARD_HAS_WIFI 1      // has wifi
-#define BOARD_HAS_AUDIO 0     // no audio module in esp32 build yet
+#define BOARD_HAS_AUDIO 1     // has audio
 #define BOARD_HAS_BLUETOOTH 1 // has bluetooth
 #elif defined(CROWPANEL_WATCH_2_01)
 // Elecrow CrowPanel 2.01-inch HMI ESP32-S3 watch display
@@ -154,7 +156,7 @@ Source: https://github.com/jblanked/Picoware
 #define BOARD_HAS_SD 1        // has sd card
 #define BOARD_HAS_TOUCH 0     // no touch
 #define BOARD_HAS_WIFI 1      // has wifi
-#define BOARD_HAS_AUDIO 0     // no audio module in esp32 build yet
+#define BOARD_HAS_AUDIO 1     // just has buzzer, no codec
 #define BOARD_HAS_BLUETOOTH 1 // has bluetooth
 #define BOARD_HAS_IR 1        // has infrared transmitter
 #define BOARD_HAS_IR_RX 1     // has infrared receiver
@@ -187,6 +189,23 @@ Source: https://github.com/jblanked/Picoware
 #define BOARD_HAS_WIFI 1      // has wifi
 #define BOARD_HAS_AUDIO 0     // no audio module in esp32 build yet
 #define BOARD_HAS_BLUETOOTH 1 // has bluetooth
+#elif defined(PICOCALC_ESP32_P4)
+#define BOARD_ID BOARD_PICOCALC_ESP32_P4
+#define BOARD_HAS_PSRAM 1     // has psram
+#define BOARD_HAS_SD 1        // has sd card
+#define BOARD_HAS_TOUCH 0     // no touch
+#define BOARD_HAS_WIFI 1      // has wifi
+#define BOARD_HAS_AUDIO 1     // has audio
+#define BOARD_HAS_BLUETOOTH 1 // has bluetooth
+#elif defined(CARDPUTER_ZERO)
+// Cardputer Zero (Linux aarch64)
+#define BOARD_ID BOARD_CARDPUTER_ZERO
+#define BOARD_HAS_PSRAM 0     // no psram
+#define BOARD_HAS_SD 1        // has sd card
+#define BOARD_HAS_TOUCH 0     // no touch
+#define BOARD_HAS_WIFI 1      // has wifi
+#define BOARD_HAS_AUDIO 1     // has audio
+#define BOARD_HAS_BLUETOOTH 0 // no bluetooth
 #elif defined CYW43_WL_GPIO_LED_PIN
 #define BOARD_HAS_PSRAM 1     // has psram
 #define BOARD_HAS_SD 1        // has sd card
@@ -259,7 +278,7 @@ Source: https://github.com/jblanked/Picoware
 #define BOARD_HAS_IR_RX 0
 #endif
 
-#if defined(PICOCALC) || defined(CARDPUTER)
+#if defined(PICOCALC) || defined(PICOCALC_ESP32_P4) || defined(CARDPUTER)
 #define BOARD_HAS_KEYBOARD 1
 #else
 #define BOARD_HAS_KEYBOARD 0
@@ -277,16 +296,16 @@ Source: https://github.com/jblanked/Picoware
 #define BOARD_HAS_RP2350 0
 #endif
 
-#if defined(CARDPUTER) || defined(CROWPANEL_10_1) || defined(CROWPANEL_WATCH_2_01) || defined(WAVESHARE_2_06) || defined(PANCAKE) || defined(V8) || defined(POOM) || defined(WAVESHARE_C6_2_06) || defined(WAVESHARE_C5_3_5)
+#if defined(ESP_PLATFORM) || defined(CARDPUTER) || defined(CROWPANEL_10_1) || defined(CROWPANEL_WATCH_2_01) || defined(WAVESHARE_2_06) || defined(PANCAKE) || defined(V8) || defined(POOM) || defined(WAVESHARE_C6_2_06) || defined(WAVESHARE_C5_3_5) || defined(PICOCALC_ESP32_P4)
 #define BOARD_HAS_ESP32 1
 #else
 #define BOARD_HAS_ESP32 0
 #endif
 
-#ifndef PICOCALC
-#define BOARD_HAS_PICOCALC 0
-#else
+#if defined(PICOCALC) || defined(PICOCALC_ESP32_P4)
 #define BOARD_HAS_PICOCALC 1
+#else
+#define BOARD_HAS_PICOCALC 0
 #endif
 
 mp_obj_t picoware_boards_get_current_display_size(void);

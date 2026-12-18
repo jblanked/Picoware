@@ -21,6 +21,9 @@ class Alert:
 
         self.display = draw
         self._text = text
+        self._starts = None
+        self._first = 0
+        self._rows = 0
         self.text_color = text_color
         self.background_color = background_color
         self.use_lvgl = draw.use_lvgl
@@ -80,6 +83,8 @@ class Alert:
             value (str): The new alert text.
         """
         self._text = value
+        self._starts = None
+        self._first = 0
         if self._lvgl_alert is not None:
             self._lvgl_alert.text = value
 
@@ -89,18 +94,53 @@ class Alert:
             self._lvgl_alert.clear()
             return
 
-        from picoware.system.vector import Vector
-
-        self.display.clear(Vector(0, 0), self.display.size, self.background_color)
+        self.display.fill_screen(self.background_color)
         self.display.swap()
 
-    def draw(self, title: str) -> None:
-        """Render the alert message on the display.
+    def _wrap(self, columns: int) -> None:
+        """Index line starts without keeping a second copy of the traceback."""
+        from array import array
 
-        Args:
-            title (str): The title text to display at the top.
-        """
-        if self.use_lvgl and self._lvgl_alert is not None:
+        text = self._text
+        starts = array("I", [0])
+        start = 0
+        while start < len(text):
+            end = min(start + columns, len(text))
+            newline = text.find("\n", start, end + 1)
+            if newline >= 0:
+                end = newline + 1
+            elif text[end : end + 2] == "\r\n":
+                end += 2
+            elif end < len(text):
+                space = text.rfind(" ", start, end + 1)
+                # Keep leading indentation with the first word of a long line.
+                if space > start and text[start:space].strip():
+                    end = space + 1
+            starts.append(end)
+            start = end
+        self._starts = starts
+        self._columns = columns
+
+    def scroll(self, direction: int, page: bool = False) -> bool:
+        """Consume navigation on overflowing alerts, including at either end."""
+        if self._lvgl_alert is not None:
+            return self._lvgl_alert.scroll(direction, page)
+
+        if self._starts is None:
+            return False
+        last = len(self._starts) - 1 - self._rows
+        if last <= 0:
+            return False
+        step = self._rows if page else 1
+        first = max(0, min(self._first + direction * step, last))
+        if first != self._first:
+            self._first = first
+            self.draw(self._title)
+        return True
+
+    def draw(self, title: str) -> None:
+        """Render the title, visible lines and scroll position in one frame."""
+        if self._lvgl_alert is not None:
             from picoware_lvgl import tick, task_handler
 
             tick(5)
@@ -108,145 +148,57 @@ class Alert:
             task_handler()
             return
 
-        self.clear()
-
-        size = self.display.size
-        font = self.display.get_font()
+        self._title = title
+        draw = self.display
+        size = draw.size
+        font = draw.get_font()
+        cell = font.width + font.spacing
+        pitch = font.height + 1
+        color = self.text_color
+        draw.fill_screen(self.background_color)
 
         if self.is_circular:
-            # Circular display implementation
-            center_x = size.x // 2
-            center_y = size.y // 2
-            radius = min(size.x, size.y) // 2
-
-            # Draw Title at top center
-            title_width = len(title) * (font.width + font.spacing)
-            title_x = center_x - (title_width // 2)
-            title_y = int(center_y - radius * 0.85)
-            self.display._text(title_x, title_y, title, self.text_color)
-
-            # Draw circular border
-            border_radius = int(radius * 0.9)
-            self.display._circle(
-                center_x, center_y, border_radius, self.text_color
-            )
-
-            # Calculate text area constraints for circular display
-            text_start_y = int(center_y - radius * 0.6)
-            max_radius_at_y = int(radius * 0.8)
-            chars_per_line = ((max_radius_at_y * 2) // (font.width + font.spacing)) - 1
-
-            # Wrap text manually based on character count
-            line: int = 0
-            if len(self._text) > 400:
-                self._text = self._text[-400:]
-            words = self._text.split()
-            current_line = ""
-
-            distance = font.height + 1
-            for word in words:
-                test_line = current_line + (" " if current_line else "") + word
-                current_y = text_start_y + line * distance
-
-                if current_y + distance > size.y:
-                    break
-
-                if len(test_line) <= chars_per_line:
-                    current_line = test_line
-                else:
-                    if current_line:
-                        line_width = len(current_line) * (font.width + font.spacing)
-                        self.display._text(center_x - (line_width // 2), current_y, current_line, self.text_color)
-                        line += 1
-
-                    if len(word) > chars_per_line:
-                        for i in range(0, len(word), chars_per_line):
-                            chunk = word[i : i + chars_per_line]
-                            chunk_width = len(chunk) * (font.width + font.spacing)
-                            self.display._text(center_x - (chunk_width // 2), current_y, chunk, self.text_color)
-                            line += 1
-                        current_line = ""
-                    else:
-                        current_line = word
-
-            if current_line:
-                line_width = len(current_line) * (font.width + font.spacing)
-                self.display._text(center_x - (line_width // 2), current_y, current_line, self.text_color)
+            cx, cy = size.x // 2, size.y // 2
+            radius = min(cx, cy) * 9 // 10
+            draw._circle(cx, cy, radius, color)
+            title_y = cy - radius + 5
+            # Keep all four corners of the text and scrollbar inside the rim.
+            left = cx - radius * 7 // 10
+            top = max(cy - radius * 2 // 3, title_y + pitch)
+            bottom = cy + radius * 2 // 3
         else:
-            # Draw Title
-            title_width = len(title) * (font.width + font.spacing)
-            title_x = (size.x - title_width) // 2
-            self.display._text(title_x, 0, title, self.text_color)
+            title_y = 0
+            border = size.x // 16
+            bottom = size.y - max(2, draw.scale_y(5))
+            draw._rectangle(border, pitch, size.x - 2 * border, bottom - pitch, color)
+            left = border + max(3, size.x // 32)
+            top = pitch + 2
+            bottom -= 2
 
-            # Draw Border
-            border_left = int(size.x * 0.0625)
-            border_top = font.height + 1
-            border_width = int(size.x - (2 * border_left))
-            border_height = (size.y - self.display.scale_y(5)) - border_top
-            self.display._rectangle(
-                border_left, border_top,
-                border_width, border_height,
-                self.text_color,
-            )
+        draw._text((size.x - len(title) * cell) // 2, title_y, title, color)
+        bar_x = size.x - left - 3
+        columns = max(1, (bar_x - left - 2) // cell)
+        self._rows = max(1, (bottom - top) // pitch)
+        if self._starts is None or columns != self._columns:
+            self._wrap(columns)
 
-            # Calculate text area constraints
-            text_start_x = int(size.x * 0.09375)
-            text_start_y = border_top + 2
-            text_max_width = size.x - (2 * text_start_x)  # Leave padding from border
-            chars_per_line = (text_max_width // (font.width + font.spacing)) - 1
+        starts = self._starts
+        count = len(starts) - 1
+        last = max(0, count - self._rows)
+        self._first = min(self._first, last)
+        y = top
+        for i in range(self._first, min(count, self._first + self._rows)):
+            line = self._text[starts[i] : starts[i + 1]].rstrip("\r\n ")
+            x = left
+            if self.is_circular and not last:
+                x = (size.x - len(line) * cell) // 2
+            draw._text(x, y, line, color)
+            y += pitch
 
-            # Wrap text manually based on character count
-            line: int = 0
-            # max/last/most-recent 400 characters only
-            if len(self._text) > 400:
-                self._text = self._text[-400:]
-            words = self._text.split()
-            current_line = ""
-
-            distance = font.height + 1
-            for word in words:
-                # Check if adding this word would exceed the line width
-                test_line = current_line + (" " if current_line else "") + word
-                current_y = text_start_y + line * distance
-
-                if current_y + distance > border_height:
-                    break
-
-                if len(test_line) <= chars_per_line:
-                    current_line = test_line
-                else:
-                    # Draw the current line and start a new one
-                    if current_line:
-                        self.display._text(
-                            text_start_x,
-                            current_y,
-                            current_line,
-                            self.text_color,
-                        )
-                        line += 1
-
-                    # If the word itself is longer than a line, split it
-                    if len(word) > chars_per_line:
-                        for i in range(0, len(word), chars_per_line):
-                            chunk = word[i : i + chars_per_line]
-                            self.display._text(
-                                text_start_x,
-                                current_y,
-                                chunk,
-                                self.text_color,
-                            )
-                            line += 1
-                        current_line = ""
-                    else:
-                        current_line = word
-
-            # Draw any remaining text
-            if current_line:
-                self.display._text(
-                    text_start_x,
-                    text_start_y + line * distance,
-                    current_line,
-                    self.text_color,
-                )
-
-        self.display.swap()
+        if last:
+            height = self._rows * pitch
+            thumb = max(3, height * self._rows // count)
+            offset = (height - thumb) * self._first // last
+            draw._fill_rectangle(bar_x + 1, top, 1, height, color)
+            draw._fill_rectangle(bar_x, top + offset, 3, thumb, color)
+        draw.swap()

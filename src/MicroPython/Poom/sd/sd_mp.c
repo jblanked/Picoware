@@ -263,7 +263,7 @@ static bool sd_mp_copy_file_abs(const char *source_abs, const char *destination_
         goto cleanup;
     }
 
-    buffer = (uint8_t *)m_malloc(chunk);
+    buffer = (uint8_t *)m_malloc_maybe(chunk);
     if (buffer == NULL)
     {
         errno = ENOMEM;
@@ -491,6 +491,11 @@ void mp_fat32_file_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
         else if (attribute == MP_QSTR___del__)
         {
             destination[0] = MP_OBJ_FROM_PTR(&mp_fat32_file_del_obj);
+            destination[1] = self_in;
+        }
+        else
+        {
+            destination[1] = MP_OBJ_SENTINEL;
         }
     }
     else if (destination[1] != MP_OBJ_NULL)
@@ -936,7 +941,7 @@ mp_obj_t sd_mp_file_read(size_t n_args, const mp_obj_t *args)
         return mp_obj_new_bytes((const byte *)"", 0);
     }
 
-    buffer = (uint8_t *)m_malloc(to_read);
+    buffer = (uint8_t *)m_malloc_maybe(to_read);
     if (buffer == NULL)
     {
         mp_raise_OSError(MP_ENOMEM);
@@ -1352,7 +1357,7 @@ mp_obj_t sd_mp_read(size_t n_args, const mp_obj_t *args)
         return mp_obj_new_bytes((const byte *)"", 0);
     }
 
-    buffer = (uint8_t *)m_malloc(to_read);
+    buffer = (uint8_t *)m_malloc_maybe(to_read);
     if (buffer == NULL)
     {
         fclose(file);

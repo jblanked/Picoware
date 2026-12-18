@@ -74,14 +74,16 @@ static MP_DEFINE_CONST_FUN_OBJ_1(c_mp_del_obj, c_mp_del);
 
 static int c_mp_run_source(const void *source, size_t length)
 {
-    cc_program_space = m_malloc(C_PROGRAM_SPACE_SIZE);
-    if (!cc_program_space)
+    char *space = m_malloc_maybe(C_PROGRAM_SPACE_SIZE);
+    if (!space)
         mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("not enough RAM for C program"));
+    cc_program_space = space;
 
     int result = cc_run_source(source, length);
-    m_free(cc_program_space);
-    gc_collect();
+
     cc_program_space = NULL;
+    m_free(space);
+    gc_collect();
     return result;
 }
 
@@ -90,7 +92,7 @@ mp_obj_t c_mp_run(mp_obj_t self_in, mp_obj_t source)
     (void)self_in;
     mp_buffer_info_t bufinfo;
     if (!mp_get_buffer(source, &bufinfo, MP_BUFFER_READ))
-        mp_raise_TypeError(MP_ERROR_TEXT("expected a string"));
+        mp_raise_TypeError(MP_ERROR_TEXT("expected a string or bytes"));
     return mp_obj_new_int(c_mp_run_source(bufinfo.buf, bufinfo.len));
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(c_mp_run_obj, c_mp_run);
@@ -135,6 +137,7 @@ void c_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
             break;
         case MP_QSTR___del__:
             destination[0] = MP_OBJ_FROM_PTR(&c_mp_del_obj);
+            destination[1] = self_in;
             break;
         default:
             destination[1] = MP_OBJ_SENTINEL;

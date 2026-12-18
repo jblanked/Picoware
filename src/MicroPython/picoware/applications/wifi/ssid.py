@@ -48,7 +48,7 @@ def start(view_manager) -> bool:
     if keyboard is None:
         view_manager.alert("No keyboard available")
         return False
-    keyboard.input_manager.reset()
+    view_manager.reset_input()
     keyboard.set_save_callback(__callback_save)
     keyboard.response = load_wifi_ssid(view_manager)
     keyboard.title = "Enter WiFi SSID"

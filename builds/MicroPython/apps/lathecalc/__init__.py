@@ -1,0 +1,1 @@
+"""LatheCalc workshop calculator implementation."""

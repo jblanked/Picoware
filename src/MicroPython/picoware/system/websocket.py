@@ -66,7 +66,7 @@ def _urlparse(uri: str) -> tuple:
             if port is None:
                 port = 80
         else:
-            raise ValueError(f"Scheme {protocol} is invalid")
+            raise ValueError("Scheme %s is invalid" % protocol)
 
         return (protocol, host, int(port), path or "/")
     return None
@@ -185,7 +185,7 @@ class WebSocket:
         """
         parsed = _urlparse(uri)
         if not parsed:
-            raise ValueError(f"Invalid WebSocket URL: {uri}")
+            raise ValueError("Invalid WebSocket URL: %s" % uri)
 
         protocol, hostname, port, path = parsed
 
@@ -253,7 +253,7 @@ class WebSocket:
         # Read response
         header = sock.readline()[:-2]
         if not header.startswith(b"HTTP/1.1 101"):
-            raise WebSocketError(f"Handshake failed: {header}")
+            raise WebSocketError("Handshake failed: %s" % header)
 
         # Read remaining headers (we don't need them)
         while header:
@@ -328,9 +328,9 @@ class WebSocket:
                     fin, opcode, data = self._read_frame()
                 except NoDataException:
                     return ""
-                except ValueError as e:
+                except ValueError:
                     self._close()
-                    raise ConnectionClosed() from e
+                    raise ConnectionClosed()
 
                 if not fin:
                     raise NotImplementedError("Fragmented frames not supported")
@@ -351,7 +351,7 @@ class WebSocket:
                     continue
                 if opcode == WS_OP_CONT:
                     raise NotImplementedError("Continuation frames not supported")
-                raise ValueError(f"Unknown opcode: {opcode}")
+                raise ValueError("Unknown opcode: %s" % opcode)
         finally:
             # Restore blocking mode for writes
             try:
@@ -386,7 +386,7 @@ class WebSocket:
             return True
 
         except OSError as e:
-            self._error = f"OSError {e.args[0]}: {e}"
+            self._error = "OSError %s: %s" % (e.args[0], str(e))
             self._close()
             return False
         except Exception as e:
@@ -416,15 +416,18 @@ class WebSocket:
         try:
             two_bytes = self._sock.read(2)
         except OSError as e:
-            # Timeout or connection error: ETIMEDOUT(110), EAGAIN(11), EWOULDBLOCK(11), etc
+            # Timeout or connection error: ETIMEDOUT(110), EAGAIN(11), EWOULDBLOCK(11), EHOSTUNREACH(113), etc
             errno = e.args[0] if e.args else None
-            if errno in (-110, 110, 11, -11, 35, -35, 116, -116):
-                raise NoDataException() from e
+            if errno in (-110, 110, 11, -11, 35, -35, 116, -116, 113, -113):
+                raise NoDataException()
             # Other errors - connection might be closed
-            print(f"Socket error during read_frame: errno={errno}")
+            print("Socket error during read_frame: errno=%s" % str(errno))
             raise
         except Exception as e:
-            print(f"Unexpected error during read_frame: {type(e).__name__}: {e}")
+            print(
+                "Unexpected error during read_frame: %s: %s"
+                % (type(e).__name__, str(e))
+            )
             raise
 
         if not two_bytes:
@@ -509,9 +512,12 @@ class WebSocketAsync:
         uri: str,
         headers: dict = None,
         timeout: float = 10.0,
-        callback: callable = None,  # one-argument function (data: Any)
+        on_receive: callable = None,  # one-argument function (data: Any)
         thread_manager=None,
         stack_size: int = 32 * 1024,
+        on_start: callable = None,  # no-argument function called when WebSocket connects
+        on_tick: callable = None,  # one-argument function (websocket: WebSocketAsync) called periodically during WebSocket operation
+        on_close: callable = None,  # no-argument function called when WebSocket closes
     ):
         """Initialize the async WebSocket client.
 
@@ -519,16 +525,19 @@ class WebSocketAsync:
             uri (str): WebSocket URL (ws:// or wss://).
             headers (dict): Optional additional headers for the handshake. Defaults to None.
             timeout (float): Connection timeout in seconds. Defaults to 10.0.
-            callback (callable): Function called with received data. Defaults to None.
+            on_receive (callable): Function called with received data. Defaults to None.
             thread_manager (ThreadManager): Manager for threaded connections. Defaults to None.
             stack_size (int): Thread stack size in bytes. Defaults to 32768.
+            on_start (callable): Function called when WebSocket connects. Defaults to None.
+            on_tick (callable): Function called periodically during WebSocket operation. Defaults to None.
+            on_close (callable): Function called when WebSocket ConnectionClosed event occurs. Defaults to None.
         """
         import _thread
 
         self._uri: str = uri
         self._headers: dict = headers
         self._timeout: float = timeout
-        self._callback: callable = callback
+        self._on_receive: callable = on_receive
         self._running: bool = False
         self._ws: WebSocket = None
         self._thread = None
@@ -537,6 +546,10 @@ class WebSocketAsync:
         self._current_task = None
         self._stack_size = stack_size
         self._last_received = None
+        self._data = None
+        self._on_start: callable = on_start
+        self._on_tick: callable = on_tick
+        self._on_close: callable = on_close
 
     def __del__(self):
         """Destructor to clean up resources."""
@@ -572,7 +585,10 @@ class WebSocketAsync:
     @property
     def is_running(self) -> bool:
         """Check if the WebSocket thread is running."""
-        return self._running
+        if self._lock is None:
+            return False
+        with self._lock:
+            return self._running
 
     @property
     def last_received(self):
@@ -585,19 +601,25 @@ class WebSocketAsync:
 
     def close(self):
         """Close the WebSocket connection."""
-        self._running = False
-
         with self._lock:
+            self._running = False
             if self._ws is not None:
                 try:
                     self._ws.close()
                 except Exception:
                     pass
                 self._ws = None
-            self.__close_thread()
+        self.__close_thread()
 
-    def connect(self) -> bool:
-        """Start the WebSocket connection in a separate thread."""
+    def connect(self, passive: bool = False) -> bool:
+        """Start the WebSocket connection in a separate thread.
+
+        Args:
+            passive (bool): Whether the connection can run simultaneously with other background tasks. Defaults to False.
+
+        Returns:
+            bool: True if the connection was successfully started, False otherwise.
+        """
         if self._running:
             return True  # Already running
 
@@ -610,31 +632,37 @@ class WebSocketAsync:
                     self._uri, headers=self._headers, timeout=self._timeout
                 )
                 self._running = True
+                if self._on_start:
+                    self._on_start()
                 while self._should_continue():
+                    if self._on_tick:
+                        self._on_tick(self)
+                    try:
+                        if self._data is not None:
+                            self._ws.send(self._data)
+                            self._data = None
+                    except Exception as e:
+                        if self._on_receive:
+                            self._on_receive(e)
                     try:
                         data = self._ws.recv()
                         if data is not None and data != "":
                             self._last_received = data
-                            if self._callback:
-                                self._callback(data)
+                            if self._on_receive:
+                                self._on_receive(data)
                     except ConnectionClosed:
-                        if self._callback:
-                            self._callback(None)
-                        self.close()
+                        if self._on_close:
+                            self._on_close()
                         break
                     except NoDataException:
                         pass
                     except OSError:
                         pass
             except Exception as e:
-                if self._callback:
-                    self._callback(e)
+                if self._on_receive:
+                    self._on_receive(e)
             finally:
-                self._running = False
-                if self._ws:
-                    self._ws.close()
-                    del self._ws
-                    self._ws = None
+                self.close()
 
         try:
             if self._thread_manager:
@@ -646,6 +674,7 @@ class WebSocketAsync:
                     function=_thread_func,
                     args=(),
                     stack_size=self._stack_size,
+                    passive=passive,
                 )
                 self._current_task = task
                 self._thread_manager.add_task(task)
@@ -655,8 +684,9 @@ class WebSocketAsync:
                 self._thread = _thread.start_new_thread(_thread_func, ())
         except Exception as e:
             self._running = False
-            if self._callback:
-                self._callback(e)
+            if self._on_receive:
+                self._on_receive(e)
+            self.close()
             return False
 
         return True
@@ -700,5 +730,6 @@ class WebSocketAsync:
         """
         with self._lock:
             if self._ws and self._running:
-                return self._ws.send(data)
+                self._data = data
+                return True
         return False

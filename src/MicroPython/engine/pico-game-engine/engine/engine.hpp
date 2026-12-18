@@ -1,7 +1,9 @@
 #pragma once
 #include "game.hpp"
 #include ENGINE_DELAY_INCLUDE
-
+#ifdef ENGINE_INPUT_INCLUDE
+#include ENGINE_INPUT_INCLUDE
+#endif
 class GameEngine
 {
 private:
@@ -15,15 +17,20 @@ public:
     {
     }
 
+    ~GameEngine()
+    {
+        stop();
+    }
+
     inline void run()
     {
         // Initialize the game if not already active.
-        if (!game->is_active)
+        if (game && !game->is_active)
         {
             game->start();
         }
 
-        while (game->is_active)
+        while (game && game->is_active)
         {
             // Update the game
             game->update();
@@ -37,19 +44,34 @@ public:
         this->stop();
     }
 
-    inline void runAsync(bool shouldDelay = true)
+    inline void runAsync(bool shouldDelay = false, bool shouldRender = true)
     {
         // Initialize the game if not already active.
-        if (!game->is_active)
+        if (game && !game->is_active)
         {
             game->start();
         }
 
-        // Update the game
-        game->update();
+#ifdef ENGINE_INPUT_READ
+        updateGameInput(ENGINE_INPUT_READ());
+#endif
 
-        // Render the game
-        game->render(clamp);
+        // Update the game
+        if (game)
+        {
+            game->update();
+        }
+
+        if (game && game->should_stop)
+        {
+            stop();
+            return;
+        }
+
+        if (shouldRender)
+        {
+            render();
+        }
 
         if (shouldDelay)
         {
@@ -63,8 +85,19 @@ public:
         this->clamp = clamp;
     }
 
+    inline void render()
+    {
+        if (game)
+        {
+            game->render(clamp);
+        }
+    }
+
     inline void stop()
     {
+        if (!game)
+            return;
+
         // Stop the game
         game->stop();
 
@@ -75,7 +108,7 @@ public:
         game = nullptr;
     }
 
-    inline void updateGameInput(uint8_t input)
+    inline void updateGameInput(int input)
     {
         if (game && game->is_active)
         {

@@ -3,8 +3,8 @@
  * Copyright © 2025 JBlanked
  * https://github.com/jblanked/Picoware
  *
- * This module provides access to external PSRAM via QSPI
- * using PIO for high-speed memory operations.
+ * This module provides access to the PicoCalc's external PSRAM via QSPI.
+ * RP boards use PIO; the ESP32-P4 uses its shared SPI2 peripheral.
  */
 
 #include "picoware_psram.h"
@@ -31,7 +31,7 @@ static void psram_ensure_init(void)
 {
     if (!psram_initialized)
     {
-        psram_instance = psram_qspi_init(pio1, -1, 1.0f);
+        psram_instance = PICOWARE_PSRAM_INIT();
         psram_initialized = true;
     }
 }
@@ -67,9 +67,11 @@ static void psram_init_allocator(void)
 // Register an allocated block
 static void psram_register_alloc(uint32_t addr, uint32_t size, mp_psram_data_obj_t *obj)
 {
-    psram_alloc_block_t *new_alloc = (psram_alloc_block_t *)m_malloc0(sizeof(psram_alloc_block_t));
+    psram_alloc_block_t *new_alloc = (psram_alloc_block_t *)m_malloc_maybe(sizeof(psram_alloc_block_t));
     if (new_alloc == NULL)
         mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Failed to allocate PSRAM metadata"));
+
+    memset(new_alloc, 0, sizeof(psram_alloc_block_t));
     new_alloc->addr = addr;
     new_alloc->size = size;
     new_alloc->obj_bits = ~(uintptr_t)obj;
@@ -196,7 +198,12 @@ static void psram_free(uint32_t addr, uint32_t size)
     }
 
     // Create new free block
-    psram_block_t *new_block = (psram_block_t *)m_malloc0(sizeof(psram_block_t));
+    psram_block_t *new_block = (psram_block_t *)m_malloc_maybe(sizeof(psram_block_t));
+    if (!new_block)
+    {
+        return;
+    }
+    memset(new_block, 0, sizeof(psram_block_t));
     new_block->addr = addr;
     new_block->size = size;
     new_block->next = NULL;
@@ -352,9 +359,15 @@ void picoware_psram_write_data(uint32_t addr, const void *data, size_t length)
 {
     psram_ensure_init();
     const uint8_t *bytes = (const uint8_t *)data;
-    for (size_t i = 0; i < length; i++)
+    while (length > 0)
     {
-        psram_qspi_write8(&psram_instance, addr + i, bytes[i]);
+        size_t count = PSRAM_CHUNK_SIZE - (addr % PSRAM_CHUNK_SIZE);
+        if (count > length)
+            count = length;
+        psram_qspi_write(&psram_instance, addr, bytes, count);
+        addr += count;
+        bytes += count;
+        length -= count;
     }
 }
 
@@ -362,9 +375,15 @@ void picoware_psram_read_data(uint32_t addr, void *data, size_t length)
 {
     psram_ensure_init();
     uint8_t *bytes = (uint8_t *)data;
-    for (size_t i = 0; i < length; i++)
+    while (length > 0)
     {
-        bytes[i] = psram_qspi_read8(&psram_instance, addr + i);
+        size_t count = PSRAM_CHUNK_SIZE - (addr % PSRAM_CHUNK_SIZE);
+        if (count > length)
+            count = length;
+        psram_qspi_read(&psram_instance, addr, bytes, count);
+        addr += count;
+        bytes += count;
+        length -= count;
     }
 }
 
@@ -993,7 +1012,12 @@ mp_obj_t picoware_psram_alloc_buffer(uint32_t size)
     psram_ensure_init();
     mp_psram_data_obj_t *obj = mp_obj_malloc_with_finaliser(mp_psram_data_obj_t, &mp_psram_data_type);
     obj->allocated = false;
-    psram_alloc_block_t *block = m_malloc0(sizeof(*block));
+    psram_alloc_block_t *block = m_malloc_maybe(sizeof(*block));
+    if (!block)
+    {
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("PSRAM out of memory"));
+    }
+    memset(block, 0, sizeof(*block));
     uint32_t addr = psram_alloc(size);
     if (addr == PSRAM_ALLOC_FAIL)
     {
@@ -1015,6 +1039,13 @@ mp_obj_t picoware_psram_alloc_buffer(uint32_t size)
 // Function to initialize the PSRAM
 mp_obj_t picoware_psram_init(size_t n_args, const mp_obj_t *args)
 {
+#if defined(PICOCALC_ESP32_P4)
+    (void)args;
+    if (n_args != 0)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("the PicoCalc ESP32-P4 uses onboard PSRAM and accepts no PIO arguments"));
+    }
+#else
     // Optional arguments: pio_num (0 or 1), sm_num (-1 for auto), use_qspi (true/false)
     int pio_num = 1; // Default to PIO1
     int sm_num = -1; // Default to auto-select
@@ -1036,11 +1067,16 @@ mp_obj_t picoware_psram_init(size_t n_args, const mp_obj_t *args)
             mp_raise_ValueError(MP_ERROR_TEXT("State machine must be -1 (auto) or 0-3"));
         }
     }
+#endif
 
     if (!psram_initialized)
     {
+#if defined(PICOCALC_ESP32_P4)
+        psram_instance = PICOWARE_PSRAM_INIT();
+#else
         PIO pio = (pio_num == 0) ? pio0 : pio1;
         psram_instance = psram_qspi_init(pio, sm_num, 1.0f);
+#endif
         psram_initialized = true;
     }
 
@@ -2317,10 +2353,15 @@ void psram_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
         if (attribute == MP_QSTR___del__)
         {
             destination[0] = MP_OBJ_FROM_PTR(&psram_mp_del_obj);
+            destination[1] = self_in;
         }
         else if (attribute == MP_QSTR_initialized)
         {
             destination[0] = mp_obj_new_bool(self->initialized);
+        }
+        else
+        {
+            destination[1] = MP_OBJ_SENTINEL;
         }
     }
 }

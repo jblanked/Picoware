@@ -1,6 +1,9 @@
 """ViewManager - Manage views and navigation."""
 
-class ViewManager:
+import view_manager
+
+
+class ViewManager(view_manager.ViewManager):
     """Manage multiple views and provide navigation capabilities."""
 
     MAX_VIEWS = 10
@@ -9,13 +12,6 @@ class ViewManager:
     FREQ_RP2040 = 200000000  # was 210 but users had issues
     FREQ_RP2350 = 240000000
     FREQ_PIMORONI = 210000000
-
-    _CORE_MODULES = {
-        "picoware.gui.draw",
-        "picoware.gui.keyboard",
-        "picoware.gui.alert",
-        "picoware.gui.desktop",
-    }
 
     __slots__ = (
         "_active",
@@ -50,6 +46,8 @@ class ViewManager:
 
     def __init__(self):
         """Initialize the ViewManager with default settings."""
+        super().__init__()
+
         from picoware.gui.draw import Draw
         from picoware.system.input import Input
         from picoware.system.battery import Battery
@@ -59,25 +57,20 @@ class ViewManager:
         from picoware.system.time import Time
         from picoware.system.thread import ThreadManager
         from picoware.system.log import Log, LOG_MODE_ALL, LOG_MODE_REPL
-        from picoware.system.colors import TFT_BLUE, TFT_BLACK, TFT_WHITE
+        from picoware.system.colors import TFT_BLACK, TFT_WHITE
         from picoware.system.buttons import BUTTON_ESCAPE
-        from picoware.system.boards import BOARD_CARDPUTER, BOARD_FLIPPER_ZERO, BOARD_POOM
+        from picoware.system.boards import (
+            BOARD_CARDPUTER,
+            BOARD_FLIPPER_ZERO,
+            BOARD_POOM,
+        )
         from picoware.system.app_loader import AppLoader
         from picoware.system.timer import Timer
-
-        self._active = True
-        self._current_view = None
-        self._view_count = 0
-        self._selected_color = TFT_BLUE
-        self._stack_depth = 0
 
         syst = System()
         self._current_board_id = syst.board_id
 
         self.freq()
-
-        # Initialize ThreadManager
-        self._thread_manager = ThreadManager()
 
         # Initialize storage
         self._storage = Storage()
@@ -88,17 +81,15 @@ class ViewManager:
         settings = Settings(self._storage)
         self._gmt_offset = settings.gmt_offset
 
-        # Set up colors
-        self._background_color = TFT_BLACK
-        self._foreground_color = TFT_WHITE
-
         # dark mode
         if not settings.dark_mode:
             self._background_color = TFT_WHITE
             self._foreground_color = TFT_BLACK
 
         # Initialize drawing system
-        self._draw = Draw(self._foreground_color, self._background_color, lcd_mode=settings.lcd_mode)
+        self._draw = Draw(
+            self._foreground_color, self._background_color, lcd_mode=settings.lcd_mode
+        )
 
         # LVGL mode
         self._draw.use_lvgl = settings.lvgl_mode
@@ -108,6 +99,9 @@ class ViewManager:
 
         # debug mode
         __debug = settings.debug
+
+        # Initialize ThreadManager
+        self._thread_manager = ThreadManager(__debug)
 
         # exit button
         self._back_button = settings.exit_button
@@ -129,10 +123,6 @@ class ViewManager:
         # Initialize time
         self._time = Time(self._thread_manager)
 
-        # Initialize arrays
-        self.views = [None] * self.MAX_VIEWS
-        self.view_stack = [None] * self.MAX_STACK_SIZE
-
         if self._storage.exists("picoware/log.txt"):
             if self._storage.exists("picoware/log_old.txt"):
                 self._storage.remove("picoware/log_old.txt")
@@ -150,7 +140,7 @@ class ViewManager:
             self._wifi = None
             self.log("LVGL mode enabled: WiFi disabled.", 2)
             self.freq(True)
-        
+
         # Initialize video stream on demand
         self._usb_video_stream = None
         if settings.usb_stream:
@@ -164,6 +154,7 @@ class ViewManager:
         if syst.board_id == BOARD_FLIPPER_ZERO:
             try:
                 from picoware.system.uart import UART
+
                 self._uart = UART()
             except ImportError:
                 self._uart = None
@@ -172,6 +163,7 @@ class ViewManager:
         self._wifi = None
         if syst is not None and syst.has_wifi:
             from picoware.system.wifi import WiFi
+
             self._wifi = WiFi(self)
 
         self._bluetooth = None
@@ -187,66 +179,37 @@ class ViewManager:
 
     def __del__(self):
         """Destructor to clean up resources."""
-        from gc import collect
+        self.__cleanup()
 
-        # Clean up views
-        for i in range(self.MAX_VIEWS):
-            if self.views[i] is not None:
-                del self.views[i]
-                self.views[i] = None
+    def __setattr__(self, name, value):
+        """Route attribute assignment through the underlying setters.
 
-        if self._current_view is not None:
-            del self._current_view
-            self._current_view = None
-
-        # Clean up other resources
-        if self._keyboard:
-            del self._keyboard
-            self._keyboard = None
-        if self._draw:
-            del self._draw
-            self._draw = None
-        if self._input_manager:
-            del self._input_manager
-            self._input_manager = None
-        if self._app_loader is not None:
-            del self._app_loader
-            self._app_loader = None
-        if self._storage is not None:
-            del self._storage
-            self._storage = None
-        if self._wifi is not None:
-            del self._wifi
-            self._wifi = None
-        if self._audio is not None:
-            del self._audio
-            self._audio = None
-        if self._time:
-            del self._time
-            self._time = None
-        if self._thread_manager:
-            del self._thread_manager
-            self._thread_manager = None
-        if self._timer is not None:
-            self._timer.stop()
-            del self._timer
-            self._timer = None
-        if self._battery is not None:
-            del self._battery
-            self._battery = None
-        if self._uart is not None:
-            del self._uart
-            self._uart = None
-        if self._usb_video_stream is not None:
-            if self._usb_video_stream.active:
-                self._usb_video_stream.stop()
-            del self._usb_video_stream
-            self._usb_video_stream = None
-        if self._bluetooth is not None:
-            del self._bluetooth
-            self._bluetooth = None
-
-        collect()
+        Args:
+            name (str): The attribute name being set (``"_active"``,  ``"_background_color"``, ``"_current_view"``, ``"_foreground_color"``, ``"_selected_color"``, ``"_stack_depth"``, ``"_view_count"``, ``"_views"``, ``"_view_stack"``).
+            value (int or float): The new value for the attribute.
+        """
+        if name == "_active":
+            self.set_active(value)
+        elif name == "_background_color":
+            self.set_background_color(value)
+        elif name == "_current_view":
+            self.set_current_view(value)
+        elif name == "_foreground_color":
+            self.set_foreground_color(value)
+        elif name == "_selected_color":
+            self.set_selected_color(value)
+        elif name == "_stack_depth":
+            self.set_stack_depth(value)
+        elif name in ("_thread_manager", "thread_manager"):
+            self.set_thread_manager(value)
+        elif name == "_view_count":
+            self.set_view_count(value)
+        elif name == "_views":
+            self.set_views(value)
+        elif name == "_view_stack":
+            self.set_view_stack(value)
+        else:
+            super().__setattr__(name, value)
 
     @property
     def active(self):
@@ -390,7 +353,7 @@ class ViewManager:
         from picoware.system.boards import BOARD_HAS_PICOCALC
 
         return BOARD_HAS_PICOCALC == 1
-    
+
     @property
     def has_psram(self):
         """Return whether the current board has PSRAM."""
@@ -412,12 +375,12 @@ class ViewManager:
 
         return BOARD_HAS_WIFI == 1
 
-
     @property
     def input_manager(self):
         """Return the Input manager instance."""
         if self._input_manager is None:
             from picoware.system.input import Input
+
             self._input_manager = Input(self._back_button)
         return self._input_manager
 
@@ -428,14 +391,17 @@ class ViewManager:
             from picoware.gui.keyboard import Keyboard
             from picoware.system.settings import Settings
             from picoware.system.boards import BOARD_HAS_KEYBOARD
+
             self._keyboard = Keyboard(
                 self._draw,
-                self._input_manager,
+                self,
                 self._foreground_color,
                 self._background_color,
                 self._selected_color,
             )
-            self._keyboard.show_keyboard = Settings.get(self._storage, "onscreen_keyboard", BOARD_HAS_KEYBOARD == 0)
+            self._keyboard.show_keyboard = Settings.get(
+                self._storage, "onscreen_keyboard", BOARD_HAS_KEYBOARD == 0
+            )
         return self._keyboard
 
     @property
@@ -475,18 +441,14 @@ class ViewManager:
         return self._time
 
     @property
-    def thread_manager(self):
-        """Return the ThreadManager instance."""
-        return self._thread_manager
-
-    @property
     def uart(self):
         """Return the UART instance."""
         if self._uart is None:
             from picoware.system.uart import UART
+
             self._uart = UART()
         return self._uart
-    
+
     @property
     def usb_video_stream(self):
         """Return the USBVideoStream instance."""
@@ -515,11 +477,81 @@ class ViewManager:
         """Return the WiFi instance."""
         return self._wifi
 
-    def add(self, view):
+    def __cleanup(self):
+        """Clean up resources managed by the view manager."""
+        from gc import collect
+
+        # Clean up views
+        for i in range(self._view_count):
+            self.views[i] = None
+
+        if self._current_view is not None:
+            self._current_view = None
+
+        self.clear_stack()
+
+        # Clean up other resources
+        if self._keyboard:
+            self._keyboard.__deinit()
+            del self._keyboard
+            self._keyboard = None
+        if self._draw:
+            self._draw.deinit()
+            del self._draw
+            self._draw = None
+        if self._input_manager:
+            self._input_manager.__deinit()
+            del self._input_manager
+            self._input_manager = None
+        if self._app_loader is not None:
+            self._app_loader.__deinit()
+            del self._app_loader
+            self._app_loader = None
+        if self._storage is not None:
+            self._storage.unmount()
+            del self._storage
+            self._storage = None
+        if self._wifi is not None:
+            self._wifi.__deinit()
+            del self._wifi
+            self._wifi = None
+        if self._audio is not None:
+            del self._audio
+            self._audio = None
+        if self._time:
+            self._time.__deinit()
+            del self._time
+            self._time = None
+        if self._timer is not None:
+            self._timer.__deinit()
+            del self._timer
+            self._timer = None
+        if self._battery is not None:
+            self._battery.__deinit()
+            del self._battery
+            self._battery = None
+        if self._uart is not None:
+            self._uart.__deinit()
+            del self._uart
+            self._uart = None
+        if self._usb_video_stream is not None:
+            if self._usb_video_stream.active:
+                self._usb_video_stream.stop()
+            del self._usb_video_stream
+            self._usb_video_stream = None
+        if self._bluetooth is not None:
+            self._bluetooth.__deinit()
+            del self._bluetooth
+            self._bluetooth = None
+
+        collect()
+
+    def add(self, view, switch_to: bool = False) -> bool:
         """Add a view to the manager.
 
         Args:
             view (View): The View object to add.
+            switch_to (bool): Whether to switch to the added view immediately. Defaults to False.
 
         Returns:
             bool: True if successfully added, False if max views reached.
@@ -529,10 +561,14 @@ class ViewManager:
 
         self.views[self._view_count] = view
         self._view_count += 1
+        if switch_to:
+            self.switch_to(view.name)
         return True
 
     def alert(self, message: str, back: bool = False) -> bool:
         """Show an alert and wait for the user to acknowledge it.
+
+        On long messages, Up/Down scroll one line and Left/Right move one page.
 
         Args:
             message (str): The message to display in the alert.
@@ -543,9 +579,15 @@ class ViewManager:
         """
 
         from picoware.gui.alert import Alert
-        from picoware.system.buttons import BUTTON_BACK, BUTTON_ESCAPE
+        from picoware.system.buttons import (
+            BUTTON_BACK,
+            BUTTON_ESCAPE,
+            BUTTON_UP,
+            BUTTON_DOWN,
+            BUTTON_LEFT,
+            BUTTON_RIGHT,
+        )
 
-        self._draw.clear()
         _alert = Alert(
             self._draw,
             message,
@@ -553,7 +595,7 @@ class ViewManager:
             self._background_color,
         )
         _alert.draw("Alert")
-        self.log(f"Alert: {message}", 2)
+        self.log("Alert: %s" % message, 2)
 
         _denied: bool = False
 
@@ -563,14 +605,18 @@ class ViewManager:
         while True:
             button = inp.button
             if button != -1:
-                _denied = button in (BUTTON_BACK, BUTTON_ESCAPE)
                 inp.reset()
+                if button in (BUTTON_UP, BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT):
+                    direction = -1 if button in (BUTTON_UP, BUTTON_LEFT) else 1
+                    if _alert.scroll(direction, button in (BUTTON_LEFT, BUTTON_RIGHT)):
+                        continue
+                _denied = button in (BUTTON_BACK, BUTTON_ESCAPE)
                 break
 
         if back:
             self.back()
 
-        # back/escape button returns false, any other button returns true
+        # Back and Escape cancel. All other dismissal keys confirm.
         return not _denied
 
     def back(
@@ -644,16 +690,66 @@ class ViewManager:
         """
         self._battery.sample()
 
-    def clear(self):
-        """Clear the screen with the background color."""
-        self._draw.fill_screen(self._background_color)
-        self._draw.swap()
+    def create_view(
+        self,
+        file_path: str,
+        add_to_stack: bool = True,
+        switch_to: bool = True,
+        background_task: bool = False,
+        log_transition: bool = True,
+    ):
+        """Create a new view with the given name.
 
-    def clear_stack(self):
-        """Clear the navigation stack."""
-        for i in range(self._stack_depth):
-            self.view_stack[i] = None
-        self._stack_depth = 0
+        Args:
+            file_path (str): The path of the file to create a view for.
+            add_to_stack (bool): Whether to add the view to the navigation stack. Defaults to True.
+            switch_to (bool): Whether to switch to the newly created view. Defaults to True.
+            background_task (bool): Whether to run the view as a background task. Defaults to False.
+            log_transition (bool): Whether to log the creation and switching of the view. Defaults to True.
+
+        Returns:
+            bool: True if the view was successfully created, False otherwise.
+        """
+        if not file_path.startswith("picoware/apps"):
+            self.log(
+                "Invalid file path (%s), must start with 'picoware/apps'" % file_path, 2
+            )
+            return False
+        app_name = file_path.split("/")[-1]
+        subdir = "/".join(file_path.split("/")[2:-1])
+        if background_task:
+            self._app_loader.run_app_task(app_name, subdir)
+            return True
+        _view = self.get_view(app_name)
+        if _view is not None:
+            if switch_to:
+                self.switch_to(app_name)
+            return True
+        app_module = self._app_loader.load_app(app_name, subdir)
+        if not app_module:
+            self.log("Failed to load app %s" % app_name, 2)
+            return False
+
+        from picoware.system.view import View
+        from utime import ticks_ms
+
+        start_time = ticks_ms()
+        app_view = View(app_name, app_module.run, app_module.start, app_module.stop)
+        if log_transition:
+            self.log(
+                "[ViewManager]: Created view for app %s after %d ms"
+                % (app_name, ticks_ms() - start_time)
+            )
+        if add_to_stack or switch_to:
+            self.add(app_view)
+        if switch_to:
+            self.switch_to(app_name)
+            if log_transition:
+                self.log(
+                    '[ViewManager]: Switched to view for app "%s" after %d ms'
+                    % (app_name, ticks_ms() - start_time)
+                )
+        return True
 
     def freq(self, use_default: bool = False, frequency: int = None) -> int:
         """Set the CPU frequency.
@@ -672,9 +768,11 @@ class ViewManager:
             BOARD_PICOCALC_PIMORONI_2W,
             BOARD_HAS_ESP32,
             BOARD_FLIPPER_ZERO,
-            BOARD_WAVESHARE_C6_2_06
+            BOARD_WAVESHARE_C6_2_06,
+            BOARD_PICOCALC_ESP32_P4,
         )
-        if self._current_board_id == BOARD_FLIPPER_ZERO:
+
+        if self._current_board_id in (BOARD_FLIPPER_ZERO, BOARD_PICOCALC_ESP32_P4):
             return
 
         if self._current_board_id == BOARD_WAVESHARE_C6_2_06:
@@ -697,26 +795,6 @@ class ViewManager:
 
         return freq(self.FREQ_RP2350)
 
-    def get_view(self, view_name: str):
-        """Get a view by name.
-
-        Args:
-            view_name (str): The name of the view to find.
-
-        Returns:
-            View: The view object if found, None otherwise.
-        """
-        for i in range(self._view_count):
-            if self.views[i] is not None:
-                if self.views[i].name == view_name:
-                    return self.views[i]
-            else:
-                self.log(
-                    f"ViewManager: View '{view_name}' found in views array but is None.",
-                    2,
-                )
-        return None
-
     def log(self, message: str, log_type: int = -1) -> bool:
         """Log a message with an optional log type.
 
@@ -736,24 +814,30 @@ class ViewManager:
             enable (bool): True to enter low power mode, False to exit. Defaults to True.
         """
         from gc import collect
+
         if enable:
-            del self._wifi
+            if self._wifi is not None:
+                self._wifi.__deinit()
+                del self._wifi
             self._wifi = None
-            del self._bluetooth
+            if self._bluetooth is not None:
+                self._bluetooth.__deinit()
+                del self._bluetooth
             self._bluetooth = None
             self._draw.set_brightness(10)
             self.freq(True)
         else:
             if self.has_wifi and self._wifi is None:
                 from picoware.system.wifi import WiFi
+
                 self._wifi = WiFi(self)
             # bluetooth can start itself when needed
             from picoware.system.settings import Settings
+
             _settings = Settings(self._storage)
             self._draw.set_brightness(_settings.screen_brightness)
             self.freq(False)
         collect()
-
 
     def remove(self, view_name: str):
         """Remove a view by name.
@@ -790,6 +874,11 @@ class ViewManager:
                 self._view_count -= 1
                 break
 
+    def reset_input(self):
+        """Reset the input manager and button state."""
+        self.input_manager.reset()
+        self._button = -1
+
     def run(self) -> bool:
         """Run the current view."""
         button = self._input_manager.button
@@ -801,7 +890,7 @@ class ViewManager:
                 else:
                     self.back(should_clear=False, should_start=False)
         elif button == 87:  # BUTTON_F1
-            self._draw.screenshot(f"screenshot{self._time.date}.bmp")
+            self._draw.screenshot("screenshot%s.bmp" % self._time.date)
 
         if self._thread_manager.run():
             self.log(self._thread_manager._outgoing)
@@ -815,24 +904,6 @@ class ViewManager:
 
         return self._active
 
-    def set(self, view_name: str):
-        """Set the current view by name, clearing the stack.
-
-        Args:
-            view_name (str): The name of the view to set as current.
-        """
-        if self._current_view is not None:
-            self._current_view.stop(self)
-            self.clear()
-
-        self._current_view = self.get_view(view_name)
-        if self._current_view is not None:
-            if not self._current_view.start(self):
-                self.back()
-
-        # Clear the stack when explicitly setting a view
-        self.clear_stack()
-
     def switch_to(self, view_name: str, clear_stack=False, push_view=True):
         """Switch to a view by name with options for stack management.
 
@@ -843,7 +914,7 @@ class ViewManager:
         """
         view = self.get_view(view_name)
         if view is None:
-            self.log(f"ViewManager: View '{view_name}' not found or is None.", 2)
+            self.log("ViewManager: View '%s' not found or is None." % view_name, 2)
             return
 
         # Push current view to stack before switching
@@ -851,30 +922,15 @@ class ViewManager:
             if clear_stack:
                 self.clear_stack()
             if push_view:
-                self._push_view(self._current_view)
+                if (
+                    self._stack_depth < self.MAX_STACK_SIZE
+                    and self._current_view is not None
+                ):
+                    self.view_stack[self._stack_depth] = self._current_view
+                    self._stack_depth += 1
             self._current_view.stop(self)
             self.clear()
 
         self._current_view = view
         if not self._current_view.start(self):
             self.back()
-
-    def _push_view(self, view):
-        """Push a view onto the navigation stack.
-
-        Args:
-            view (View): The view to push.
-        """
-        if self._stack_depth < self.MAX_STACK_SIZE and view is not None:
-            self.view_stack[self._stack_depth] = view
-            self._stack_depth += 1
-
-    def push_view(self, view_name: str):
-        """Push a view to the stack by name.
-
-        Args:
-            view_name (str): The name of the view to push.
-        """
-        view = self.get_view(view_name)
-        if view is not None:
-            self._push_view(view)

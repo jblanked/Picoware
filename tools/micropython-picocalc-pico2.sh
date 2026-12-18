@@ -96,6 +96,18 @@ rm -rf "$micropython_dir"/modules/mmbasic
 # remove C module if it exists
 rm -rf "$micropython_dir"/modules/c
 
+# remove view module if it exists
+rm -rf "$micropython_dir"/modules/view
+
+# remove view_manager module if it exists
+rm -rf "$micropython_dir"/modules/view_manager
+
+# remove PicoGTA module if it exists
+rm -rf "$micropython_dir"/modules/PicoGTA
+
+# remove input module if it exists
+rm -rf "$micropython_dir"/modules/input
+
 # Clean previous builds
 echo "Cleaning previous builds..."
 cd "$micropython_dir"
@@ -153,6 +165,12 @@ cp -r "$picoware_dir"/src/MicroPython/engine "$micropython_dir"/modules/engine
 # copy log module
 cp -r "$picoware_dir"/src/MicroPython/log "$micropython_dir"/modules/log
 
+# copy view module
+cp -r "$picoware_dir"/src/MicroPython/view "$micropython_dir"/modules/view
+
+# copy view_manager module
+cp -r "$picoware_dir"/src/MicroPython/view_manager "$micropython_dir"/modules/view_manager
+
 # copy textbox module
 cp -r "$picoware_dir"/src/MicroPython/textbox "$micropython_dir"/modules/textbox
 
@@ -191,6 +209,12 @@ cp -r "$picoware_dir"/src/MicroPython/mmbasic "$micropython_dir"/modules/mmbasic
 
 # copy pshell C module
 cp -r "$picoware_dir"/src/MicroPython/c "$micropython_dir"/modules/c
+
+# copy PicoGTA module
+cp -r "$picoware_dir"/src/MicroPython/PicoGTA "$micropython_dir"/modules/PicoGTA
+
+# copy input module
+cp -r "$picoware_dir"/src/MicroPython/input "$micropython_dir"/modules/input
 
 echo "Starting PicoCalc build process..."
 

@@ -8,12 +8,19 @@ _STATUS_ENDED = const(1)
 _STATUS_STOPPED = const(2)
 _STATUS_ERROR = const(4)
 
+
 class MMBasic(mmbasic.MMBasic):
     """A class representing the MMBasic interpreter for Picoware."""
 
-    __slots__ = ("_engine", "_view_manager", "_over", "_present_countdown", "_present_ticks")
+    __slots__ = (
+        "_engine",
+        "_view_manager",
+        "_over",
+        "_present_countdown",
+        "_present_ticks",
+    )
 
-    def __init__(self, view_manager, present_ticks:int=20):
+    def __init__(self, view_manager, present_ticks: int = 20):
         """Initialize the MMBasic interpreter with view manager colors.
 
         Args:
@@ -65,9 +72,8 @@ class MMBasic(mmbasic.MMBasic):
         BACK, so the host app can return to the menu. Graphics programs keep
         their final image on screen (the app shows it until BACK is pressed).
         """
-        button = self._view_manager.input_manager.button
+        button = self._view_manager.button
         if button != -1:
-            self._view_manager.input_manager.reset()
             if button == BUTTON_BACK:
                 return False
             self._feed_button(button)

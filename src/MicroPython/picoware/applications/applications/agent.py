@@ -1,8 +1,13 @@
 """Picoware Agent - LLM-powered assistant with chat GUI."""
+
 import micropython
 from micropython import const
 from picoware.system.buttons import (
-    BUTTON_UP, BUTTON_DOWN, BUTTON_CENTER, BUTTON_BACK, BUTTON_D
+    BUTTON_UP,
+    BUTTON_DOWN,
+    BUTTON_CENTER,
+    BUTTON_BACK,
+    BUTTON_D,
 )
 from picoware.system.colors import TFT_WHITE, TFT_DARKGREY
 from picoware.system.decorator import storage_required, wifi_required
@@ -18,22 +23,22 @@ STATE_SETTINGS_MODEL = const(6)
 STATE_SETTINGS_THINKING = const(7)
 STATE_SESSIONS = const(8)
 
-_agent          = None
-_menu           = None
-_state          = STATE_MENU
-_conversation   = None
-_mode_label     = ""
-_agent_mode     = None
-_scroll_offset  = 0
-_max_scroll     = 0
-_settings_menu  = None
-_settings       = None
-_choice         = None
-_sessions_menu  = None
-_session_ids    = None
+_agent = None
+_menu = None
+_state = STATE_MENU
+_conversation = None
+_mode_label = ""
+_agent_mode = None
+_scroll_offset = 0
+_max_scroll = 0
+_settings_menu = None
+_settings = None
+_choice = None
+_sessions_menu = None
+_session_ids = None
 _session_labels = None
-_session_id     = None
-_loading        = None
+_session_id = None
+_loading = None
 
 
 @micropython.native
@@ -59,7 +64,7 @@ def _wrap_text(text: str, max_chars: int):
                     lines.append(cur)
                     cur = ""
                 for i in range(0, len(w), max_chars):
-                    lines.append(w[i:i + max_chars])
+                    lines.append(w[i : i + max_chars])
                 continue
             trial = (cur + " " + w) if cur else w
             if len(trial) <= max_chars:
@@ -88,21 +93,22 @@ def _chat_layout(view_manager):
 
     header_h = max(22, h * 8 // 100)
     prompt_h = max(26, h * 11 // 100)
-    chat_y   = header_h + 2
-    chat_h   = h - header_h - prompt_h - 4
+    chat_y = header_h + 2
+    chat_h = h - header_h - prompt_h - 4
 
     bubble_w = w * 78 // 100
-    pad      = max(4, w // 60)
-    text_w   = bubble_w - pad * 2
-    char_w   = font.width + font.spacing
+    pad = max(4, w // 60)
+    text_w = bubble_w - pad * 2
+    char_w = font.width + font.spacing
     max_chars = text_w // char_w if char_w > 0 else draw.scale_x(30)
 
     return header_h, prompt_h, chat_y, chat_h, max_chars, font, bubble_w, pad
 
 
 @micropython.native
-def _draw_bubble(draw, x, y, w, text_lines, font, bg_color, text_color, pad,
-                  clip_top=0):
+def _draw_bubble(
+    draw, x, y, w, text_lines, font, bg_color, text_color, pad, clip_top=0
+):
     """Draw a rounded-rect bubble clipped to screen bounds.
 
     Args:
@@ -149,6 +155,7 @@ def _draw_bubble(draw, x, y, w, text_lines, font, bg_color, text_color, pad,
 
     return y + bubble_h + draw.scale_y(4)
 
+
 @micropython.native
 def _render_chat(view_manager):
     """Draw conversation as chat bubbles with scroll and prompt bar.
@@ -158,11 +165,12 @@ def _render_chat(view_manager):
     """
     draw = view_manager.draw
     w, h = draw.size.x, draw.size.y
-    bg  = view_manager.background_color
+    bg = view_manager.background_color
     sel = view_manager.selected_color
 
-    header_h, prompt_h, chat_y, chat_h, max_chars, font, bubble_w, pad = \
-        _chat_layout(view_manager)
+    header_h, prompt_h, chat_y, chat_h, max_chars, font, bubble_w, pad = _chat_layout(
+        view_manager
+    )
 
     global _scroll_offset, _max_scroll
 
@@ -170,17 +178,21 @@ def _render_chat(view_manager):
 
     # Header
     draw._fill_rectangle(0, 0, w, header_h, sel)
-    draw._text(pad, (header_h - font.height) // 2,
-               _mode_label, TFT_WHITE, font.size)
+    draw._text(pad, (header_h - font.height) // 2, _mode_label, TFT_WHITE, font.size)
     if _conversation:
-        draw._text(w - pad - font.width * 2, (header_h - font.height) // 2,
-                   "++" if _scroll_offset > 0 else "  ", TFT_DARKGREY, font.size)
+        draw._text(
+            w - pad - font.width * 2,
+            (header_h - font.height) // 2,
+            "++" if _scroll_offset > 0 else "  ",
+            TFT_DARKGREY,
+            font.size,
+        )
 
     # Build line list
     all_lines = []
     for msg in _conversation:
         wrapped = _wrap_text(msg["content"], max_chars)
-        is_user = (msg["role"] == "user")
+        is_user = msg["role"] == "user"
         for line in wrapped:
             all_lines.append((line, is_user))
         all_lines.append(("", None))
@@ -189,8 +201,8 @@ def _render_chat(view_manager):
         all_lines.pop()
 
     # Content height
-    line_h  = font.height + draw.scale_y(3)
-    gap_h   = pad * 2 + draw.scale_y(4)
+    line_h = font.height + draw.scale_y(3)
+    gap_h = pad * 2 + draw.scale_y(4)
     total_h = 0
     i = 0
     while i < len(all_lines):
@@ -234,9 +246,18 @@ def _render_chat(view_manager):
                 bx = w - bubble_w - pad
             else:
                 bx = pad
-            _draw_bubble(draw, bx, cur_y, bubble_w, block, font,
-                         view_manager.selected_color if is_user else TFT_DARKGREY,
-                         TFT_WHITE, pad, clip_top=chat_y)
+            _draw_bubble(
+                draw,
+                bx,
+                cur_y,
+                bubble_w,
+                block,
+                font,
+                view_manager.selected_color if is_user else TFT_DARKGREY,
+                TFT_WHITE,
+                pad,
+                clip_top=chat_y,
+            )
 
         cur_y += block_h
         i = j
@@ -253,10 +274,16 @@ def _show_thinking(view_manager):
     global _loading
     if _loading is None:
         from picoware.gui.loading import Loading
-        _loading = Loading(view_manager.draw, view_manager.foreground_color, view_manager.background_color)
+
+        _loading = Loading(
+            view_manager.draw,
+            view_manager.foreground_color,
+            view_manager.background_color,
+        )
         _loading.text = "Thinking..."
     if _loading is not None:
         _loading.animate()
+
 
 def _set_settings(view_manager):
     """Load or create the agent settings.
@@ -268,6 +295,7 @@ def _set_settings(view_manager):
     s = view_manager.storage
     if not s.exists("picoware/settings/current_agent.json"):
         from picoware.system.agent.llm import DEEPSEEK, LLM
+
         _settings = {
             "model": LLM(view_manager.storage, DEEPSEEK).model,
             "provider": DEEPSEEK,
@@ -276,6 +304,7 @@ def _set_settings(view_manager):
         _save_settings(view_manager)
     else:
         _settings = s.deserialize("picoware/settings/current_agent.json")
+
 
 def _save_settings(view_manager) -> bool:
     """Persist the current agent settings to storage.
@@ -292,8 +321,9 @@ def _save_settings(view_manager) -> bool:
     return s.serialize(_settings, "picoware/settings/current_agent.json")
 
 
-def _start_agent(view_manager, mode: int, mode_label: str,
-                 session_id: str = None) -> bool:
+def _start_agent(
+    view_manager, mode: int, mode_label: str, session_id: str = None
+) -> bool:
     """Create an agent and load or create its conversation session.
 
     Args:
@@ -328,7 +358,7 @@ def _start_agent(view_manager, mode: int, mode_label: str,
         _conversation = session.conversation
         return True
     except Exception as exc:
-        view_manager.log(f"[Agent] Failed to initialize session: {exc}")
+        view_manager.log("[Agent] Failed to initialize session: %s" % str(exc))
         return False
 
 
@@ -350,7 +380,9 @@ def _start_sessions_menu(view_manager) -> None:
             continue
         label = session_id
         try:
-            stored_session = Session.get_conversation(view_manager.storage, session_id=session_id)
+            stored_session = Session.get_conversation(
+                view_manager.storage, session_id=session_id
+            )
             for message in stored_session:
                 if message.get("role") != "user":
                     continue
@@ -364,7 +396,10 @@ def _start_sessions_menu(view_manager) -> None:
                     label = session_id + " - " + preview
                 break
         except Exception as e:
-            view_manager.log(f"[Agent] Failed to load session preview for {session_id}: {e}")
+            view_manager.log(
+                "[Agent] Failed to load session preview for %s: %s"
+                % (session_id, str(e))
+            )
         _session_labels.append(label)
 
     if _sessions_menu is not None:
@@ -420,10 +455,13 @@ def _open_session(view_manager) -> bool:
     _render_chat(view_manager)
     return True
 
+
 def _get_llm_providers() -> list:
     """Return a list of available LLM providers."""
     from picoware.system.agent.llm import LLM
+
     return LLM.providers()
+
 
 def _get_llm_models(view_manager, llm_id: int) -> list:
     """Return a list of models for the specified LLM provider.
@@ -436,7 +474,9 @@ def _get_llm_models(view_manager, llm_id: int) -> list:
         list: Available model names.
     """
     from picoware.system.agent.llm import LLM
+
     return LLM(view_manager.storage, llm_id).models
+
 
 def _start_settings_menu(view_manager):
     """Show the agent settings menu.
@@ -445,6 +485,7 @@ def _start_settings_menu(view_manager):
         view_manager (ViewManager): The view manager context.
     """
     from picoware.gui.menu import Menu
+
     global _state, _settings_menu
     _state = STATE_SETTINGS
     if _settings_menu is not None:
@@ -540,6 +581,7 @@ def _open_model_choice(view_manager):
     _choice.draw()
     _state = STATE_SETTINGS_MODEL
 
+
 def _open_thinking_choice(view_manager):
     """Open a Choice sub-view for selecting the LLM thinking level.
 
@@ -576,6 +618,7 @@ def _open_thinking_choice(view_manager):
     _choice.draw()
     _state = STATE_SETTINGS_THINKING
 
+
 def _back_to_settings_menu(view_manager):
     """Clean up the Choice sub-view and return to the settings menu.
 
@@ -608,6 +651,7 @@ def start(view_manager) -> bool:
         bool: True on success.
     """
     from picoware.system.boards import BOARD_HAS_ESP32
+
     if BOARD_HAS_ESP32 == 0:
         view_manager.freq(True)
 
@@ -673,7 +717,12 @@ def run(view_manager) -> None:
             if idx == 4:
                 _start_sessions_menu(view_manager)
                 return
-            from picoware.system.agent.agent import MODE_CHAT, MODE_APP_CREATOR, MODE_DEVICE_MANAGER
+            from picoware.system.agent.agent import (
+                MODE_CHAT,
+                MODE_APP_CREATOR,
+                MODE_DEVICE_MANAGER,
+            )
+
             if idx == 0:
                 mode = MODE_CHAT
                 mode_label = "Chat"
@@ -731,7 +780,9 @@ def run(view_manager) -> None:
             _open_session(view_manager)
         elif btn == BUTTON_D:
             if view_manager.alert("Delete session?"):
-                Session.delete_index(view_manager.storage, _sessions_menu.selected_index)
+                Session.delete_index(
+                    view_manager.storage, _sessions_menu.selected_index
+                )
                 _start_sessions_menu(view_manager)
 
     elif _state == STATE_SETTINGS_PROVIDER:
@@ -746,6 +797,7 @@ def run(view_manager) -> None:
             selected_provider = provider_ids[_choice.state]
             _settings["provider"] = selected_provider
             from picoware.system.agent.llm import LLM
+
             llm = LLM(view_manager.storage, selected_provider)
             _settings["model"] = llm.model
             _save_settings(view_manager)
@@ -797,7 +849,7 @@ def run(view_manager) -> None:
             if btn != BUTTON_CENTER:
                 kb.response = inp.button_to_char(btn)
             _state = STATE_TYPE
-            inp.reset()
+            view_manager.reset_input()
             view_manager.keyboard.run(force=True)
 
     elif _state == STATE_TYPE:
@@ -815,10 +867,12 @@ def run(view_manager) -> None:
 
         if user_text:
             if not _agent.run_session_async(_session_id, user_text):
-                _conversation.append({
-                    "role": "assistant",
-                    "content": "Error: Failed to run session asynchronously.",
-                })
+                _conversation.append(
+                    {
+                        "role": "assistant",
+                        "content": "Error: Failed to run session asynchronously.",
+                    }
+                )
                 _render_chat(view_manager)
                 return
             _state = STATE_PROCESSING
@@ -840,28 +894,31 @@ def run(view_manager) -> None:
             result = _agent.response
             if isinstance(result, dict):
                 _conversation = result["conversation"]
-                if (
-                    result["status"] != "completed"
-                    and (
-                        not _conversation
-                        or _conversation[-1].get("content") != result["message"]
-                    )
+                if result["status"] != "completed" and (
+                    not _conversation
+                    or _conversation[-1].get("content") != result["message"]
                 ):
-                    _conversation.append({
-                        "role": "assistant",
-                        "content": result["message"],
-                    })
+                    _conversation.append(
+                        {
+                            "role": "assistant",
+                            "content": result["message"],
+                        }
+                    )
             else:
                 # text-only response
-                _conversation.append({
-                    "role": "assistant",
-                    "content": str(result or "No response from agent."),
-                })
+                _conversation.append(
+                    {
+                        "role": "assistant",
+                        "content": str(result or "No response from agent."),
+                    }
+                )
         except Exception as exc:
-            _conversation.append({
-                "role": "assistant",
-                "content": "Error: " + str(exc),
-            })
+            _conversation.append(
+                {
+                    "role": "assistant",
+                    "content": "Error: " + str(exc),
+                }
+            )
         _scroll_offset = 32767
         _state = STATE_CHAT
         _render_chat(view_manager)
@@ -875,6 +932,7 @@ def stop(view_manager) -> None:
     """
     from picoware.system.boards import BOARD_HAS_ESP32
     from gc import collect
+
     global _agent, _menu, _conversation, _scroll_offset, _max_scroll
     global _settings_menu, _settings, _choice, _sessions_menu
     global _session_ids, _session_labels, _session_id
@@ -911,4 +969,3 @@ def stop(view_manager) -> None:
         view_manager.freq(False)
 
     collect()
- 

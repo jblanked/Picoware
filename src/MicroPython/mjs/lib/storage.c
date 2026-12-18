@@ -25,7 +25,7 @@ void storage_read(struct mjs *mjs)
     char *filename_copy = mjs_copy_string_arg(mjs, 0);
     const char *filename = filename_copy ? filename_copy : "";
     const size_t file_size = storage_file_size(filename);
-    char *buffer = (char *)m_malloc(file_size);
+    char *buffer = (char *)m_malloc_maybe(file_size);
     if (buffer == NULL)
     {
         mjs_prepend_errorf(mjs, MJS_OUT_OF_MEMORY, "Failed to allocate buffer for file read");
@@ -51,7 +51,7 @@ void storage_read_chunk(struct mjs *mjs)
     const char *filename = filename_copy ? filename_copy : "";
     const size_t offset = (size_t)mjs_get_int(mjs, mjs_arg(mjs, 1));
     const size_t chunk_size = (size_t)mjs_get_int(mjs, mjs_arg(mjs, 2));
-    char *buffer = (char *)m_malloc(chunk_size);
+    char *buffer = (char *)m_malloc_maybe(chunk_size);
     if (buffer == NULL)
     {
         mjs_prepend_errorf(mjs, MJS_OUT_OF_MEMORY, "Failed to allocate buffer for file read");

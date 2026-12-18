@@ -171,6 +171,8 @@ bool http_get_websocket_response(char *buffer, size_t buffer_size)
 
     const char *response_str = mp_obj_str_get_str(last_received);
     snprintf(buffer, buffer_size, "%s", response_str);
+    mp_obj_t clear_method = mp_load_attr(websocket_mp_instance, MP_QSTR_clear);
+    mp_call_function_0(clear_method);
     nlr_pop();
     return true;
 }

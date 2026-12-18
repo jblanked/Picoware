@@ -158,8 +158,7 @@ def run(view_manager) -> None:
                     _system.draw()
                     break
         elif _system_index == 6:
-            inp = view_manager.input_manager
-            inp.reset()
+            view_manager.reset_input()
             view_manager.active = False
 
 

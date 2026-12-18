@@ -1,9 +1,11 @@
 """Custom - External Picoware applications."""
+
 from picoware.system.decorator import storage_required
 
 _applications = None
 _applications_index = 0
 _app_loader = None
+
 
 @storage_required
 def start(view_manager) -> bool:
@@ -55,7 +57,6 @@ def run(view_manager) -> None:
     Args:
         view_manager (ViewManager): The view manager context.
     """
-    from picoware.system.view import View
     from picoware.system.buttons import (
         BUTTON_BACK,
         BUTTON_UP,
@@ -85,33 +86,11 @@ def run(view_manager) -> None:
         # Get the selected app name
         selected_app = _applications.current_item
 
-        if selected_app and _app_loader:
-            # Try to load the apps
-            app_module = _app_loader.load_app(selected_app)
-            if app_module is None:
-                view_manager.alert(f'Failed to load: {_app_loader.error}')
-                _applications.draw()
-                return
-            # Create a view for the app and switch to it
-            app_view_name = f"app_{selected_app}"
-            from utime import ticks_ms
-
-            start_time = ticks_ms()
-
-            # Check if view already exists
-            if view_manager.get_view(app_view_name) is None:
-                app_view = View(
-                    app_view_name, app_module.run, app_module.start, app_module.stop
-                )
-                view_manager.log(
-                    f"[Applications]: Created view for app {selected_app} after {ticks_ms() - start_time} ms"
-                )
-                view_manager.add(app_view)
-
-            view_manager.switch_to(app_view_name)
-            view_manager.log(
-                f'[Applications]: Switched to view for app "{selected_app}" after {ticks_ms() - start_time} ms'
-            )
+        if selected_app and not view_manager.create_view(
+            "picoware/apps/%s" % selected_app
+        ):
+            view_manager.alert("Failed to load: %s" % selected_app)
+            _applications.draw()
 
 
 def stop(view_manager) -> None:

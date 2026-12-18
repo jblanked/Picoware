@@ -4778,7 +4778,6 @@ static int x_printf(int etype)
 #if defined(CC_FULLY_SUPPORTED)
     int *sp;
     asm volatile("mov %0, sp \n" : "=r"(sp));
-    sp += 2;
     return printf_sprintf(etype, 1, sp);
 #else
     (void)etype;
@@ -4791,7 +4790,6 @@ static int x_sprintf(int etype)
 #if defined(CC_FULLY_SUPPORTED)
     int *sp;
     asm volatile("mov %0, sp \n" : "=r"(sp));
-    sp += 2;
     return printf_sprintf(etype, 0, sp);
 #else
     (void)etype;

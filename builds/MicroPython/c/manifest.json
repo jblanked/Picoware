@@ -22,5 +22,13 @@
             "picoware/c/storage.c"
         ],
         "version": "1.0"
+    },
+    {
+        "title": "Fire Effect",
+        "description": "A fire effect screensaver",
+        "file_structure": [
+            "picoware/c/fire-effect.c"
+        ],
+        "version": "1.0"
     }
 ]

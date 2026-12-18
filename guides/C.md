@@ -32,6 +32,30 @@ Open `Library` → `Applications` → `C`. Put `.c` files in `picoware/c/` on th
 
 Every program must define `int main()` — it is the entry point, and its return value becomes the result of `run()`/`exec()`. User-defined helper functions are allowed.
 
+Local variable names cannot be reused within the same function. All locals of a function share one scope — blocks do not create new scopes — so declaring the same name twice in one function is a compile error. This also applies to `for` loop variables shadowing an outer local:
+
+```c
+int test()
+{
+    int x = 0;
+    int y = x + 1;
+    while(y < 100) y++;
+    for(int x = 0; x < y; x++)   // error: 'x' already declared in test()
+    {
+        int z = y - x;
+    }
+    return x;
+}
+
+int main()
+{
+    test();
+    return 0;
+}
+```
+
+Rename the inner variable instead (e.g. `x2`). Reusing the same local names in different functions is fine — locals are released when each function's body ends.
+
 Supported by the compiler:
 
 - Types: integer, float, char, pointer (hex literals like `0xFFFF` work)

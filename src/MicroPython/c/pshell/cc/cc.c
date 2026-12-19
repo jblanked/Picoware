@@ -3417,19 +3417,15 @@ static void emit_syscall(int n, int np)
     int stack_parms = nparm > 4 ? nparm - 4 : 0;
     int stack_padding = stack_parms & 1;
     int via_r12 = 0;
-    if (IS_PRINTF(p))
+    if (IS_PRINTF(p) || IS_SPRINTF(p))
     {
         emit_load_immediate(0, np);
         if (!ofn)
-            emit_load_long_imm(3, (int)x_printf, 0);
-        else
-            emit_load_long_imm(3, n, 1);
-    }
-    else if (IS_SPRINTF(p))
-    {
-        emit_load_immediate(0, np);
-        if (!ofn)
-            emit_load_long_imm(3, (int)x_sprintf, 0);
+#ifdef PICOWARE_DESKTOP_UNICORN
+            emit_load_long_imm(3, DESKTOP_C_EXTERN + 2 * n + 1, 0);
+#else
+            emit_load_long_imm(3, (int)p->extrn, 0);
+#endif
         else
             emit_load_long_imm(3, n, 1);
 #if PICO_RP2350

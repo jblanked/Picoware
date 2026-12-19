@@ -1360,6 +1360,36 @@ def _run_c_parity_check(opts):
             """
             result = engine.run(source)
             assert result == 0, ("C input check failed", result)
+
+            result = engine.run("""
+                int main() {
+                    int start = time_ms();
+                    delay_ms(10);
+                    if (time_ms() - start < 9) return 1;
+                    char *buf = (char *)malloc(64);
+                    if (!buf) return 2;
+                    int n = sprintf(buf, "%s %04d %.1f %% %c", "test", 42, 1.5, 'Z');
+                    if (n != 17) return 3;
+                    lcd_text(0, 0, buf, 0xFFFF);
+                    if (printf("%s", buf) != n) return 4;
+                    if (sprintf(buf, "%n", &n) != -1 || n != 17) return 5;
+                    free(buf);
+                    return 0;
+                }
+            """)
+            assert result == 0, ("C timing/formatting check failed", result)
+            assert "test 0042 1.5 % Z" in sim_runtime._recent_text
+
+            # Both examples finish their current frame after reading Back.
+            frames = sim_runtime.frame_count
+            sim_runtime.push_key(8)
+            assert engine.exec("picoware/c/fps.c") == 0
+            assert sim_runtime.frame_count == frames + 1
+            text = sim_runtime._recent_text[-1]
+            assert text.startswith("Frames per second ") and float(text.split()[-1]) >= 0
+            sim_runtime.push_key(8)
+            assert engine.exec("picoware/c/fire-effect.c") == 0
+            assert any(display._buffer)
         finally:
             keyboard.deinit()
 
@@ -1377,7 +1407,7 @@ def _run_c_parity_check(opts):
         sim_runtime.root = old_root
         sim_runtime.sd_root = old_sd
         gc.collect()
-    print("[sim-check:ok] C return values, LCD, input, delay, SD write and readback")
+    print("[sim-check:ok] C return values, LCD, input, timing, formatting, FPS, fire and SD readback")
 
 
 def _run_ir_parity_check():
@@ -2579,7 +2609,6 @@ def _run_gpio_buttons_check():
         boards.BOARD_ID = picoware_boards.BOARD_ID
         sim_runtime.headless = True
         picoware_boards.BOARD_HAS_TOUCH = 1
-        gpio_buttons.init()
         inp = input_module.Input()
         assert inp.point == (0, 0)
         for _ in range(2):
@@ -2590,6 +2619,33 @@ def _run_gpio_buttons_check():
             assert inp.point == (205, 251)
             sim_runtime.clear_touch()
             assert inp.button == buttons.BUTTON_NONE and inp.point == (0, 0)
+        # Check the S3 repeat boundary without depending on host scheduling.
+        old_ticks = sim_runtime._ticks_ms
+        try:
+            now = 1000
+            sim_runtime._ticks_ms = lambda: now
+            sim_runtime.set_touch_point(205, 60, notify=False)
+            sim_runtime._keys = [8, 13]
+            assert gpio_buttons.key_available()
+            assert inp.button == buttons.BUTTON_BACK and inp.point == (0, 0)
+            assert inp.button == buttons.BUTTON_CENTER and inp.point == (0, 0)
+            assert inp.button == buttons.BUTTON_UP
+            now += 99
+            assert inp.button == buttons.BUTTON_NONE
+            sim_runtime.set_touch_point(205, 442, notify=False)
+            now += 1
+            assert inp.button == buttons.BUTTON_DOWN
+            assert inp.button == buttons.BUTTON_NONE
+            now += 100
+            assert inp.button == buttons.BUTTON_DOWN
+            sim_runtime.clear_touch()
+            assert inp.button == buttons.BUTTON_NONE
+            sim_runtime.set_touch_point(205, 60, notify=False)
+            assert inp.button == buttons.BUTTON_UP
+            sim_runtime.clear_touch()
+            assert inp.button == buttons.BUTTON_NONE
+        finally:
+            sim_runtime._ticks_ms = old_ticks
         keyboard = Keyboard(Draw(), _KeyboardManagerProbe(inp))
         assert keyboard.input_manager is inp
 
@@ -2670,7 +2726,7 @@ def _run_gpio_buttons_check():
         sim_runtime._keys = original_keys
         sim_runtime.set_touch_point(*original_touch, original_gesture, False)
     print(
-        "[sim-check:ok] Waveshare Input GPIO polling, touch press/hold/release, and mixed keys"
+        "[sim-check:ok] Waveshare S3 GPIO priority, 100 ms touch repeat, release and mixed keys"
     )
 
 

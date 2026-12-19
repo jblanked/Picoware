@@ -6,6 +6,7 @@
 #include "py/runtime.h"
 #include <unicorn/unicorn.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <limits.h>
@@ -22,6 +23,7 @@ typedef struct allocation {
 typedef struct {
     uc_engine *cpu;
     uint8_t *ram;
+    char *output;
     uint32_t base;
     uint32_t heap_start;
     allocation_t *allocations;
@@ -186,6 +188,85 @@ static bool sd_path_allowed(const char *path, bool write)
     return true;
 }
 
+// PShell leaves variadic arguments on the Thumb stack, last argument first.
+// R0 encodes the count in bits 0..4 and a float mask starting at bit 10.
+// Translate one conversion at a time so libc never receives guest pointers
+// or an unchecked format. Stage output separately from guest strings.
+static int guest_format(guest_t *g, uint32_t types, bool to_string)
+{
+    unsigned count = types & 31;
+    uint32_t args[31];
+    if (count < (to_string ? 2u : 1u))
+        return -1;
+    check_cpu(uc_mem_read(g->cpu, reg_read(g, UC_ARM_REG_SP), args, count * sizeof(*args)));
+    uint32_t dest = to_string ? args[--count] : 0;
+    const char *fmt = guest_string(g, args[--count]);
+    if (!g->output) {
+        g->output = malloc(RAM_SIZE);
+        if (!g->output)
+            return -1;
+    }
+    size_t used = 0;
+    while (*fmt) {
+        if (used == RAM_SIZE - 1)
+            return -1;
+        if (*fmt != '%' || fmt[1] == '%') {
+            if (*fmt == '%')
+                ++fmt;
+            g->output[used++] = *fmt++;
+            continue;
+        }
+
+        // Accept fixed width and precision, with bounded formatting work.
+        const char *start = fmt++;
+        fmt += strspn(fmt, "-+ #0");
+        size_t width = strspn(fmt, "0123456789");
+        if (width > 5)
+            return -1;
+        fmt += width;
+        if (*fmt == '.') {
+            size_t precision = strspn(++fmt, "0123456789");
+            if (precision > 5)
+                return -1;
+            fmt += precision;
+        }
+        char spec[32];
+        if (!*fmt || !count || (size_t)(fmt - start) > sizeof(spec) - 2)
+            return -1;
+        char conversion = *fmt++;
+        memcpy(spec, start, fmt - start);
+        spec[fmt - start] = 0;
+        uint32_t value = args[--count];
+        bool is_float = ((types >> 10) >> count) & 1;
+        char *out = g->output + used;
+        size_t remaining = RAM_SIZE - used;
+        int n;
+        if (is_float && strchr("aAeEfFgG", conversion))
+            n = snprintf(out, remaining, spec, (double)((float_word_t){.bits = value}).f);
+        else if (is_float)
+            return -1;
+        else if (conversion == 's')
+            n = snprintf(out, remaining, spec, guest_string(g, value));
+        else if (strchr("dic", conversion))
+            n = snprintf(out, remaining, spec, (int32_t)value);
+        else if (strchr("uoxX", conversion))
+            n = snprintf(out, remaining, spec, value);
+        else
+            return -1;
+        if (n < 0 || (size_t)n >= remaining)
+            return -1;
+        used += n;
+    }
+    g->output[used] = 0;
+    if (to_string)
+        memcpy(guest_ptr(g, dest, used + 1), g->output, used + 1);
+    else {
+        fwrite(g->output, 1, used, stdout);
+        fflush(stdout);
+    }
+    return used;
+}
+
 static uint32_t call_external(guest_t *g, unsigned index)
 {
     unsigned argc;
@@ -200,6 +281,10 @@ static uint32_t call_external(guest_t *g, unsigned index)
 
         // The table in cc_extrns.h supplies the names and argument counts.
 #define IS(fn) (strcmp(name, #fn) == 0)
+    if (IS(time_ms))
+        return c_mp_time_ms();
+    if (IS(printf) || IS(sprintf))
+        return guest_format(g, a[0], IS(sprintf));
     if (IS(delay_ms)) {
         if ((int32_t)a[0] > 0)
             c_mp_delay_ms((int32_t)a[0]);
@@ -376,6 +461,7 @@ int desktop_c_execute(const void *image, size_t size, uint32_t entry, int argc, 
         uc_close(guest->cpu);
     while (guest->allocations)
         guest_free(guest, guest->allocations->start);
+    free(guest->output);
     free(guest);
     return result;
 }

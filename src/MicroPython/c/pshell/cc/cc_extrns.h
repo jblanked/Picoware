@@ -33,7 +33,13 @@
     {"malloc", 1, stdlib_defines, wrap_malloc, 0},
     {"memcpy", 3, stdlib_defines, memcpy, 0},
     {"memset", 3, stdlib_defines, memset, 0},
+#ifdef PICOWARE_DESKTOP_UNICORN
+    {"printf", 1, stdio_defines, x_printf, 0},
+#endif
     {"sinf", 1 | (1 << 5) | (1 << 10), math_defines, c_mp_sinf, 1},
+#ifdef PICOWARE_DESKTOP_UNICORN
+    {"sprintf", 1, stdio_defines, x_sprintf, 0},
+#endif
     {"sqrt", 1 | (1 << 5) | (1 << 10), math_defines, sqrt, 1},
 #ifdef DESKTOP
     {"storage_file_read", 3, lib_defines, storage_file_read, 0},

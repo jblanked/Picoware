@@ -68,7 +68,7 @@ def read():
             import gpio_buttons
             key = gpio_buttons.get_key()
             if key:
-                _touch_sample = (0, 0, 0, False)
+                _touch_sample = None  # GPIO took priority, no new touch sample.
                 return key
         x, y = sim_runtime.touch_point()
         gesture_board = picoware_boards.BOARD_ID == picoware_boards.BOARD_WAVESHARE_1_28_RP2350

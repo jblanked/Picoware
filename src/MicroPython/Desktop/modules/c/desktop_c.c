@@ -1,5 +1,8 @@
 // Execute the firmware compiler's Thumb output. Only guest offsets cross the
 // emulated ABI; display and storage calls use the existing Desktop bridges.
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include "desktop_c.h"
 #include "desktop_bridge.h"
 #include "../../../c/pshell/cc/cc.h"
@@ -188,6 +191,28 @@ static bool sd_path_allowed(const char *path, bool write)
     return true;
 }
 
+// A '*' consumes an integer before the value. Bound both literal and
+// dynamic fields before asking libc to pad or convert a float.
+static bool format_field(const char **fmt, const uint32_t *args, unsigned *count,
+                         uint32_t floats, int *field)
+{
+    if (**fmt == '*') {
+        if (!*count || ((floats >> (*count - 1)) & 1))
+            return false;
+        ++*fmt;
+        *field = (int32_t)args[--*count];
+        return *field >= -99999 && *field <= 99999;
+    }
+    *field = 0;
+    while (**fmt >= '0' && **fmt <= '9') {
+        *field = *field * 10 + (**fmt - '0');
+        ++*fmt;
+        if (*field > 99999)
+            return false;
+    }
+    return true;
+}
+
 // PShell leaves variadic arguments on the Thumb stack, last argument first.
 // R0 encodes the count in bits 0..4 and a float mask starting at bit 10.
 // Translate one conversion at a time so libc never receives guest pointers
@@ -217,44 +242,63 @@ static int guest_format(guest_t *g, uint32_t types, bool to_string)
             continue;
         }
 
-        // Accept fixed width and precision, with bounded formatting work.
         const char *start = fmt++;
         fmt += strspn(fmt, "-+ #0");
-        size_t width = strspn(fmt, "0123456789");
-        if (width > 5)
-            return -1;
-        fmt += width;
-        if (*fmt == '.') {
-            size_t precision = strspn(++fmt, "0123456789");
-            if (precision > 5)
-                return -1;
-            fmt += precision;
-        }
+        size_t prefix = fmt - start;
         char spec[32];
-        if (!*fmt || !count || (size_t)(fmt - start) > sizeof(spec) - 2)
+        int width, precision = -1;
+        uint32_t floats = types >> 10;
+        if (prefix > sizeof(spec) - 5 || !format_field(&fmt, args, &count, floats, &width))
+            return -1;
+        if (*fmt == '.') {
+            ++fmt;
+            if (!format_field(&fmt, args, &count, floats, &precision))
+                return -1;
+            if (precision < 0)
+                precision = 0; // Pico SDK clamps negative dynamic precision.
+        }
+        // A guest long is one 32-bit word, even on a 64-bit host.
+        bool long_arg = *fmt == 'l';
+        if (long_arg)
+            ++fmt;
+        if (!*fmt || !count)
             return -1;
         char conversion = *fmt++;
-        memcpy(spec, start, fmt - start);
-        spec[fmt - start] = 0;
+        if (long_arg && !strchr("diuoxXaAeEfFgG", conversion))
+            return -1;
+        memcpy(spec, start, prefix);
+        memcpy(spec + prefix, "*.*", 3);
+        spec[prefix + 3] = conversion;
+        spec[prefix + 4] = 0;
         uint32_t value = args[--count];
-        bool is_float = ((types >> 10) >> count) & 1;
-        char *out = g->output + used;
-        size_t remaining = RAM_SIZE - used;
+        bool is_float = (floats >> count) & 1;
+        // MicroPython overrides snprintf and does not parse '*' widths.
+        // Use libc for a single bounded conversion, then stage the bytes.
+        char *part;
         int n;
         if (is_float && strchr("aAeEfFgG", conversion))
-            n = snprintf(out, remaining, spec, (double)((float_word_t){.bits = value}).f);
+            n = asprintf(&part, spec, width, precision, (double)((float_word_t){.bits = value}).f);
         else if (is_float)
             return -1;
+        else if (conversion == 'p')
+            // Pico prints the guest address as eight uppercase hex digits.
+            n = asprintf(&part, "%08X", value);
         else if (conversion == 's')
-            n = snprintf(out, remaining, spec, guest_string(g, value));
+            n = asprintf(&part, spec, width, precision, guest_string(g, value));
         else if (strchr("dic", conversion))
-            n = snprintf(out, remaining, spec, (int32_t)value);
+            n = asprintf(&part, spec, width, precision, (int32_t)value);
         else if (strchr("uoxX", conversion))
-            n = snprintf(out, remaining, spec, value);
+            n = asprintf(&part, spec, width, precision, value);
         else
             return -1;
-        if (n < 0 || (size_t)n >= remaining)
+        if (n < 0)
             return -1;
+        if ((size_t)n >= RAM_SIZE - used) {
+            free(part);
+            return -1;
+        }
+        memcpy(g->output + used, part, n);
+        free(part);
         used += n;
     }
     g->output[used] = 0;

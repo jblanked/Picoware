@@ -1373,12 +1373,19 @@ def _run_c_parity_check(opts):
                     lcd_text(0, 0, buf, 0xFFFF);
                     if (printf("%s", buf) != n) return 4;
                     if (sprintf(buf, "%n", &n) != -1 || n != 17) return 5;
+                    n = sprintf(buf, "%.*f|%*d|%ld|%p", 2, 1.25, -4, 42, -7, (char *)0x12AB);
+                    if (n != 21) return 6;
+                    lcd_text(0, 0, buf, 0xFFFF);
+                    if (sprintf(buf, "%*.*f", 6, 2, 1.25) != 6) return 7;
+                    if (sprintf(buf, "%*d", 100000, 1) != -1) return 8;
+                    if (sprintf(buf, "%.*f", 1.5, 1.25) != -1) return 9;
                     free(buf);
                     return 0;
                 }
             """)
             assert result == 0, ("C timing/formatting check failed", result)
             assert "test 0042 1.5 % Z" in sim_runtime._recent_text
+            assert "1.25|42  |-7|000012AB" in sim_runtime._recent_text
 
             # Both examples finish their current frame after reading Back.
             frames = sim_runtime.frame_count
@@ -2619,6 +2626,26 @@ def _run_gpio_buttons_check():
             assert inp.point == (205, 251)
             sim_runtime.clear_touch()
             assert inp.button == buttons.BUTTON_NONE and inp.point == (0, 0)
+        # Exercise the SDL event parser, including held-key release.
+        saved_held = sim_runtime._held_keys, sim_runtime._held_key_order
+        saved_record = sim_runtime.record_path
+        try:
+            sim_runtime._held_keys, sim_runtime._held_key_order = {}, []
+            sim_runtime.record_path = ""
+            for code, expected in ((8, buttons.BUTTON_BACK), (13, buttons.BUTTON_CENTER)):
+                events = "down %d 0\ndown %d 1\nup %d 0\n" % (code, code, code)
+                sim_runtime._apply_viewer_keys(events)
+                assert inp.button == expected and inp.button == buttons.BUTTON_NONE
+                assert not sim_runtime.is_key_held(code)
+                picoware_boards.BOARD_ID = picoware_boards.BOARD_WAVESHARE_C6_2_06
+                sim_runtime._apply_viewer_keys(events)
+                assert inp.button == expected and inp.button == expected
+                picoware_boards.BOARD_ID = picoware_boards.BOARD_WAVESHARE_2_06
+        finally:
+            picoware_boards.BOARD_ID = picoware_boards.BOARD_WAVESHARE_2_06
+            sim_runtime._held_keys, sim_runtime._held_key_order = saved_held
+            sim_runtime.record_path = saved_record
+
         # Check the S3 repeat boundary without depending on host scheduling.
         old_ticks = sim_runtime._ticks_ms
         try:
@@ -2630,6 +2657,11 @@ def _run_gpio_buttons_check():
             assert inp.button == buttons.BUTTON_BACK and inp.point == (0, 0)
             assert inp.button == buttons.BUTTON_CENTER and inp.point == (0, 0)
             assert inp.button == buttons.BUTTON_UP
+            sim_runtime.push_key(8)
+            assert inp.button == buttons.BUTTON_BACK
+            assert inp.point == (205, 60)
+            sim_runtime.push_key(13)
+            assert inp.button == buttons.BUTTON_CENTER and inp.point == (0, 0)
             now += 99
             assert inp.button == buttons.BUTTON_NONE
             sim_runtime.set_touch_point(205, 442, notify=False)

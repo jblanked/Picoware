@@ -53,6 +53,9 @@
 #ifdef PICOWARE_DESKTOP_UNICORN
 #include "desktop_c.h"
 #endif
+#if defined(ESP_PLATFORM)
+#include "thumb_interp.h"
+#endif
 
 // for compiler debug only,
 // limited and not for normal use
@@ -536,6 +539,32 @@ const char *desktop_c_extern(unsigned index, unsigned *argc)
         return NULL;
     *argc = externs[index].etype & 31;
     return externs[index].name;
+}
+#endif
+
+#if defined(ESP_PLATFORM)
+// Layout-compatible view of externs[] for the Thumb interpreter.
+unsigned cc_extern_count(void)
+{
+    return sizeof(externs) / sizeof(externs[0]);
+}
+
+const struct cc_extern_entry *cc_externs(void)
+{
+    static struct cc_extern_entry entries[sizeof(externs) / sizeof(externs[0])];
+    static int init;
+    if (!init)
+    {
+        for (unsigned i = 0; i < sizeof(externs) / sizeof(externs[0]); i++)
+        {
+            entries[i].name = externs[i].name;
+            entries[i].etype = externs[i].etype;
+            entries[i].extrn = externs[i].extrn;
+            entries[i].ret_float = externs[i].ret_float;
+        }
+        init = 1;
+    }
+    return entries;
 }
 #endif
 
@@ -3027,6 +3056,8 @@ static void emit_fop(int n)
     if (!ofn) // if exe output emit negative external function index
 #ifdef PICOWARE_DESKTOP_UNICORN
         emit_load_long_imm(3, DESKTOP_C_FLOAT + 2 * n + 1, 0);
+#elif defined(ESP_PLATFORM)
+        emit_load_long_imm(3, CC_THUMB_FLOAT + 2 * n + 1, 0);
 #else
         emit_load_long_imm(3, (int)fops[n], 0);
 #endif
@@ -3420,18 +3451,32 @@ static void emit_syscall(int n, int np)
     if (IS_PRINTF(p))
     {
         emit_load_immediate(0, np);
+#if defined(ESP_PLATFORM)
+        if (!ofn)
+            emit_load_long_imm(3, CC_THUMB_EXTERN + 2 * n + 1, 0);
+        else
+            emit_load_long_imm(3, n, 1);
+#elif !defined(ESP_PLATFORM)
         if (!ofn)
             emit_load_long_imm(3, (int)x_printf, 0);
         else
             emit_load_long_imm(3, n, 1);
+#endif
     }
     else if (IS_SPRINTF(p))
     {
         emit_load_immediate(0, np);
+#if defined(ESP_PLATFORM)
+        if (!ofn)
+            emit_load_long_imm(3, CC_THUMB_EXTERN + 2 * n + 1, 0);
+        else
+            emit_load_long_imm(3, n, 1);
+#elif !defined(ESP_PLATFORM)
         if (!ofn)
             emit_load_long_imm(3, (int)x_sprintf, 0);
         else
             emit_load_long_imm(3, n, 1);
+#endif
 #if PICO_RP2350
     }
     else if (IS_SQRTF(p))
@@ -3447,6 +3492,8 @@ static void emit_syscall(int n, int np)
         if (!ofn)
 #ifdef PICOWARE_DESKTOP_UNICORN
             emit_load_long_imm(3, DESKTOP_C_EXTERN + 2 * n + 1, 0);
+#elif defined(ESP_PLATFORM)
+            emit_load_long_imm(3, CC_THUMB_EXTERN + 2 * n + 1, 0);
 #else
             emit_load_long_imm(3, (int)p->extrn, 1);
 #endif
@@ -5382,6 +5429,8 @@ int cc(int mode, int argc, char **argv)
                  : "r0", "r1", "r2", "r3");
 #elif defined(PICOWARE_DESKTOP_UNICORN)
     rslt = desktop_c_execute(CC_PROGRAM_BASE, TEXT_BYTES + DATA_BYTES, exe.entry, argc, argv);
+#elif defined(ESP_PLATFORM)
+    rslt = cc_thumb_execute(CC_PROGRAM_BASE, TEXT_BYTES + DATA_BYTES, exe.entry, argc, argv);
 #elif defined(DESKTOP)
     run_fatal("Desktop C execution is unavailable on this build");
 #else

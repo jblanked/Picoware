@@ -19,9 +19,12 @@
 #elif defined(PICOCALC_ESP32_P4)
 #include "../PicoCalc/sd/storage.h"
 #define C_STORAGE_ENABLED
+#elif defined(WAVESHARE_2_06) && !defined(WAVESHARE_C6_2_06)
+#include "../Waveshare/ESP32S3-Touch-LCD-2.06/sd/storage.h"
+#define C_STORAGE_ENABLED
 #elif defined(POOM)
 #include "../Poom/sd/storage.h"
-#elif !defined(DESKTOP) && !defined(WAVESHARE_1_28) && !defined(WAVESHARE_1_69) && !defined(WAVESHARE_2_06) && !defined(WAVESHARE_C6_2_06)
+#elif !defined(WAVESHARE_1_28) && !defined(WAVESHARE_1_69) && !defined(WAVESHARE_C6_2_06)
 #include "../sd/storage.h"
 #include "../sd/fat32.h"
 #define C_STORAGE_ENABLED

@@ -30,6 +30,17 @@ enum cc_arithmetic_helper
     aeabi_fcmpge,
 };
 
+struct cc_extern_entry
+{
+    const char *name;
+    int etype;
+    const void *extrn;
+    int ret_float;
+};
+
+unsigned cc_extern_count(void);
+const struct cc_extern_entry *cc_externs(void);
+
 int cc(int mode, int argc, char *argv[]);
 int cc_run_source(const char *source, size_t len);
 

@@ -33,9 +33,11 @@
     {"malloc", 1, stdlib_defines, wrap_malloc, 0},
     {"memcpy", 3, stdlib_defines, memcpy, 0},
     {"memset", 3, stdlib_defines, memset, 0},
+    {"printf", 1, stdio_defines, x_printf, 0},
     {"sinf", 1 | (1 << 5) | (1 << 10), math_defines, c_mp_sinf, 1},
+    {"sprintf", 1, stdio_defines, x_sprintf, 0},
     {"sqrt", 1 | (1 << 5) | (1 << 10), math_defines, sqrt, 1},
-#ifdef DESKTOP
+#if defined(DESKTOP) || defined(C_STORAGE_ENABLED)
     {"storage_file_read", 3, lib_defines, storage_file_read, 0},
     {"storage_file_size", 1, lib_defines, storage_file_size, 0},
     {"storage_file_write", 3, lib_defines, storage_file_write, 0},

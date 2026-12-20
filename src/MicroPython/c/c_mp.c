@@ -83,7 +83,6 @@ static int c_mp_run_source(const void *source, size_t length)
 
     cc_program_space = NULL;
     m_free(space);
-    gc_collect();
     return result;
 }
 

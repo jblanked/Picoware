@@ -120,7 +120,7 @@ Output: `sprintf`, `putchar`, `getchar`, `getchar_timeout_us` (UART console).
 
 On Pico builds (RP2040/RM2040, RP2350/RM2350), the full Raspberry Pi Pico SDK surface is available through named function groups — GPIO (`gpio_init`, `gpio_set_dir`, `gpio_put`, IRQs …), I2C, SPI, UART, PWM, ADC, IRQ, and clocks (`KHZ`/`MHZ`, `clock_configure`). Constants such as `GPIO_FUNC_UART`, `PWM_CHAN_A`, `TIMER0_IRQ_0`, and instances `i2c0`, `spi1`, `uart0` are provided.
 
-ESP32 and desktop builds compile a smaller set: display, input, delay, math, memory, and file I/O only.
+ESP32 and desktop builds compile a smaller set: display, input, delay, math, memory, and file I/O only. On ESP32, compiled programs run on a Thumb-16 interpreter (`thumb_interp.c`) rather than native code, so the same integer, float, and loop constructs work as on Pico builds.
 
 ## Example
 

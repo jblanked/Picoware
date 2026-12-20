@@ -18,6 +18,7 @@ target_sources(usermod_c INTERFACE
 if(ESP_PLATFORM)
 target_sources(usermod_c INTERFACE
 	${CMAKE_CURRENT_LIST_DIR}/pshell/cc/cc_printf_desktop.c
+	${CMAKE_CURRENT_LIST_DIR}/pshell/cc/thumb_interp.c
 )
 else()
 target_sources(usermod_c INTERFACE

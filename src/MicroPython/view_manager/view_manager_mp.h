@@ -56,6 +56,7 @@ extern "C"
 
     mp_obj_t view_manager_mp_clear(mp_obj_t self_in);
     mp_obj_t view_manager_mp_clear_stack(mp_obj_t self_in);
+    mp_obj_t view_manager_mp_collect(mp_obj_t self_in);
     mp_obj_t view_manager_mp_get_view(mp_obj_t self_in, mp_obj_t view_name);
 
 #ifdef __cplusplus

@@ -810,6 +810,7 @@ Supported DuckyScript commands: `DELAY`, `DEFAULT_DELAY`, `STRING_DELAY`, `STRIN
     - `back(remove_current_view=True, should_clear=True, should_start=True)`: Navigate to the previous view in the stack.
     - `clear()`: Fill the screen with the background color and swap.
     - `clear_stack()`: Empty the navigation stack.
+    - `collect()`: Trigger garbage collection.
     - `freq(use_default=False, frequency=None)`: Set the CPU clock frequency. Uses board-appropriate defaults if no value is given. Returns the set frequency.
     - `get_view(view_name)`: Returns the `View` with the given name, or None.
     - `log(message, log_type=3)`: Append a message to the log. Returns True on success.

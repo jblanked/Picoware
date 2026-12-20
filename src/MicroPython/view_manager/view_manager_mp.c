@@ -1,5 +1,6 @@
 #include "view_manager_mp.h"
 #include "../lcd/lcd_config.h"
+#include "py/gc.h"
 #include LCD_INCLUDE
 
 mp_obj_t view_manager_global = MP_OBJ_NULL;
@@ -259,6 +260,13 @@ mp_obj_t view_manager_mp_clear_stack(mp_obj_t self_in)
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(view_manager_mp_clear_stack_obj, view_manager_mp_clear_stack);
 
+mp_obj_t view_manager_mp_collect(mp_obj_t self_in)
+{
+    gc_collect();
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(view_manager_mp_collect_obj, view_manager_mp_collect);
+
 mp_obj_t view_manager_mp_get_view(mp_obj_t self_in, mp_obj_t view_name)
 {
     view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
@@ -296,6 +304,7 @@ static const mp_rom_map_elem_t view_manager_mp_locals_dict_table[] = {
     //
     {MP_ROM_QSTR(MP_QSTR_clear), MP_ROM_PTR(&view_manager_mp_clear_obj)},
     {MP_ROM_QSTR(MP_QSTR_clear_stack), MP_ROM_PTR(&view_manager_mp_clear_stack_obj)},
+    {MP_ROM_QSTR(MP_QSTR_collect), MP_ROM_PTR(&view_manager_mp_collect_obj)},
     {MP_ROM_QSTR(MP_QSTR_get_view), MP_ROM_PTR(&view_manager_mp_get_view_obj)},
 };
 static MP_DEFINE_CONST_DICT(view_manager_mp_locals_dict, view_manager_mp_locals_dict_table);

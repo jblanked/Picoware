@@ -92,6 +92,7 @@ mp_obj_t c_mp_run(mp_obj_t self_in, mp_obj_t source)
     mp_buffer_info_t bufinfo;
     if (!mp_get_buffer(source, &bufinfo, MP_BUFFER_READ))
         mp_raise_TypeError(MP_ERROR_TEXT("expected a string or bytes"));
+    gc_collect();
     return mp_obj_new_int(c_mp_run_source(bufinfo.buf, bufinfo.len));
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(c_mp_run_obj, c_mp_run);
@@ -109,7 +110,7 @@ mp_obj_t c_mp_exec(mp_obj_t self_in, mp_obj_t path)
         mp_raise_msg(&mp_type_ValueError, MP_ERROR_TEXT("source file is too large"));
     if (size == 0)
         mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("file not found"));
-
+    gc_collect();
     char *source = m_new(char, size);
     size_t bytes_read = storage_file_read(filename, source, size);
     if (bytes_read != size)

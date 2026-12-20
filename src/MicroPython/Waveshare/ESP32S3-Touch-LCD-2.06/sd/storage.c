@@ -17,7 +17,7 @@ static bool storage_ensure_mounted(void)
     return sdcard_is_mounted() || sdcard_mount() == ESP_OK;
 }
 
-static bool storage_build_path(const char *filename, char *path, size_t path_size)
+bool storage_resolve_path(const char *filename, char *path, size_t path_size)
 {
     int written = 0;
 
@@ -40,6 +40,11 @@ static bool storage_build_path(const char *filename, char *path, size_t path_siz
     }
 
     return written > 0 && (size_t)written < path_size;
+}
+
+static bool storage_build_path(const char *filename, char *path, size_t path_size)
+{
+    return storage_resolve_path(filename, path, path_size);
 }
 
 static bool storage_ensure_parent_dirs(const char *full_path)

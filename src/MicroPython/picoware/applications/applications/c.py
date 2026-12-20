@@ -1,23 +1,25 @@
 """C - Run C programs."""
 
-from gc import collect
 _programs = None
 _programs_index = 0
 _c = None
 
-def _set_programs() -> bool:
+
+def _set_programs(vm) -> bool:
     """Create a new JS engine instance.
 
     Returns:
         bool: True on success.
     """
     from picoware.system.c import C
+
     global _c
     del _c
     _c = None
-    collect()
+    vm.collect()
     _c = C()
     return _c is not None
+
 
 def start(view_manager) -> bool:
     """Start the app.
@@ -82,7 +84,7 @@ def run(view_manager) -> None:
         BUTTON_RIGHT,
     )
 
-    global _programs_index
+    global _programs_index, _c
 
     if not _programs:
         return
@@ -103,20 +105,20 @@ def run(view_manager) -> None:
         selected_app = _programs.current_item
 
         if selected_app:
-            if not _set_programs():
+            if not _set_programs(view_manager):
                 view_manager.alert("\n[Script] Failed to initialize C engine\n")
                 return
-            
+
             from utime import ticks_ms
 
             start_time = ticks_ms()
-            result = _c.exec(f'picoware/c/{selected_app}.c')
+            result = _c.exec(f"picoware/c/{selected_app}.c")
             view_manager.log("\n[C] %s\n" % str(result), -1)
             view_manager.log(
-                "[Script]: %s finished after %d ms" % (selected_app, ticks_ms() - start_time)
+                "[Script]: %s finished after %d ms"
+                % (selected_app, ticks_ms() - start_time)
             )
             _programs.draw()
-
 
 
 def stop(view_manager) -> None:
@@ -132,4 +134,4 @@ def stop(view_manager) -> None:
     if _c is not None:
         del _c
         _c = None
-    collect()
+    view_manager.collect()

@@ -10,6 +10,7 @@ extern "C"
 {
 #endif
 
+    bool storage_resolve_path(const char *filename, char *path, size_t path_size);
     size_t storage_file_read(const char *filename, void *buffer, size_t buffer_size);
     size_t storage_file_size(const char *filename);
     bool storage_file_write(const char *filename, const void *buffer, size_t buffer_size);

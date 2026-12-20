@@ -196,7 +196,7 @@ class System:
     @property
     def version(self) -> str:
         """Return the Picoware version."""
-        return "2.7.0"
+        return "2.8.0"
 
     def bootloader_mode(self):
         """Enter the bootloader mode."""

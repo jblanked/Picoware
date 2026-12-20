@@ -85,6 +85,27 @@ static int c_mp_run_source(const void *source, size_t length)
     return result;
 }
 
+static char *c_mp_get_file(mp_obj_t path, size_t *size)
+{
+    const char *filename = mp_obj_str_get_str(path);
+    *size = storage_file_size(filename);
+    if (*size > C_SOURCE_MAX)
+        mp_raise_msg(&mp_type_ValueError, MP_ERROR_TEXT("source file is too large"));
+    if (*size == 0)
+        mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("file not found"));
+    gc_collect();
+    char *source = (char *)m_malloc_maybe(*size);
+    if (!source)
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("not enough RAM for source file"));
+    size_t bytes_read = storage_file_read(filename, source, *size);
+    if (bytes_read != *size)
+    {
+        m_free(source);
+        mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("failed to read file"));
+    }
+    return source;
+}
+
 mp_obj_t c_mp_run(mp_obj_t self_in, mp_obj_t source)
 {
     (void)self_in;
@@ -103,22 +124,11 @@ mp_obj_t c_mp_exec(mp_obj_t self_in, mp_obj_t path)
     (void)path;
     return mp_obj_new_int(-1);
 #else
-    const char *filename = mp_obj_str_get_str(path);
-    size_t size = storage_file_size(filename);
-    if (size > C_SOURCE_MAX)
-        mp_raise_msg(&mp_type_ValueError, MP_ERROR_TEXT("source file is too large"));
-    if (size == 0)
-        mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("file not found"));
     gc_collect();
-    char *source = m_new(char, size);
-    size_t bytes_read = storage_file_read(filename, source, size);
-    if (bytes_read != size)
-    {
-        m_del(char, source, size);
-        mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("failed to read file"));
-    }
+    size_t size;
+    char *source = c_mp_get_file(path, &size);
     int result = c_mp_run_source(source, size);
-    m_del(char, source, size);
+    m_free(source);
     return mp_obj_new_int(result);
 #endif
 }

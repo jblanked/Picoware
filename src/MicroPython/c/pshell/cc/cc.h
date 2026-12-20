@@ -34,12 +34,12 @@ struct cc_extern_entry
 {
     const char *name;
     int etype;
+    const struct define_grp *grp;
     const void *extrn;
     int ret_float;
 };
 
-unsigned cc_extern_count(void);
-const struct cc_extern_entry *cc_externs(void);
+const struct cc_extern_entry *cc_extern(unsigned index);
 
 int cc(int mode, int argc, char *argv[]);
 int cc_run_source(const char *source, size_t len);

@@ -41,8 +41,12 @@ void desktop_input_deinit(void)
 int desktop_input_read(void)
 {
     const int key = mp_obj_get_int(call_input("read"));
+    // GPIO-only reads leave the last unconsumed touch point intact.
+    mp_obj_t state = call_input("touch_state");
+    if (state == mp_const_none)
+        return key;
     mp_obj_t *sample;
-    mp_obj_get_array_fixed_n(call_input("touch_state"), 4, &sample);
+    mp_obj_get_array_fixed_n(state, 4, &sample);
     input_set_touch(mp_obj_get_int(sample[0]), mp_obj_get_int(sample[1]),
                     mp_obj_get_int(sample[2]), mp_obj_is_true(sample[3]));
     return key;

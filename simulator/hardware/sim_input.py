@@ -14,20 +14,26 @@ _GESTURE_BUTTONS = {
 }
 
 _gesture_poll_ms = None
-_touch_pressed = False
+_last_touch_ms = None
 _touch_sample = (0, 0, 0, False)
 
 
 def init():
-    global _touch_pressed, _touch_sample, _gesture_poll_ms
-    _touch_pressed = False
+    global _last_touch_ms, _touch_sample, _gesture_poll_ms
+    _last_touch_ms = None
     _touch_sample = (0, 0, 0, False)
     _gesture_poll_ms = None
+    if picoware_boards.BOARD_ID == picoware_boards.BOARD_WAVESHARE_2_06:
+        import gpio_buttons
+        gpio_buttons.init()
     picoware_keyboard.init()
     return True
 
 
 def deinit():
+    if picoware_boards.BOARD_ID == picoware_boards.BOARD_WAVESHARE_2_06:
+        import gpio_buttons
+        gpio_buttons.deinit()
     picoware_keyboard.deinit()
 
 
@@ -53,10 +59,17 @@ def _touch_button(x, y):
 
 
 def read():
-    global _touch_pressed, _touch_sample, _gesture_poll_ms
+    global _last_touch_ms, _touch_sample, _gesture_poll_ms
     # Native games poll here without returning to Python Input.button.
     sim_runtime.input_polled()
     if picoware_boards.BOARD_HAS_TOUCH:
+        waveshare_s3 = picoware_boards.BOARD_ID == picoware_boards.BOARD_WAVESHARE_2_06
+        if waveshare_s3:
+            import gpio_buttons
+            key = gpio_buttons.get_key()
+            if key:
+                _touch_sample = None  # GPIO took priority, no new touch sample.
+                return key
         x, y = sim_runtime.touch_point()
         gesture_board = picoware_boards.BOARD_ID == picoware_boards.BOARD_WAVESHARE_1_28_RP2350
         if gesture_board:
@@ -73,10 +86,14 @@ def read():
             pressed = (x, y) != (0, 0)
             _touch_sample = (x, y, 0, pressed)
             if not pressed:
-                _touch_pressed = False
-            elif not _touch_pressed:
-                _touch_pressed = True
-                return _touch_button(x, y)
+                _last_touch_ms = None
+            else:
+                now = sim_runtime._ticks_ms()
+                if _last_touch_ms is None or (
+                    waveshare_s3 and sim_runtime._ticks_diff(now, _last_touch_ms) >= 100
+                ):
+                    _last_touch_ms = now
+                    return _touch_button(x, y)
     else:
         _touch_sample = (0, 0, 0, False)
     key = picoware_keyboard.get_key_nonblocking()

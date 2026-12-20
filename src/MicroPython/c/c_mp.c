@@ -10,7 +10,6 @@
 #endif
 
 #define C_SOURCE_MAX 262144
-#define C_PROGRAM_SPACE_SIZE (32 * 1024)
 
 char *cc_program_space;
 
@@ -74,7 +73,7 @@ static MP_DEFINE_CONST_FUN_OBJ_1(c_mp_del_obj, c_mp_del);
 
 static int c_mp_run_source(const void *source, size_t length)
 {
-    char *space = m_malloc_maybe(C_PROGRAM_SPACE_SIZE);
+    char *space = m_malloc_maybe(prog_space + data_space);
     if (!space)
         mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("not enough RAM for C program"));
     cc_program_space = space;

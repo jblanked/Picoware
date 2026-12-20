@@ -12,7 +12,7 @@
 #define CC_FULLY_SUPPORTED 1
 #endif
 
-#if defined(DESKTOP) || defined(ESP_PLATFORM) || defined(ESP_PLATFORM) || defined(WAVESHARE_2_06) || defined(CARDPUTER) || defined(V8) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(POOM) || defined(WAVESHARE_C6_2_06)
+#if defined(DESKTOP) || defined(ESP_PLATFORM) || defined(WAVESHARE_2_06) || defined(CARDPUTER) || defined(V8) || defined(PANCAKE) || defined(WAVESHARE_C5_3_5) || defined(POOM) || defined(WAVESHARE_C6_2_06)
 #define CC_HALF_SUPPORTED 1
 #endif
 
@@ -50,10 +50,7 @@
 #include "cc_malloc.h"
 #include "cc_peep.h"
 #include "io.h"
-#ifdef PICOWARE_DESKTOP_UNICORN
-#include "desktop_c.h"
-#endif
-#if defined(ESP_PLATFORM)
+#if defined(DESKTOP) || defined(ESP_PLATFORM)
 #include "thumb_interp.h"
 #endif
 
@@ -80,11 +77,18 @@
 
 #define K 1024 // one kilobyte
 
-#define DATA_BYTES (16 * K)  // data segment size
-#define TEXT_BYTES (16 * K)  // code segment size
+// Cardputer has no PSRAM. With the UI running a single 32 KiB block
+// cannot fit in either the initial heap or a new MicroPython heap split.
+#ifdef CARDPUTER
+#define DATA_BYTES (8 * K)
+#define TEXT_BYTES (8 * K)
+#define AST_TBL_BYTES (16 * K)
+#else
+#define DATA_BYTES (16 * K)
+#define TEXT_BYTES (16 * K)
+#define AST_TBL_BYTES (32 * K)
+#endif
 #define TS_TBL_BYTES (2 * K) // type size table size (released at run time)
-#define AST_TBL_BYTES \
-    (32 * K) // abstract syntax table size (released at run time)
 #define MEMBER_DICT_BYTES \
     (4 * K) // struct member table size (released at run time)
 
@@ -107,7 +111,7 @@ extern int cc_printf(void *stk, int wrds,
                      int prnt);            // shim for printf and sprintf
 extern void get_screen_xy(int *x, int *y); // retrieve screem dimensions
 extern void cc_exit(int rc);               // C exit function
-#ifdef PICOWARE_DESKTOP_UNICORN
+#ifdef DESKTOP
 // Generated Thumb code contains absolute 32-bit addresses. The Unix GC heap
 // used by the shared MicroPython binding can live above that address range.
 static char *desktop_program_space;
@@ -518,53 +522,14 @@ static int x_printf(int etype);
 static int x_sprintf(int etype);
 static char *x_strdup(char *s);
 
-// external function table entry
-struct externs_s
-{
-    const char *name;             // function name
-    const int etype;              // function return and parameter type
-    const struct define_grp *grp; // help group
-    const void *extrn;            // function address
-    const int ret_float : 1;      // returns float
-};
-
-static const struct externs_s externs[] = {
+static const struct cc_extern_entry externs[] = {
 #include "cc_extrns.h"
 };
 
-#ifdef PICOWARE_DESKTOP_UNICORN
-const char *desktop_c_extern(unsigned index, unsigned *argc)
+#if defined(DESKTOP) || defined(ESP_PLATFORM)
+const struct cc_extern_entry *cc_extern(unsigned index)
 {
-    if (index >= sizeof(externs) / sizeof(externs[0]))
-        return NULL;
-    *argc = externs[index].etype & 31;
-    return externs[index].name;
-}
-#endif
-
-#if defined(ESP_PLATFORM)
-// Layout-compatible view of externs[] for the Thumb interpreter.
-unsigned cc_extern_count(void)
-{
-    return sizeof(externs) / sizeof(externs[0]);
-}
-
-const struct cc_extern_entry *cc_externs(void)
-{
-    static struct cc_extern_entry entries[sizeof(externs) / sizeof(externs[0])];
-    static int init;
-    if (!init)
-    {
-        for (unsigned i = 0; i < sizeof(externs) / sizeof(externs[0]); i++)
-        {
-            entries[i].name = externs[i].name;
-            entries[i].etype = externs[i].etype;
-            entries[i].extrn = externs[i].extrn;
-            entries[i].ret_float = externs[i].ret_float;
-        }
-        init = 1;
-    }
-    return entries;
+    return index < sizeof(externs) / sizeof(externs[0]) ? &externs[index] : NULL;
 }
 #endif
 
@@ -989,9 +954,13 @@ static void next()
         {
             tk = Num;                             // token is char or int
             tkv.i = strtoul((pp = p - 1), &p, 0); // octal, decimal, hex parsing
-            if (*p == '.')
+            if (*p == '.' || *p == 'e' || *p == 'E')
             {
                 tkv.f = strtof(pp, &p);
+                // strtof stops before the suffix. Leaving it for next()
+                // would declare a spurious local named f or F.
+                if (*p == 'f' || *p == 'F')
+                    ++p;
                 tk = NumF;
             } // float
             return;
@@ -3054,9 +3023,7 @@ static void emit_branch(uint16_t *to)
 static void emit_fop(int n)
 {
     if (!ofn) // if exe output emit negative external function index
-#ifdef PICOWARE_DESKTOP_UNICORN
-        emit_load_long_imm(3, DESKTOP_C_FLOAT + 2 * n + 1, 0);
-#elif defined(ESP_PLATFORM)
+#if defined(DESKTOP) || defined(ESP_PLATFORM)
         emit_load_long_imm(3, CC_THUMB_FLOAT + 2 * n + 1, 0);
 #else
         emit_load_long_imm(3, (int)fops[n], 0);
@@ -3443,40 +3410,22 @@ static uint16_t *emit_call(int n)
 
 static void emit_syscall(int n, int np)
 {
-    const struct externs_s *p = externs + n;
+    const struct cc_extern_entry *p = externs + n;
     int nparm = np & ADJ_MASK;
     int stack_parms = nparm > 4 ? nparm - 4 : 0;
     int stack_padding = stack_parms & 1;
     int via_r12 = 0;
-    if (IS_PRINTF(p))
+    if (IS_PRINTF(p) || IS_SPRINTF(p))
     {
         emit_load_immediate(0, np);
-#if defined(ESP_PLATFORM)
         if (!ofn)
+#if defined(DESKTOP) || defined(ESP_PLATFORM)
             emit_load_long_imm(3, CC_THUMB_EXTERN + 2 * n + 1, 0);
-        else
-            emit_load_long_imm(3, n, 1);
-#elif !defined(ESP_PLATFORM)
-        if (!ofn)
-            emit_load_long_imm(3, (int)x_printf, 0);
-        else
-            emit_load_long_imm(3, n, 1);
+#else
+            emit_load_long_imm(3, (int)p->extrn, 0);
 #endif
-    }
-    else if (IS_SPRINTF(p))
-    {
-        emit_load_immediate(0, np);
-#if defined(ESP_PLATFORM)
-        if (!ofn)
-            emit_load_long_imm(3, CC_THUMB_EXTERN + 2 * n + 1, 0);
         else
             emit_load_long_imm(3, n, 1);
-#elif !defined(ESP_PLATFORM)
-        if (!ofn)
-            emit_load_long_imm(3, (int)x_sprintf, 0);
-        else
-            emit_load_long_imm(3, n, 1);
-#endif
 #if PICO_RP2350
     }
     else if (IS_SQRTF(p))
@@ -3490,9 +3439,7 @@ static void emit_syscall(int n, int np)
     else
     {
         if (!ofn)
-#ifdef PICOWARE_DESKTOP_UNICORN
-            emit_load_long_imm(3, DESKTOP_C_EXTERN + 2 * n + 1, 0);
-#elif defined(ESP_PLATFORM)
+#if defined(DESKTOP) || defined(ESP_PLATFORM)
             emit_load_long_imm(3, CC_THUMB_EXTERN + 2 * n + 1, 0);
 #else
             emit_load_long_imm(3, (int)p->extrn, 1);
@@ -4988,7 +4935,7 @@ int cc_run_source(const char *source, size_t len)
 {
     if (!source || len > INT_MAX)
         return -1;
-#ifdef PICOWARE_DESKTOP_UNICORN
+#ifdef DESKTOP
     if (desktop_program_space)
         return -1;
     desktop_program_space = cc_desktop_alloc(TEXT_BYTES + DATA_BYTES);
@@ -5003,7 +4950,7 @@ int cc_run_source(const char *source, size_t len)
     int result = cc(0, 2, argv);
     source_override = previous_source;
     source_override_len = previous_len;
-#ifdef PICOWARE_DESKTOP_UNICORN
+#ifdef DESKTOP
     cc_desktop_free(desktop_program_space, TEXT_BYTES + DATA_BYTES);
     desktop_program_space = NULL;
 #endif
@@ -5427,12 +5374,8 @@ int cc(int mode, int argc, char **argv)
                  : "=r"(rslt)
                  : "r"(exe.entry | 1), "r"(argc), "r"(argv)
                  : "r0", "r1", "r2", "r3");
-#elif defined(PICOWARE_DESKTOP_UNICORN)
-    rslt = desktop_c_execute(CC_PROGRAM_BASE, TEXT_BYTES + DATA_BYTES, exe.entry, argc, argv);
-#elif defined(ESP_PLATFORM)
+#elif defined(DESKTOP) || defined(ESP_PLATFORM)
     rslt = cc_thumb_execute(CC_PROGRAM_BASE, TEXT_BYTES + DATA_BYTES, exe.entry, argc, argv);
-#elif defined(DESKTOP)
-    run_fatal("Desktop C execution is unavailable on this build");
 #else
     rslt = 0;
 #endif

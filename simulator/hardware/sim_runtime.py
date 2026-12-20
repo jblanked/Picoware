@@ -1387,6 +1387,13 @@ def poll_viewer_keys():
         text = data.decode()
     except AttributeError:
         text = str(data, "utf-8")
+    _apply_viewer_keys(text)
+
+
+def _apply_viewer_keys(text):
+    import picoware_boards
+
+    waveshare_s3 = picoware_boards.BOARD_ID == picoware_boards.BOARD_WAVESHARE_2_06
     for line in text.split("\n"):
         if line:
             parts = line.split()
@@ -1405,6 +1412,9 @@ def poll_viewer_keys():
                         if code not in _held_keys:
                             _held_key_order.append(code)
                         _held_keys[code] = True
+                        # The S3 top/bottom GPIO callbacks only fire on single clicks.
+                        if waveshare_s3 and code in (8, 13) and len(parts) >= 3 and parts[2] == "1":
+                            continue
                         # SDL repeat events drive held-key input in firmware apps.
                         push_key(code)
                         _record_key(code)

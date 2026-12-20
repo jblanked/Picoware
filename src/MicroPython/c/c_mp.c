@@ -85,9 +85,17 @@ static int c_mp_run_source(const void *source, size_t length)
     return result;
 }
 
+static const char *c_mp_get_str(mp_obj_t obj)
+{
+    const char *data = NULL;
+    size_t len = 0;
+    data = mp_obj_str_get_data(obj, &len);
+    return data;
+}
+
 static char *c_mp_get_file(mp_obj_t path, size_t *size)
 {
-    const char *filename = mp_obj_str_get_str(path);
+    const char *filename = c_mp_get_str(path);
     *size = storage_file_size(filename);
     if (*size > C_SOURCE_MAX)
         mp_raise_msg(&mp_type_ValueError, MP_ERROR_TEXT("source file is too large"));
@@ -125,11 +133,53 @@ mp_obj_t c_mp_exec(mp_obj_t self_in, mp_obj_t path)
     return mp_obj_new_int(-1);
 #else
     gc_collect();
-    size_t size;
-    char *source = c_mp_get_file(path, &size);
-    int result = c_mp_run_source(source, size);
-    m_free(source);
-    return mp_obj_new_int(result);
+    if (mp_obj_is_str_or_bytes(path))
+    {
+        size_t size;
+        char *source = c_mp_get_file(path, &size);
+        int result = c_mp_run_source(source, size);
+        m_free(source);
+        return mp_obj_new_int(result);
+    }
+    else if (mp_obj_is_type(path, &mp_type_tuple) || mp_obj_is_type(path, &mp_type_list))
+    {
+        mp_obj_t *items = NULL;
+        size_t items_len = 0;
+        mp_obj_get_array(path, &items_len, &items);
+        if (items_len > 0)
+        {
+            size_t source_sizes[items_len];
+            size_t total_size = 0;
+            for (size_t i = 0; i < items_len; i++)
+            {
+                size_t size;
+                const char *path_str = c_mp_get_str(items[i]);
+                source_sizes[i] = storage_file_size(path_str);
+                total_size += source_sizes[i];
+            }
+            int result = 0;
+            // combine all sources into one buffer and run
+            char *combined_source = m_malloc_maybe(total_size);
+            if (!combined_source)
+                mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("not enough RAM for combined source"));
+            size_t offset = 0;
+            for (size_t i = 0; i < items_len; i++)
+            {
+                size_t len;
+                char *source = c_mp_get_file(items[i], &len);
+                memcpy(combined_source + offset, source, len);
+                offset += len;
+                m_free(source);
+            }
+            result = c_mp_run_source(combined_source, total_size);
+            m_free(combined_source);
+            return mp_obj_new_int(result);
+        }
+    }
+    else
+    {
+        mp_raise_TypeError(MP_ERROR_TEXT("expected a file path or list of file paths"));
+    }
 #endif
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(c_mp_exec_obj, c_mp_exec);

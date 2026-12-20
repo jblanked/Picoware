@@ -71,6 +71,7 @@ def stop(view_manager):
   - [picoware.system.bluetooth](#picoware-system-bluetooth)
   - [picoware.system.boards](#picoware-system-boards)
   - [picoware.system.buttons](#picoware-system-buttons)
+  - [picoware.system.c](#picoware-system-c)
   - [picoware.system.colors](#picoware-system-colors)
   - [picoware.system.decorator](#picoware-system-decorator)
   - [picoware.system.ducky](#picoware-system-ducky)
@@ -332,6 +333,11 @@ def stop(view_manager):
 - `KEY_BREAK` (0xD0), `KEY_INSERT` (0xD1), `KEY_HOME` (0xD2), `KEY_DEL` (0xD4), `KEY_END` (0xD5), `KEY_PAGE_UP` (0xD6), `KEY_PAGE_DOWN` (0xD7): Navigation key constants.
 - `KEY_CAPS_LOCK` (0xC1): Caps lock key constant.
 - `KEY_F1` (0x81) through `KEY_F10` (0x90): Function key constants.
+
+#### picoware-system-c
+- `C` class:
+  - `exec(path: str | list[str])`: Executes the C code from the specified file path(s) and returns the result.
+  - `run(c_code)`: Executes the provided C code and returns the result. 
 
 #### picoware-system-colors
 - `TFT_WHITE`: White (0xFFFF)

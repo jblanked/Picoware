@@ -1,12 +1,5 @@
-/* Thumb-16 interpreter for the ESP32 build of pshell's `C` compiler.
- *
- * ESP32 has no Thumb native code, so `cc()` emits Thumb-16 and this
- * interprets it instead of jumping to it. Guest code is dereferenced
- * directly: the program space is `CC_PROGRAM_BASE` (a real host buffer),
- * and guest addresses are host addresses into it, so loads, stores, and
- * stack spills address memory the same way the native launch would.
- *
- * Two synthetic `blx` targets mirror the Desktop Unicorn build:
+/* Shared Thumb-16 interpreter for PShell on Desktop and ESP32.
+ * Synthetic blx targets dispatch by index:
  *   CC_THUMB_EXTERN + 2*index  -> externs[index]
  *   CC_THUMB_FLOAT + 2*op      -> aeabi helper op (cc.h enum)
  * Dispatch resumes at the instruction after the `blx`, with r0 set.
@@ -20,35 +13,50 @@
 
 #include "cc.h"
 
-#if ESP_PLATFORM
-
-#if defined(__XTENSA__)
-#include "py/misc.h" // m_malloc_maybe / m_free (real MicroPython heap)
-#endif
-
+#ifdef DESKTOP
+#include "desktop_c.h"
+#else
 typedef uint32_t (*fn8_t)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t,
                           uint32_t, uint32_t, uint32_t);
-
-#define STACK_SIZE (32 * 1024)
+#endif
 
 typedef struct
 {
     uint32_t r[16]; // r0-r12, sp (13), lr (14), pc (15)
-    uint8_t stack[STACK_SIZE];
-    uint32_t sp;    // guest sp, a host address into stack
+    uint32_t stack_top;
     int n, z, c, v; // APSR flags
     int trap;
+#ifdef DESKTOP
+    desktop_guest_t *host;
+#else
+    uint8_t stack[CC_THUMB_STACK_SIZE];
+#endif
 } guest_t;
 
-// Bounds-checked host access helpers. Guest addresses are host addresses.
-static uint32_t m32(const void *p)
+// ESP32 uses native 32-bit addresses. Desktop must translate every guest
+// address into its private RAM before accessing it, including stack and code.
+static inline void *guest_ptr(guest_t *g, uint32_t address, size_t length)
+{
+#ifdef DESKTOP
+    return desktop_c_ptr(g->host, address, length);
+#else
+    (void)g;
+    (void)length;
+    return (void *)(uintptr_t)address;
+#endif
+}
+
+static uint32_t m32(guest_t *g, uint32_t address)
 {
     uint32_t v;
-    memcpy(&v, p, 4);
+    memcpy(&v, guest_ptr(g, address, 4), 4);
     return v;
 }
 
-static void m32w(void *p, uint32_t v) { memcpy(p, &v, 4); }
+static void m32w(guest_t *g, uint32_t address, uint32_t v)
+{
+    memcpy(guest_ptr(g, address, 4), &v, 4);
+}
 
 static uint32_t ld(guest_t *g, int n) { return g->r[n]; }
 
@@ -82,82 +90,28 @@ static void set_nzcv_sub(guest_t *g, uint32_t a, uint32_t b)
     set_nz(g, d);
 }
 
-// Stack helpers: sp is a host address into g->stack.
+// Keep a single stack pointer so mov sp,r7 and push/pop always agree.
 static void push32(guest_t *g, uint32_t v)
 {
-    if (g->sp < (uint32_t)(uintptr_t)g->stack + 4)
-        g->trap = 1;
-    else
+    if (g->r[13] < g->stack_top - CC_THUMB_STACK_SIZE + 4)
     {
-        g->sp -= 4;
-        m32w((void *)g->sp, v);
+        g->trap = 1;
+        return;
     }
+    g->r[13] -= 4;
+    m32w(g, g->r[13], v);
 }
 
 static uint32_t pop32(guest_t *g)
 {
-    uint32_t v = m32((const void *)g->sp);
-    g->sp += 4;
-    return v;
-}
-
-// push: (h & 0xf800) == 0xb400; pop: (h & 0xf800) == 0xbc00.
-// Bits 0-7 are r0-r7, bit 8 is LR (push) / PC (pop).
-static void push_mask(guest_t *g, uint16_t h, int is_pop, uint32_t *next)
-{
-    uint32_t vals[9];
-    int cnt = 0;
-    for (int i = 0; i < 8; i++)
-        if (h & (1u << i))
-            vals[cnt++] = is_pop ? 0 : ld(g, i);
-    int has_lr_pc = h & 0x100;
-    if (has_lr_pc)
-        vals[cnt++] = is_pop ? 0 : g->r[14];
-    if (is_pop)
+    if (g->r[13] > g->stack_top - 4)
     {
-        if (g->sp + 4 * cnt > (uint32_t)(uintptr_t)g->stack + STACK_SIZE)
-        {
-            g->trap = 1;
-            return;
-        }
-        uint32_t idx = 0;
-        for (int i = 0; i < 8; i++)
-        {
-            if (!(h & (1u << i)))
-                continue;
-            vals[idx] = m32((const void *)(g->sp + 4 * idx));
-            st(g, i, vals[idx]);
-            idx++;
-        }
-        if (has_lr_pc)
-        {
-            uint32_t v = m32((const void *)(g->sp + 4 * (cnt - 1)));
-            if (h & 0x100)
-                *next = v & ~1u; // pop into PC
-            else
-                g->r[14] = v;
-        }
-        g->sp += 4 * cnt;
+        g->trap = 1;
+        return 0;
     }
-    else
-    {
-        if (g->sp < (uint32_t)(uintptr_t)g->stack + 4 * cnt)
-        {
-            g->trap = 1;
-            return;
-        }
-        g->sp -= 4 * cnt;
-        int idx = 0;
-        for (int i = 0; i < 8; i++)
-        {
-            if (!(h & (1u << i)))
-                continue;
-            m32w((void *)(g->sp + 4 * idx), vals[idx]);
-            idx++;
-        }
-        if (has_lr_pc)
-            m32w((void *)(g->sp + 4 * (cnt - 1)), g->r[14]);
-    }
+    uint32_t value = m32(g, g->r[13]);
+    g->r[13] += 4;
+    return value;
 }
 
 static int cond_ok(guest_t *g, int cond)
@@ -201,19 +155,15 @@ static int cond_ok(guest_t *g, int cond)
 
 static uint32_t call_extern(guest_t *g, int index)
 {
-    if (index < 0 || (unsigned)index >= cc_extern_count())
+    const struct cc_extern_entry *e = cc_extern(index);
+    if (!e)
     {
         g->trap = 1;
         return 0;
     }
-    const struct cc_extern_entry *e = cc_externs() + index;
-    // printf/sprintf: r0 holds the etype encoding, all args are on the
-    // guest stack; the ESP cc_printf stub makes them no-ops returning 0.
-    if (!strcmp(e->name, "printf") || !strcmp(e->name, "sprintf"))
-        return 0;
     uint32_t a[8] = {0, 0, 0, 0, 0, 0, 0, 0};
     int argc = e->etype & 31;
-    if (argc > 8)
+    if (argc > 8 || (argc > 4 && g->stack_top - g->r[13] < (unsigned)(argc - 4) * 4))
     {
         g->trap = 1;
         return 0;
@@ -221,7 +171,13 @@ static uint32_t call_extern(guest_t *g, int index)
     for (int i = 0; i < argc && i < 4; i++)
         a[i] = ld(g, i);
     for (int i = 4; i < argc; i++)
-        a[i] = m32((const void *)(g->sp + 4 * (i - 4)));
+        a[i] = m32(g, g->r[13] + 4 * (i - 4));
+#ifdef DESKTOP
+    return desktop_c_call(g->host, e->name, a, g->r[13]);
+#else
+    // ESP32 uses the cc_printf stub. Variadic arguments live on the guest stack.
+    if (!strcmp(e->name, "printf") || !strcmp(e->name, "sprintf"))
+        return 0;
     if (e->ret_float)
     {
         union
@@ -234,6 +190,7 @@ static uint32_t call_extern(guest_t *g, int index)
         return out.u;
     }
     return ((fn8_t)e->extrn)(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]);
+#endif
 }
 
 static uint32_t soft_float(guest_t *g, int op, uint32_t a, uint32_t b)
@@ -250,6 +207,15 @@ static uint32_t soft_float(guest_t *g, int op, uint32_t a, uint32_t b)
     case aeabi_idiv:
     {
         int32_t d = (int32_t)a, v = (int32_t)b;
+#ifdef DESKTOP
+        if (!v)
+            mp_raise_ValueError(MP_ERROR_TEXT("Desktop C: divide by zero"));
+#endif
+        if (d == INT32_MIN && v == -1)
+        {
+            st(g, 1, 0);
+            return a;
+        }
         st(g, 1, v ? d % v : 0);
         return v ? d / v : 0;
     }
@@ -284,53 +250,38 @@ static uint32_t soft_float(guest_t *g, int op, uint32_t a, uint32_t b)
     }
 }
 
-int cc_thumb_execute(const void *image, size_t size, uint32_t entry, int argc,
-                     char **argv)
+static int execute(guest_t *g, uint32_t base, size_t size, uint32_t entry, int argc, char **argv)
 {
-    // Heap-allocated: the 32 KiB guest stack is too large for a task stack.
-    // Freed on exit, so repeated runs don't accumulate BSS.
-    guest_t *g = m_malloc_maybe(sizeof(guest_t));
-    if (!g)
-        return -1;
-    memset(g, 0, sizeof(guest_t));
-    uint32_t base = (uint32_t)(uintptr_t)image;
-    // Entry is the absolute host address into the image (as the native
-    // launch uses it); accept an offset into `image` as well.
     uint32_t pc = entry < size ? base + (entry & ~1u) : (entry & ~1u);
-    g->sp = (uint32_t)(uintptr_t)g->stack + STACK_SIZE;
     g->r[14] = CC_THUMB_RETURN | 1;
-    // Build the argv array at the top of the guest stack, then push argc
-    // then argv, so [sp] = argv and [sp+4] = argc, as the native launch
-    // does (push argc, then push argv).
+    // Keep the argument strings above the frame, out of reach of pushes.
+    if (argc < 0 || argc > (CC_THUMB_STACK_SIZE / 4) - 3)
+        return -1;
+    uint32_t args = g->stack_top - (argc + 1) * 4;
+    g->r[13] = args;
+    for (int i = 0; i < argc; ++i)
     {
-        uint32_t arr = g->sp;
-        g->sp -= (uint32_t)((argc + 1) * 4);
-        uint32_t *arrp = (uint32_t *)g->sp;
-        uint32_t cur = g->sp;
-        for (int i = 0; i < argc; i++)
-        {
-            size_t len = strlen(argv[i]) + 1;
-            cur -= (uint32_t)((len + 3) & ~3u);
-            memcpy((void *)cur, argv[i], len);
-            arrp[i] = cur;
-        }
-        arrp[argc] = 0;
-        push32(g, (uint32_t)argc);
-        push32(g, (uint32_t)(uintptr_t)arrp);
-        (void)arr;
+        size_t len = strlen(argv[i]) + 1;
+        if (len > g->r[13] - (g->stack_top - CC_THUMB_STACK_SIZE))
+            return -1;
+        g->r[13] -= (len + 3) & ~3u;
+        memcpy(guest_ptr(g, g->r[13], len), argv[i], len);
+        m32w(g, args + i * 4, g->r[13]);
     }
+    m32w(g, args + argc * 4, 0);
+    push32(g, argc);
+    push32(g, args);
     int steps = 0;
     while ((pc & ~1u) != CC_THUMB_RETURN && !g->trap)
     {
-        if (pc < base || pc + 1 >= base + (uint32_t)size)
+        if (pc < base || pc - base > size - 2 || g->stack_top - g->r[13] > CC_THUMB_STACK_SIZE)
         {
             g->trap = 1;
             break;
         }
         uint16_t h;
-        memcpy(&h, (const void *)pc, 2);
+        memcpy(&h, guest_ptr(g, pc, 2), 2);
         uint32_t next = pc + 2;
-        g->r[13] = g->sp;
         if ((h & 0xf000) == 0xd000)
         { // bcond
             int cond = (h >> 8) & 0xf;
@@ -342,18 +293,18 @@ int cc_thumb_execute(const void *image, size_t size, uint32_t entry, int argc,
         }
         else if ((h & 0xf000) == 0xe000)
         { // b
-            int off = (int32_t)((h & 0x7ff) << 21) >> 21; // sign-extend imm11
+            int off = (h & 0x3ff) - (h & 0x400); // sign-extend imm11
             next = pc + 4 + off * 2;
         }
         else if ((h & 0xf000) == 0xf000)
         { // bl: 32-bit branch, second halfword at pc+2
             uint16_t h2;
-            if (pc + 3 >= base + (uint32_t)size)
+            if (size - (pc - base) < 4)
             {
                 g->trap = 1;
                 break;
             }
-            memcpy(&h2, (const void *)(pc + 2), 2);
+            memcpy(&h2, guest_ptr(g, pc + 2, 2), 2);
             int s = (h >> 10) & 1;
             // 24-bit offset: bit 23 = s, bits 22/21 are J1/J2 inverted
             // (J1/J2 encode (bit ^ 1) ^ s, as emit_call writes them).
@@ -361,21 +312,21 @@ int cc_thumb_execute(const void *image, size_t size, uint32_t entry, int argc,
             int b21 = ((h2 >> 11) & 1) ^ s ^ 1;
             int i10 = h & 0x3ff;
             int i11 = h2 & 0x7ff;
-            int32_t off = (int32_t)((s << 23) | (b22 << 22) | (b21 << 21) |
-                                    (i10 << 11) | i11);
-            off <<= 8;
-            off >>= 8; // sign-extend 24 bits
+            int32_t off = (b22 << 22) | (b21 << 21) | (i10 << 11) | i11;
+            off -= s << 23; // sign-extend 24 bits
             next = pc + 4 + off * 2;
-            g->r[14] = pc + 4;
+            g->r[14] = (pc + 4) | 1;
         }
         else if ((h & 0xf000) == 0x4000)
         {
             if ((h & 0xff00) == 0x4700)
             { // bx / blx Rm
-                int is_blx = (h >> 10) & 1;
+                int is_blx = (h >> 7) & 1;
                 int rm = (h >> 3) & 0xf;
                 uint32_t tgt = ld(g, rm);
-                if (is_blx && tgt >= CC_THUMB_EXTERN && tgt < CC_THUMB_RETURN + 2)
+                if (is_blx)
+                    g->r[14] = next | 1;
+                if (is_blx && tgt >= CC_THUMB_EXTERN && tgt < CC_THUMB_RETURN)
                 {
                     if (tgt < CC_THUMB_FLOAT)
                         st(g, 0, call_extern(g, (int)((tgt - CC_THUMB_EXTERN) / 2)));
@@ -393,7 +344,7 @@ int cc_thumb_execute(const void *image, size_t size, uint32_t entry, int argc,
             { // ldr Rd, [pc, #imm*4]
                 int rd = (h >> 8) & 7;
                 int imm = (h & 0xff) * 4;
-                st(g, rd, m32((const void *)(((pc + 4) & ~3u) + imm)));
+                st(g, rd, m32(g, ((pc + 4) & ~3u) + imm));
             }
             else if ((h & 0xfe00) == 0x4400 || (h & 0xfe00) == 0x4600)
             { // high-register: op = bits 11-8
@@ -404,7 +355,6 @@ int cc_thumb_execute(const void *image, size_t size, uint32_t entry, int argc,
                 uint32_t b = ld(g, rn);
                 if (op == 4) // add
                 {
-                    set_nzcv_add(g, a, b);
                     st(g, rd, a + b);
                 }
                 else if (op == 5) // cmp
@@ -433,21 +383,19 @@ int cc_thumb_execute(const void *image, size_t size, uint32_t entry, int argc,
                     break;
                 case 2: // lsls
                 {
-                    int sh = b & 31;
-                    uint32_t v = sh ? a << sh : a;
-                    set_nzc(g, v, sh ? (a >> (32 - sh)) & 1 : a >> 31);
+                    unsigned sh = b & 0xff;
+                    uint32_t v = sh < 32 ? a << sh : 0;
+                    int carry = !sh ? g->c : sh <= 32 ? (int)((a >> (32 - sh)) & 1) : 0;
+                    set_nzc(g, v, carry);
                     st(g, rd, v);
                     break;
                 }
-                case 3: // orrs
-                    set_nz(g, a | b);
-                    st(g, rd, a | b);
-                    break;
                 case 4: // asrs
                 {
-                    int sh = b & 31;
-                    uint32_t v = sh ? (int32_t)a >> sh : (int32_t)a >> 31;
-                    set_nzc(g, v, sh ? (a >> (sh - 1)) & 1 : a >> 31);
+                    unsigned sh = b & 0xff;
+                    uint32_t v = (int32_t)a >> (sh < 32 ? sh : 31);
+                    int carry = sh ? (int)((a >> (sh < 32 ? sh - 1 : 31)) & 1) : g->c;
+                    set_nzc(g, v, carry);
                     st(g, rd, v);
                     break;
                 }
@@ -465,6 +413,10 @@ int cc_thumb_execute(const void *image, size_t size, uint32_t entry, int argc,
                     st(g, rd, a - b - borrow);
                     break;
                 }
+                case 12: // orrs
+                    set_nz(g, a | b);
+                    st(g, rd, a | b);
+                    break;
                 case 13: // muls
                     set_nz(g, a * b);
                     st(g, rd, a * b);
@@ -476,21 +428,11 @@ int cc_thumb_execute(const void *image, size_t size, uint32_t entry, int argc,
                 case 10: // cmp: Rd - Rm, flags only
                     set_nzcv_sub(g, a, b);
                     break;
-                case 8: // tst: flags only, C=1 V=0
+                case 8: // tst
                     set_nz(g, a & b);
-                    g->c = 1;
-                    g->v = 0;
                     break;
                 case 11: // cmn: flags only
                     set_nzcv_add(g, a, b);
-                    break;
-                case 12: // adds
-                    set_nzcv_add(g, a, b);
-                    st(g, rd, a + b);
-                    break;
-                case 14: // subs
-                    set_nzcv_sub(g, a, b);
-                    st(g, rd, a - b);
                     break;
                 default:
                     g->trap = 1;
@@ -504,48 +446,48 @@ int cc_thumb_execute(const void *image, size_t size, uint32_t entry, int argc,
             int rn = (h >> 3) & 7;
             uint32_t addr = ld(g, rn) + ((h >> 6) & 0x1f) * 4;
             if (is_load)
-                st(g, rd, m32((const void *)addr));
+                st(g, rd, m32(g, addr));
             else
-                m32w((void *)addr, ld(g, rd));
+                m32w(g, addr, ld(g, rd));
         }
         else if ((h & 0xf000) == 0x7000)
         { // ldrb/strb, imm
             int is_load = (h >> 11) & 1;
             int rd = h & 7;
             int rn = (h >> 3) & 7;
-            uint32_t addr = ld(g, rn) + ((h >> 6) & 7);
+            uint32_t addr = ld(g, rn) + ((h >> 6) & 0x1f);
             if (is_load)
-                st(g, rd, *(uint8_t *)addr);
+                st(g, rd, *(uint8_t *)guest_ptr(g, addr, 1));
             else
-                *(uint8_t *)addr = (uint8_t)ld(g, rd);
+                *(uint8_t *)guest_ptr(g, addr, 1) = (uint8_t)ld(g, rd);
         }
         else if ((h & 0xf000) == 0x8000)
-        { // ldrh/strh, imm*4
+        { // ldrh/strh, imm*2
             int is_load = (h >> 11) & 1;
             int rd = h & 7;
             int rn = (h >> 3) & 7;
-            uint32_t addr = ld(g, rn) + ((h >> 6) & 0x1f) * 4;
+            uint32_t addr = ld(g, rn) + ((h >> 6) & 0x1f) * 2;
             uint16_t v;
             if (is_load)
             {
-                memcpy(&v, (const void *)addr, 2);
+                memcpy(&v, guest_ptr(g, addr, 2), 2);
                 st(g, rd, v);
             }
             else
             {
                 v = ld(g, rd) & 0xffff;
-                memcpy((void *)addr, &v, 2);
+                memcpy(guest_ptr(g, addr, 2), &v, 2);
             }
         }
         else if ((h & 0xf000) == 0x9000)
         { // ldr/str [sp, #imm*4]
             int is_load = (h >> 11) & 1;
             int rd = (h >> 8) & 7;
-            uint32_t addr = g->sp + (h & 0xff) * 4;
+            uint32_t addr = g->r[13] + (h & 0xff) * 4;
             if (is_load)
-                st(g, rd, m32((const void *)addr));
+                st(g, rd, m32(g, addr));
             else
-                m32w((void *)addr, ld(g, rd));
+                m32w(g, addr, ld(g, rd));
         }
         else if ((h & 0xe000) == 0x2000)
         { // movs/cmp Rd, #imm8 (bit12=0) and adds/subs Rd, #imm8 (bit12=1);
@@ -603,12 +545,12 @@ int cc_thumb_execute(const void *image, size_t size, uint32_t entry, int argc,
             if (typ == 0)
             {
                 uint32_t v = imm == 0 ? a : a << imm;
-                set_nzc(g, v, imm ? (a >> (32 - imm)) & 1 : a >> 31);
+                set_nzc(g, v, imm ? (int)((a >> (32 - imm)) & 1) : g->c);
                 st(g, rd, v);
             }
             else if (typ == 1)
             {
-                uint32_t v = imm ? a >> imm : a;
+                uint32_t v = imm ? a >> imm : 0;
                 set_nzc(g, v, imm ? (a >> (imm - 1)) & 1 : a >> 31);
                 st(g, rd, v);
             }
@@ -623,19 +565,27 @@ int cc_thumb_execute(const void *image, size_t size, uint32_t entry, int argc,
         }
         else if ((h & 0xfe00) == 0xb400)
         { // push
-            push_mask(g, h, 0, &next);
+            if (h & 0x100)
+                push32(g, g->r[14]);
+            for (int i = 7; i >= 0; --i)
+                if (h & (1u << i))
+                    push32(g, ld(g, i));
         }
         else if ((h & 0xfe00) == 0xbc00)
         { // pop
-            push_mask(g, h, 1, &next);
+            for (int i = 0; i < 8; ++i)
+                if (h & (1u << i))
+                    st(g, i, pop32(g));
+            if (h & 0x100)
+                next = pop32(g) & ~1u;
         }
         else if ((h & 0xff80) == 0xb000)
         { // add sp, #imm*4 (imm is bits 6-0; bit 7 selects sub)
-            g->sp += (h & 0x7f) * 4;
+            g->r[13] += (h & 0x7f) * 4;
         }
         else if ((h & 0xff80) == 0xb080)
         { // sub sp, #imm*4
-            g->sp -= (h & 0x7f) * 4;
+            g->r[13] -= (h & 0x7f) * 4;
         }
         else if (h == 0xb240)
         { // sxtb r0, r0
@@ -645,22 +595,51 @@ int cc_thumb_execute(const void *image, size_t size, uint32_t entry, int argc,
         {
             g->trap = 1;
         }
-        // Keep r13 (sp) in sync for mov sp/r7 forms and stack ops.
-        if (!((h & 0xfe00) == 0xb400 || (h & 0xfe00) == 0xbc00 ||
-              (h & 0xff80) == 0xb000 || (h & 0xff80) == 0xb080))
-            g->sp = g->r[13];
-        else
-            g->r[13] = g->sp;
         pc = next;
-        if (++steps > 10000000)
+#ifdef DESKTOP
+        if (++steps == 50000)
         {
-            g->trap = 1;
-            break;
+            mp_handle_pending(true);
+            steps = 0;
         }
+#else
+        if (++steps > 10000000)
+            g->trap = 1;
+#endif
     }
-    int rslt = g->trap ? -1 : (int32_t)g->r[0];
-    m_free(g);
-    return rslt;
+    return g->trap ? -1 : (int32_t)g->r[0];
 }
 
+int cc_thumb_execute(const void *image, size_t size, uint32_t entry, int argc, char **argv)
+{
+    if (size < 2)
+        return -1;
+    uint32_t base = (uint32_t)(uintptr_t)image;
+#ifdef DESKTOP
+    desktop_guest_t *host = desktop_c_create(image, size);
+    if (!host)
+        return -1;
+    // Keep the allocation outside the exception frame for interrupted programs.
+    guest_t guest = {.host = host, .stack_top = base + DESKTOP_C_RAM_SIZE};
+    nlr_buf_t nlr;
+    int result = -1;
+    if (nlr_push(&nlr) == 0)
+    {
+        result = execute(&guest, base, size, entry, argc, argv);
+        nlr_pop();
+    }
+    else
+        mp_sched_exception(MP_OBJ_FROM_PTR(nlr.ret_val));
+    desktop_c_destroy(host);
+#else
+    // The guest stack is too large for an ESP32 task stack.
+    guest_t *g = m_malloc_maybe(sizeof(*g));
+    if (!g)
+        return -1;
+    memset(g, 0, sizeof(*g));
+    g->stack_top = (uint32_t)(uintptr_t)(g->stack + sizeof(g->stack));
+    int result = execute(g, base, size, entry, argc, argv);
+    m_free(g);
 #endif
+    return result;
+}

@@ -100,6 +100,9 @@ def run(view_manager) -> None:
             from picoware.system.system import System
 
             system = System()
+            d = view_manager.draw
+            d.erase()
+            d.swap()
             system.bootloader_mode()
         elif _system_index == 4:
             from picoware.system.system import System

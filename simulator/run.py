@@ -1312,8 +1312,7 @@ def _run_c_parity_check(opts):
     old_sd = sim_runtime.sd_root
     old_lcd = sim_runtime.get_lcd()
     old_headless = sim_runtime.headless
-    # storage.c creates c-test.txt. Keep it away from user files, even when
-    # running --sim-check against an existing SD.
+    # Keep generated sources and storage.c's output off the user's SD.
     _mkdir_p(opts["sd"])
     scratch = opts["sd"] + "/c-check-" + os.urandom(8).hex()
     os.mkdir(scratch)
@@ -1330,6 +1329,20 @@ def _run_c_parity_check(opts):
         assert engine.run("int main(){ float a=1.5f; float b=2.5f; return (int)(a+b); }") == 4
         assert engine.run("int main(){ float a=1.0f; float a=2.0F; return 0; }") == -1
         assert engine.run("int main(){ int a=6, b=3, shift=0; return (a|b)>>shift; }") == 7
+
+        # C.exec compiles the files in the supplied order as one source.
+        paths = ["values.c", "helper.c", "main.c"]
+        sd_mp.write(paths[0], "#define FACTOR 6\n")
+        sd_mp.write(paths[1], "int scale(int n){ return FACTOR * n; }\n")
+        sd_mp.write(paths[2], "int main(){ return scale(7); }\n")
+        assert engine.exec(paths) == 42
+        try:
+            engine.exec([paths[0], "missing.c", paths[2]])
+        except OSError:
+            pass
+        else:
+            raise AssertionError("C.exec accepted a missing source file")
+        assert engine.exec(tuple(paths)) == 42
 
         frames = sim_runtime.frame_count
         assert engine.exec("picoware/c/hello.c") == 0
@@ -1417,7 +1430,7 @@ def _run_c_parity_check(opts):
         sim_runtime.root = old_root
         sim_runtime.sd_root = old_sd
         gc.collect()
-    print("[sim-check:ok] C return values, LCD, input, timing, formatting, FPS, fire and SD readback")
+    print("[sim-check:ok] C return values, multi-file execution, LCD, input, timing, formatting, FPS, fire and SD readback")
 
 
 def _run_ir_parity_check():

@@ -1,5 +1,6 @@
 #include "c_mp.h"
 #include "py/gc.h"
+#include "py/objstr.h"
 #include <math.h>
 #include "storage.h"
 #include "pshell/cc/cc.h"
@@ -152,7 +153,6 @@ mp_obj_t c_mp_exec(mp_obj_t self_in, mp_obj_t path)
             size_t total_size = 0;
             for (size_t i = 0; i < items_len; i++)
             {
-                size_t size;
                 const char *path_str = c_mp_get_str(items[i]);
                 source_sizes[i] = storage_file_size(path_str);
                 total_size += source_sizes[i];

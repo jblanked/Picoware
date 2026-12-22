@@ -30,6 +30,7 @@ PicoGTAPedestrian::PicoGTAPedestrian(PicoGTA *city, int index, const char *perso
       arm_count(is_woman ? 6 : 4),
       collisionCooldown(0),
       sidestepping(false),
+      sidestepSide(1),
       sidestepOffset(0.0f),
       outfit_id(0),
       pose_walking(false),
@@ -309,8 +310,7 @@ void PicoGTAPedestrian::update3DSpritePosition()
 void PicoGTAPedestrian::keepOnSidewalk()
 {
     cancelSidestep();
-    // Hold for a cooldown after a reversal. Flipping again while still
-    // blocked by other entities would ping-pong between the two directions.
+    // Cooldown stops ping-pong.
     if (collisionCooldown > 0)
         return;
     collisionCooldown = 30;

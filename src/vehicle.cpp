@@ -95,7 +95,7 @@ PicoGTAVehicle::PicoGTAVehicle(PicoGTA *city, const char *vehicleName, Vector po
       trafficIndex(-1),
       trafficLine(0),
       turnCount(0),
-      reversalCooldown(0)
+      stuckFrames(0)
 {
     speed = 0.0f;
 
@@ -185,6 +185,35 @@ void PicoGTAVehicle::update(Game *game)
     (void)game;
     if (role == PICO_GTA_VEHICLE_TRAFFIC && city)
         city->updateTraffic(this);
+}
+
+void PicoGTAVehicle::collision(Entity *other, Game *game)
+{
+    (void)game;
+    // Overlap crash: respawn both.
+    // Perpendicular or rear-end only.
+    if (role != PICO_GTA_VEHICLE_TRAFFIC || !city)
+        return;
+    PicoGTAVehicle *otherCar = dynamic_cast<PicoGTAVehicle *>(other);
+    if (!otherCar || otherCar->role != PICO_GTA_VEHICLE_TRAFFIC)
+        return;
+    // Skip if already respawned.
+    if (fabsf(position.x - otherCar->position.x) >= VEHICLE_LENGTH ||
+        fabsf(position.y - otherCar->position.y) >= VEHICLE_LENGTH)
+        return;
+    if (otherCar->getTrafficAxis() == trafficAxis &&
+        otherCar->getTrafficLine() == trafficLine &&
+        otherCar->getTrafficDirection() == trafficDirection)
+    {
+        city->spawnTraffic(trafficIndex);
+        city->spawnTraffic(otherCar->getTrafficIndex());
+        return;
+    }
+    if (otherCar->getTrafficAxis() != trafficAxis)
+    {
+        city->spawnTraffic(trafficIndex);
+        city->spawnTraffic(otherCar->getTrafficIndex());
+    }
 }
 
 void PicoGTAVehicle::setTrafficState(int index, int axis, int line, int direction, float trafficSpeed)

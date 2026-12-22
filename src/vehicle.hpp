@@ -54,17 +54,10 @@ public:
     int getTrafficLine() const { return trafficLine; }
     float getTrafficSpeed() const { return speed; }
     int getTurnCount() const { return turnCount; }
-    int getReversalCooldown() const { return reversalCooldown; }
-    void setReversalCooldown(int frames)
-    {
-        reversalCooldown = frames > 0 ? frames : 0;
-    }
-    void tickReversalCooldown()
-    {
-        if (reversalCooldown > 0)
-            --reversalCooldown;
-    }
+    int getStuckFrames() const { return stuckFrames; }
+    void setStuckFrames(int frames) { stuckFrames = frames > 0 ? frames : 0; }
     void render(Draw *draw, Game *game) override;
+    void collision(Entity *other, Game *game) override;
     void setFacingDirection(float directionX, float directionZ);
     void setTrafficDirection(int direction) { trafficDirection = direction; }
     void setTrafficSpeed(float trafficSpeed) { speed = trafficSpeed; }
@@ -92,5 +85,5 @@ private:
     int trafficIndex;
     int trafficLine;
     int turnCount;
-    int reversalCooldown;
+    int stuckFrames;
 };

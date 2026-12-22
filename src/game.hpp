@@ -43,6 +43,7 @@ public:
     void recyclePoolEntities();
     void updatePlayer(PicoGTAPlayer *player, Game *game);
     void updateTraffic(PicoGTAVehicle *car);
+    void spawnTraffic(int index);
     bool wasInputPressed(int key) const { return inputPressed && lastInput == key; }
 
 private:
@@ -135,6 +136,12 @@ private:
     bool carBlocked(float x, float z, int skipIndex,
                     int trafficAxis = -1, int trafficLine = 0,
                     int trafficDirection = 0) const;
+    int trafficCarBlocker(float x, float z, int skipIndex,
+                          int trafficAxis, int trafficLine,
+                          int trafficDirection) const;
+    int trafficAheadBlocker(float x, float z, int skipIndex,
+                           int trafficAxis, int trafficLine,
+                           int trafficDirection) const;
     float trafficLaneOffset(int axis, int direction) const;
     bool personBlocked(float x, float z, int skipIndex,
                        float fromX, float fromZ, int &blockingPerson) const;
@@ -206,7 +213,6 @@ private:
     void setMessage(const char *message, int frames);
     void setMultiplayerError(const char *message);
     void spawnPerson(int index);
-    void spawnTraffic(int index);
     bool startGame();
     void stopGame();
     void syncPlayerCar(PicoGTAPlayer *player);
@@ -313,7 +319,7 @@ private:
     const char *const trafficNames[6] = {
         "Traffic 1", "Traffic 2", "Traffic 3", "Traffic 4", "Traffic 5", "Traffic 6"};
     const float trafficOffset = 1.2f;
-    const float trafficGap = 0.75f;
+    const float trafficGap = 1.25f;
     const int trafficSpawnRange = 24;
     const float trafficSpeed = 0.38f;
 #ifndef PICO_GTA_TURN_LERP

@@ -13,6 +13,10 @@
 #define PICO_GTA_WS_PORT 80
 #endif
 
+#ifndef PICO_GTA_TRAFFIC_CRASH_GRACE_FRAMES
+#define PICO_GTA_TRAFFIC_CRASH_GRACE_FRAMES 600
+#endif
+
 float PicoGTA::absoluteFloat(float value) const
 {
     return value < 0.0f ? -value : value;
@@ -1111,7 +1115,9 @@ bool PicoGTA::carBlocked(float x, float z, int skipIndex,
         const float widthMargin = candidateHalfX * absoluteFloat(dz) + candidateHalfZ * absoluteFloat(dx);
         if (absoluteFloat(offsetX * dx + offsetZ * dz) < halfLength + lengthMargin &&
             absoluteFloat(offsetX * dz - offsetZ * dx) < halfWidth + widthMargin)
+        {
             return true;
+        }
     }
 
     for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
@@ -1137,10 +1143,24 @@ bool PicoGTA::carBlocked(float x, float z, int skipIndex,
             else
                 collisionZ += trafficGap;
         }
+        else if (candidateIsTraffic &&
+                 trafficAxis == car->getTrafficAxis() &&
+                 trafficLine == car->getTrafficLine() &&
+                 trafficDirection != car->getTrafficDirection())
+        {
+            // Opposite-lane boxes overlap on bends.
+            // Relax perpendicular axis.
+            if (trafficAxis == 1)
+                collisionZ -= trafficOffset;
+            else
+                collisionX -= trafficOffset;
+        }
 
         if (absoluteFloat(x - car->position.x) < collisionX &&
             absoluteFloat(z - car->position.y) < collisionZ)
+        {
             return true;
+        }
     }
 
     if (candidateIsTraffic && player)
@@ -1160,7 +1180,9 @@ bool PicoGTA::carBlocked(float x, float z, int skipIndex,
         }
         if (absoluteFloat(x - player->position.x) < candidateHalfX + playerHalfX &&
             absoluteFloat(z - player->position.y) < candidateHalfZ + playerHalfZ)
+        {
             return true;
+        }
     }
 
     for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
@@ -1176,9 +1198,76 @@ bool PicoGTA::carBlocked(float x, float z, int skipIndex,
                                      : 0.925f + person->size.z * 0.5f;
         if (absoluteFloat(x - person->position.x) < collisionX &&
             absoluteFloat(z - person->position.y) < collisionZ)
+        {
             return true;
+        }
     }
     return false;
+}
+
+int PicoGTA::trafficCarBlocker(float x, float z, int skipIndex,
+                               int trafficAxis, int trafficLine,
+                               int trafficDirection) const
+{
+    (void)trafficLine;
+    (void)trafficDirection;
+    const float halfWidth = PicoGTAVehicle::VEHICLE_WIDTH * 0.5f;
+    const float halfLength = PicoGTAVehicle::VEHICLE_LENGTH * 0.5f;
+    const int axis = trafficAxis == 1 ? 1 : 0;
+    const float candidateHalfX = axis == 1 ? halfLength : halfWidth;
+    const float candidateHalfZ = axis == 1 ? halfWidth : halfLength;
+    for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
+    {
+        PicoGTAVehicle *car = traffic[i];
+        if (i == skipIndex || !car || !car->is_visible)
+            continue;
+        // Only perpendicular cars T-bone.
+        // Same-axis queue waits.
+        if (car->getTrafficAxis() == axis)
+            continue;
+        const bool carAlongX = car->getTrafficAxis() == 1;
+        const float carHalfX = carAlongX ? halfLength : halfWidth;
+        const float carHalfZ = carAlongX ? halfWidth : halfLength;
+        if (absoluteFloat(x - car->position.x) < candidateHalfX + carHalfX &&
+            absoluteFloat(z - car->position.y) < candidateHalfZ + carHalfZ)
+            return i;
+    }
+    return -1;
+}
+
+int PicoGTA::trafficAheadBlocker(float x, float z, int skipIndex,
+                                 int trafficAxis, int trafficLine,
+                                 int trafficDirection) const
+{
+    const float halfWidth = PicoGTAVehicle::VEHICLE_WIDTH * 0.5f;
+    const float halfLength = PicoGTAVehicle::VEHICLE_LENGTH * 0.5f;
+    const int axis = trafficAxis == 1 ? 1 : 0;
+    const float candidateHalfX = axis == 1 ? halfLength : halfWidth;
+    const float candidateHalfZ = axis == 1 ? halfWidth : halfLength;
+    for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
+    {
+        PicoGTAVehicle *car = traffic[i];
+        if (i == skipIndex || !car || !car->is_visible)
+            continue;
+        // Same-lane, same-direction: directly ahead.
+        if (car->getTrafficAxis() != axis ||
+            car->getTrafficLine() != trafficLine ||
+            car->getTrafficDirection() != trafficDirection)
+            continue;
+        const bool carAlongX = car->getTrafficAxis() == 1;
+        const float carHalfX = carAlongX ? halfLength : halfWidth;
+        const float carHalfZ = carAlongX ? halfWidth : halfLength;
+        float collisionX = candidateHalfX + carHalfX;
+        float collisionZ = candidateHalfZ + carHalfZ;
+        if (axis == 1)
+            collisionX += trafficGap;
+        else
+            collisionZ += trafficGap;
+        if (absoluteFloat(x - car->position.x) < collisionX &&
+            absoluteFloat(z - car->position.y) < collisionZ)
+            return i;
+    }
+    return -1;
 }
 
 float PicoGTA::trafficLaneOffset(int axis, int direction) const
@@ -1219,6 +1308,8 @@ bool PicoGTA::personBlocked(float x, float z, int skipIndex,
             (candidateX < currentX || candidateZ < currentZ))
         {
             blockingPerson = i;
+            if (person->isSidestepping())
+                return false;
             return true;
         }
     }
@@ -1344,7 +1435,6 @@ void PicoGTA::spawnTraffic(int index)
     if (!landscape.sampleRoad(axis, line, targetAlong, lane, target))
         return;
 
-    traffic[index]->setReversalCooldown(0);
     traffic[index]->setTrafficState(index, axis, line, direction, trafficSpeed);
     traffic[index]->position_set(location.x, location.z);
     landscape.applyRoadElevation(traffic[index]);
@@ -1780,6 +1870,15 @@ void PicoGTA::tickWorld()
         world.setHeading(slot, person->getDirectionX(), person->getDirectionZ());
     }
 
+    // Parked car: FOV only.
+    if (playerCar && !inCar)
+    {
+        const float reach = PicoGTALandscape::CITY_FIELD_OF_VIEW +
+                            PicoGTALandscape::CHUNK_LAG + 12.0f;
+        playerCar->is_visible = absoluteFloat(playerCar->position.x - player->position.x) <= reach &&
+                                absoluteFloat(playerCar->position.y - player->position.y) <= reach;
+    }
+
     world.tickCold(frameClock, PicoGTALandscape::WORLD_HALF - 4.0f);
 
     // When a pooled vehicle or person is recycled far from the player, try to
@@ -1940,8 +2039,6 @@ void PicoGTA::updateTraffic(PicoGTAVehicle *car)
         return;
     }
     direction = direction > 0 ? 1 : -1;
-    car->tickReversalCooldown();
-    const bool reversalHeld = car->getReversalCooldown() > 0;
     const float trafficSpeed = car->getTrafficSpeed();
     const float spacing = PicoGTALandscape::ROAD_SPACING;
     const float edge = PicoGTALandscape::WORLD_HALF - 4.0f;
@@ -1956,6 +2053,56 @@ void PicoGTA::updateTraffic(PicoGTAVehicle *car)
         return;
     }
 
+    // Grace first: creep/push may separate.
+    // Opposite-direction never counts.
+    bool overlapped = false;
+    for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
+    {
+        PicoGTAVehicle *other = traffic[i];
+        if (i == index || !other || !other->is_visible)
+            continue;
+        const bool otherAlongX = other->getTrafficAxis() == 1;
+        const float collisionX =
+            (axis == 1 ? PicoGTAVehicle::VEHICLE_LENGTH : PicoGTAVehicle::VEHICLE_WIDTH) * 0.5f +
+            (otherAlongX ? PicoGTAVehicle::VEHICLE_LENGTH : PicoGTAVehicle::VEHICLE_WIDTH) * 0.5f;
+        const float collisionZ =
+            (axis == 1 ? PicoGTAVehicle::VEHICLE_WIDTH : PicoGTAVehicle::VEHICLE_LENGTH) * 0.5f +
+            (otherAlongX ? PicoGTAVehicle::VEHICLE_WIDTH : PicoGTAVehicle::VEHICLE_LENGTH) * 0.5f;
+        if (absoluteFloat(oldX - other->position.x) < collisionX &&
+            absoluteFloat(oldZ - other->position.y) < collisionZ &&
+            (other->getTrafficAxis() != axis ||
+             (other->getTrafficLine() == line &&
+              other->getTrafficDirection() == direction)))
+        {
+            overlapped = true;
+            break;
+        }
+    }
+    if (overlapped)
+    {
+        car->setStuckFrames(car->getStuckFrames() + 1);
+        if (car->getStuckFrames() >= PICO_GTA_TRAFFIC_CRASH_GRACE_FRAMES)
+        {
+            for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
+            {
+                if (i != index && traffic[i] && traffic[i]->is_visible &&
+                    absoluteFloat(oldX - traffic[i]->position.x) < PicoGTAVehicle::VEHICLE_LENGTH &&
+                    absoluteFloat(oldZ - traffic[i]->position.y) < PicoGTAVehicle::VEHICLE_LENGTH)
+                {
+                    traffic[i]->setStuckFrames(0);
+                    spawnTraffic(i);
+                }
+            }
+            car->setStuckFrames(0);
+            spawnTraffic(index);
+            return;
+        }
+    }
+    else
+    {
+        car->setStuckFrames(0);
+    }
+
     float directionX = current.tangentX * direction;
     float directionZ = current.tangentZ * direction;
     const float directionLength = sqrtf(directionX * directionX + directionZ * directionZ);
@@ -1965,69 +2112,158 @@ void PicoGTA::updateTraffic(PicoGTAVehicle *car)
         directionZ /= directionLength;
     }
     const float grade = landscape.roadGradeAt(oldX, oldZ, directionX, directionZ);
-    const float step = trafficSpeed * clampFloat(1.0f - grade * 0.25f, 0.85f, 1.15f);
-    float nextAlong = along + direction * step;
+    const float cruiseStep =
+        trafficSpeed * clampFloat(1.0f - grade * 0.25f, 0.85f, 1.15f);
     PicoGTARoadLocation next;
-    bool canMove =
-        landscape.sampleRoad(axis, line, nextAlong, lane, next) &&
-        !landscape.blocked(next.x, next.z, true, oldX, oldZ) &&
-        !carBlocked(next.x, next.z, index, axis, line, direction);
     float targetAlong = axis == 0 ? car->end_position.y : car->end_position.x;
-
-    if (!canMove)
+    float nextAlong = along;
+    bool canMove = landscape.sampleRoad(axis, line, along + direction * cruiseStep, lane, next) &&
+                   !landscape.blocked(next.x, next.z, true, oldX, oldZ) &&
+                   !carBlocked(next.x, next.z, index, axis, line, direction);
+    if (canMove)
     {
-        // Hold after a reversal instead of flipping again every frame while
-        // several blockers overlap; wait for them to clear before retrying.
-        if (reversalHeld)
+        nextAlong = along + direction * cruiseStep;
+    }
+    else
+    {
+        // Creep own lane only.
+        float lo = 0.0f;
+        float hi = cruiseStep;
+        for (int attempt = 0; attempt < 5; ++attempt)
         {
-            nextAlong = along;
-            if (!landscape.sampleRoad(axis, line, nextAlong, lane, next))
+            const float mid = (lo + hi) * 0.5f;
+            if (landscape.sampleRoad(axis, line, along + direction * mid, lane, next) &&
+                !landscape.blocked(next.x, next.z, true, oldX, oldZ) &&
+                !carBlocked(next.x, next.z, index, axis, line, direction))
             {
-                spawnTraffic(index);
-                return;
+                lo = mid;
+            }
+            else
+            {
+                hi = mid;
             }
         }
-        else
+        nextAlong = along + direction * lo;
+        if (lo <= 0.0001f)
         {
-            const int originalDirection = direction;
-            direction = -direction;
-            lane = trafficLaneOffset(axis, direction);
-            nextAlong = along + direction * step;
-            canMove =
-                landscape.sampleRoad(axis, line, nextAlong, lane, next) &&
-                !landscape.blocked(next.x, next.z, true, oldX, oldZ) &&
-                !carBlocked(next.x, next.z, index, axis, line, direction);
-            if (!canMove)
+            // Push ahead car one step.
+            PicoGTARoadLocation probe;
+            const bool sampled = landscape.sampleRoad(axis, line,
+                                                      along + direction * cruiseStep,
+                                                      lane, probe);
+            const int ahead = sampled
+                                  ? trafficAheadBlocker(probe.x, probe.z,
+                                                        index, axis, line,
+                                                        direction)
+                                  : -1;
+            if (ahead >= 0 && traffic[ahead] && traffic[ahead]->is_visible)
             {
-                // Reverse is also blocked: keep the original direction/target
-                // and wait rather than flipping back next frame.
-                direction = originalDirection;
-                lane = trafficLaneOffset(axis, direction);
+                PicoGTAVehicle *front = traffic[ahead];
+                const int frontAxis = front->getTrafficAxis();
+                const int frontLine = front->getTrafficLine();
+                const int frontDirection = front->getTrafficDirection();
+                const float frontAlong = frontAxis == 0 ? front->position.y
+                                                        : front->position.x;
+                const float frontLane = trafficLaneOffset(frontAxis, frontDirection);
+                PicoGTARoadLocation pushTarget;
+                if (landscape.sampleRoad(frontAxis, frontLine,
+                                         frontAlong + frontDirection *
+                                                          front->getTrafficSpeed(),
+                                         frontLane, pushTarget) &&
+                    !landscape.blocked(pushTarget.x, pushTarget.z, true,
+                                       front->position.x, front->position.y) &&
+                    !carBlocked(pushTarget.x, pushTarget.z, ahead,
+                                frontAxis, frontLine, frontDirection))
+                {
+                    front->position_set(pushTarget.x, pushTarget.z);
+                    landscape.applyRoadElevation(front);
+                    front->setStuckFrames(0);
+                }
+            }
+            if (ahead >= 0)
+            {
+                // Pushed (or push failed): stay this frame.
                 nextAlong = along;
-                car->setReversalCooldown(30);
                 if (!landscape.sampleRoad(axis, line, nextAlong, lane, next))
                 {
                     spawnTraffic(index);
                     return;
                 }
+                car->setStuckFrames(0);
             }
             else
             {
-                car->setReversalCooldown(30);
-                targetAlong = direction > 0
-                                  ? ceilf(along / spacing) * spacing
-                                  : floorf(along / spacing) * spacing;
-                if (fabsf(targetAlong - along) < 0.001f)
-                    targetAlong += direction * spacing;
-                if (targetAlong < -edge || targetAlong > edge)
-                    targetAlong = along;
-                PicoGTARoadLocation target;
-                if (landscape.sampleRoad(axis, line, targetAlong, lane, target))
-                    car->setTarget(target.x, target.z);
+                // T-bone: yield, back up.
+                const int blocker = landscape.sampleRoad(axis, line,
+                                                         along + direction * cruiseStep,
+                                                         lane, probe)
+                                        ? trafficCarBlocker(probe.x, probe.z,
+                                                            index, axis, line,
+                                                            direction)
+                                        : -1;
+                if (blocker >= 0)
+                {
+                    // Back up up to car length.
+                    float backLo = 0.0f;
+                    float backHi = PicoGTAVehicle::VEHICLE_LENGTH;
+                    for (int attempt = 0; attempt < 5; ++attempt)
+                    {
+                        const float mid = (backLo + backHi) * 0.5f;
+                        if (landscape.sampleRoad(axis, line,
+                                                 along - direction * mid, lane, next) &&
+                            !landscape.blocked(next.x, next.z, true, oldX, oldZ) &&
+                            !carBlocked(next.x, next.z, index, axis, line, direction))
+                        {
+                            backLo = mid;
+                        }
+                        else
+                        {
+                            backHi = mid;
+                        }
+                    }
+                    nextAlong = along - direction * backLo;
+                    if (!landscape.sampleRoad(axis, line, nextAlong, lane, next))
+                    {
+                        spawnTraffic(index);
+                        return;
+                    }
+                    if (backLo <= 0.0001f)
+                    {
+                        // Deadlock: crash after grace.
+                        // Don't double-count overlap.
+                        if (!overlapped)
+                        {
+                            car->setStuckFrames(car->getStuckFrames() + 1);
+                        }
+                        if (car->getStuckFrames() >= PICO_GTA_TRAFFIC_CRASH_GRACE_FRAMES &&
+                            traffic[blocker])
+                        {
+                            spawnTraffic(index);
+                            spawnTraffic(blocker);
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        car->setStuckFrames(0);
+                    }
+                }
+                else
+                {
+                    // Wait in place.
+                    nextAlong = along;
+                    if (!landscape.sampleRoad(axis, line, nextAlong, lane, next))
+                    {
+                        spawnTraffic(index);
+                        return;
+                    }
+                    car->setStuckFrames(0);
+                }
             }
         }
     }
-    else
+
+    if (canMove)
     {
         const bool reached = direction > 0
                                  ? nextAlong >= targetAlong - 0.001f
@@ -2057,7 +2293,7 @@ void PicoGTA::updateTraffic(PicoGTAVehicle *car)
             }
             else
             {
-                newDirection = choice == 2 ? direction : -direction;
+                newDirection = choice == 2 ? direction : -newDirection;
                 if (axis == 0)
                 {
                     newAxis = 1;
@@ -2105,6 +2341,10 @@ void PicoGTA::updateTraffic(PicoGTAVehicle *car)
         }
     }
 
+    if (absoluteFloat(next.x - oldX) > 0.001f || absoluteFloat(next.z - oldZ) > 0.001f)
+    {
+        car->setStuckFrames(0);
+    }
     car->setTrafficState(index, axis, line, direction, trafficSpeed);
     car->position_set(next.x, next.z);
     landscape.applyRoadElevation(car);
@@ -2135,8 +2375,8 @@ void PicoGTA::updateTraffic(PicoGTAVehicle *car)
     {
         spawnTraffic(index);
     }
-    else if (offsetX > PicoGTALandscape::CITY_FIELD_OF_VIEW + 8.0f ||
-             offsetZ > PicoGTALandscape::CITY_FIELD_OF_VIEW + 8.0f)
+    else if (offsetX > PicoGTALandscape::CITY_FIELD_OF_VIEW + PicoGTALandscape::CHUNK_LAG + 12.0f ||
+             offsetZ > PicoGTALandscape::CITY_FIELD_OF_VIEW + PicoGTALandscape::CHUNK_LAG + 12.0f)
     {
         car->is_visible = false;
     }
@@ -2162,14 +2402,20 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
     const float positionZ = person->position.y;
     const float tx = person->end_position.x;
     const float tz = person->end_position.y;
-    const bool sidestepping = person->isSidestepping();
+    bool sidestepping = person->isSidestepping();
     float forwardStep = speed;
     if (sidestepping)
     {
         const float remaining = vertical
                                     ? absoluteFloat(tz - positionZ)
                                     : absoluteFloat(tx - positionX);
-        if (remaining < forwardStep)
+        if (remaining <= 0.0f)
+        {
+            // Reached: cancel sidestep.
+            person->cancelSidestep();
+            sidestepping = false;
+        }
+        else if (remaining < forwardStep)
             forwardStep = remaining;
     }
 
@@ -2228,7 +2474,8 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
         stepX = pathNext.x - positionX;
         stepZ = pathNext.z - positionZ;
     }
-    const float sidestepDistance = 0.90f;
+    const float sidestepDistance = 1.75f;
+    const int sidestepSide = person->getSidestepSide();
     if (sidestepping)
     {
         const float offset = person->getSidestepOffset();
@@ -2237,21 +2484,84 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
             sidestepChange = speed < sidestepDistance - offset
                                  ? speed
                                  : sidestepDistance - offset;
-            stepX = rightX * sidestepChange;
-            stepZ = rightZ * sidestepChange;
+            // Diagonal out-step.
+            // Fallbacks: lateral, then flip.
+            const float diagX = positionX + directionX * forwardStep + sidestepSide * rightX * sidestepChange;
+            const float diagZ = positionZ + directionZ * forwardStep + sidestepSide * rightZ * sidestepChange;
+            int outBlocker = -1;
+            if (!landscape.blocked(diagX, diagZ, false, positionX, positionZ) &&
+                !personBlocked(diagX, diagZ, index, positionX, positionZ, outBlocker))
+            {
+                stepX = directionX * forwardStep + sidestepSide * rightX * sidestepChange;
+                stepZ = directionZ * forwardStep + sidestepSide * rightZ * sidestepChange;
+            }
+            else
+            {
+                const float latX = positionX + sidestepSide * rightX * sidestepChange;
+                const float latZ = positionZ + sidestepSide * rightZ * sidestepChange;
+                if (!landscape.blocked(latX, latZ, false, positionX, positionZ) &&
+                    !personBlocked(latX, latZ, index, positionX, positionZ, outBlocker))
+                {
+                    stepX = sidestepSide * rightX * sidestepChange;
+                    stepZ = sidestepSide * rightZ * sidestepChange;
+                }
+                else
+                {
+                    person->setSidestepSide(-sidestepSide);
+                    const float flipDiagX = positionX + directionX * forwardStep - sidestepSide * rightX * sidestepChange;
+                    const float flipDiagZ = positionZ + directionZ * forwardStep - sidestepSide * rightZ * sidestepChange;
+                    if (!landscape.blocked(flipDiagX, flipDiagZ, false, positionX, positionZ) &&
+                        !personBlocked(flipDiagX, flipDiagZ, index, positionX, positionZ, outBlocker))
+                    {
+                        stepX = directionX * forwardStep - sidestepSide * rightX * sidestepChange;
+                        stepZ = directionZ * forwardStep - sidestepSide * rightZ * sidestepChange;
+                    }
+                    else
+                    {
+                        const float flipLatX = positionX - sidestepSide * rightX * sidestepChange;
+                        const float flipLatZ = positionZ - sidestepSide * rightZ * sidestepChange;
+                        if (!landscape.blocked(flipLatX, flipLatZ, false, positionX, positionZ) &&
+                            !personBlocked(flipLatX, flipLatZ, index, positionX, positionZ, outBlocker))
+                        {
+                            stepX = -sidestepSide * rightX * sidestepChange;
+                            stepZ = -sidestepSide * rightZ * sidestepChange;
+                        }
+                        else
+                        {
+                            // Keep diagonal; blocked branch handles.
+                            stepX = directionX * forwardStep + sidestepSide * rightX * sidestepChange;
+                            stepZ = directionZ * forwardStep + sidestepSide * rightZ * sidestepChange;
+                        }
+                    }
+                }
+            }
         }
         else
         {
             const float returnAmount = speed < offset ? speed : offset;
-            const float returnX = positionX + directionX * forwardStep - rightX * returnAmount;
-            const float returnZ = positionZ + directionZ * forwardStep - rightZ * returnAmount;
+            const float diagX = positionX + directionX * forwardStep - sidestepSide * rightX * returnAmount;
+            const float diagZ = positionZ + directionZ * forwardStep - sidestepSide * rightZ * returnAmount;
             int returnBlocker = -1;
-            if (!landscape.blocked(returnX, returnZ, false, positionX, positionZ) &&
-                !personBlocked(returnX, returnZ, index, positionX, positionZ, returnBlocker))
+            if (!landscape.blocked(diagX, diagZ, false, positionX, positionZ) &&
+                !personBlocked(diagX, diagZ, index, positionX, positionZ, returnBlocker))
             {
                 sidestepChange = -returnAmount;
-                stepX = directionX * forwardStep + rightX * sidestepChange;
-                stepZ = directionZ * forwardStep + rightZ * sidestepChange;
+                stepX = directionX * forwardStep + sidestepSide * rightX * sidestepChange;
+                stepZ = directionZ * forwardStep + sidestepSide * rightZ * sidestepChange;
+            }
+            else
+            {
+                // Diagonal blocked: step back.
+                const float backX = positionX - sidestepSide * rightX * returnAmount;
+                const float backZ = positionZ - sidestepSide * rightZ * returnAmount;
+                int backBlocker = -1;
+                if (!landscape.blocked(backX, backZ, false, positionX, positionZ) &&
+                    !personBlocked(backX, backZ, index, positionX, positionZ, backBlocker))
+                {
+                    sidestepChange = -returnAmount;
+                    stepX = -sidestepSide * rightX * returnAmount;
+                    stepZ = -sidestepSide * rightZ * returnAmount;
+                }
             }
         }
     }
@@ -2386,13 +2696,142 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
     }
 
     int blockingPerson = -1;
-    if (landscape.blocked(x, z, false, positionX, positionZ) ||
-        personBlocked(x, z, index, positionX, positionZ, blockingPerson))
+    const bool blockedNow = landscape.blocked(x, z, false, positionX, positionZ);
+    const bool personBlockedNow =
+        personBlocked(x, z, index, positionX, positionZ, blockingPerson);
+    if (blockedNow || personBlockedNow)
     {
         if (blockingPerson >= 0)
         {
+            const float rightX = directionZ;
+            const float rightZ = -directionX;
+            int dummy = -1;
             if (!sidestepping)
-                person->startSidestep();
+            {
+                // Persistent sidestep, clear side first.
+                // Lateral fallback if both blocked.
+                const float diagRightX = positionX + directionX * forwardStep + rightX * speed;
+                const float diagRightZ = positionZ + directionZ * forwardStep + rightZ * speed;
+                if (!landscape.blocked(diagRightX, diagRightZ, false, positionX, positionZ) &&
+                    !personBlocked(diagRightX, diagRightZ, index, positionX, positionZ, dummy))
+                {
+                    person->startSidestep();
+                    person->setSidestepSide(1);
+                    person->setSidestepOffset(speed);
+                    person->position_set(diagRightX, diagRightZ);
+                    landscape.applyRoadElevation(person);
+                    return;
+                }
+                const float diagLeftX = positionX + directionX * forwardStep - rightX * speed;
+                const float diagLeftZ = positionZ + directionZ * forwardStep - rightZ * speed;
+                if (!landscape.blocked(diagLeftX, diagLeftZ, false, positionX, positionZ) &&
+                    !personBlocked(diagLeftX, diagLeftZ, index, positionX, positionZ, dummy))
+                {
+                    person->startSidestep();
+                    person->setSidestepSide(-1);
+                    person->setSidestepOffset(speed);
+                    person->position_set(diagLeftX, diagLeftZ);
+                    landscape.applyRoadElevation(person);
+                    return;
+                }
+                const float latRightX = positionX + rightX * speed;
+                const float latRightZ = positionZ + rightZ * speed;
+                if (!landscape.blocked(latRightX, latRightZ, false, positionX, positionZ) &&
+                    !personBlocked(latRightX, latRightZ, index, positionX, positionZ, dummy))
+                {
+                    person->startSidestep();
+                    person->setSidestepSide(1);
+                    person->setSidestepOffset(speed);
+                    person->position_set(latRightX, latRightZ);
+                    landscape.applyRoadElevation(person);
+                    return;
+                }
+                const float latLeftX = positionX - rightX * speed;
+                const float latLeftZ = positionZ - rightZ * speed;
+                if (!landscape.blocked(latLeftX, latLeftZ, false, positionX, positionZ) &&
+                    !personBlocked(latLeftX, latLeftZ, index, positionX, positionZ, dummy))
+                {
+                    person->startSidestep();
+                    person->setSidestepSide(-1);
+                    person->setSidestepOffset(speed);
+                    person->position_set(latLeftX, latLeftZ);
+                    landscape.applyRoadElevation(person);
+                    return;
+                }
+            }
+            else if (person->getSidestepOffset() >= sidestepDistance)
+            {
+                // Return blocked: step back.
+                const float backX = positionX - sidestepSide * rightX * speed;
+                const float backZ = positionZ - sidestepSide * rightZ * speed;
+                if (!landscape.blocked(backX, backZ, false, positionX, positionZ) &&
+                    !personBlocked(backX, backZ, index, positionX, positionZ, dummy))
+                {
+                    person->setSidestepOffset(person->getSidestepOffset() - speed);
+                    person->position_set(backX, backZ);
+                    landscape.applyRoadElevation(person);
+                    return;
+                }
+            }
+            // All dodge blocked: step backward.
+            const float backX = positionX - directionX * speed;
+            const float backZ = positionZ - directionZ * speed;
+            if (!landscape.blocked(backX, backZ, false, positionX, positionZ) &&
+                !personBlocked(backX, backZ, index, positionX, positionZ, dummy))
+            {
+                person->cancelSidestep();
+                person->position_set(backX, backZ);
+                landscape.applyRoadElevation(person);
+            }
+            return;
+        }
+        // Building or car block: enter a persistent sidestep, choosing
+        // the side whose diagonal step is clear first so progress is
+        // made instead of re-hitting the same blocked candidate. The
+        // sidestep state then carries the walker past the blocker.
+        const float rightX = directionZ;
+        const float rightZ = -directionX;
+        int dummy = -1;
+        const float diagRightX = positionX + directionX * forwardStep + rightX * speed;
+        const float diagRightZ = positionZ + directionZ * forwardStep + rightZ * speed;
+        if (!landscape.blocked(diagRightX, diagRightZ, false, positionX, positionZ) &&
+            !personBlocked(diagRightX, diagRightZ, index, positionX, positionZ, dummy))
+        {
+            person->startSidestep();
+            person->setSidestepSide(1);
+            person->setSidestepOffset(speed);
+            person->position_set(diagRightX, diagRightZ);
+            landscape.applyRoadElevation(person);
+            return;
+        }
+        const float diagLeftX = positionX + directionX * forwardStep - rightX * speed;
+        const float diagLeftZ = positionZ + directionZ * forwardStep - rightZ * speed;
+        if (!landscape.blocked(diagLeftX, diagLeftZ, false, positionX, positionZ) &&
+            !personBlocked(diagLeftX, diagLeftZ, index, positionX, positionZ, dummy))
+        {
+            person->startSidestep();
+            person->setSidestepSide(-1);
+            person->setSidestepOffset(speed);
+            person->position_set(diagLeftX, diagLeftZ);
+            landscape.applyRoadElevation(person);
+            return;
+        }
+        const float tryRightX = positionX + rightX * speed;
+        const float tryRightZ = positionZ + rightZ * speed;
+        if (!landscape.blocked(tryRightX, tryRightZ, false, positionX, positionZ) &&
+            !personBlocked(tryRightX, tryRightZ, index, positionX, positionZ, dummy))
+        {
+            person->position_set(tryRightX, tryRightZ);
+            landscape.applyRoadElevation(person);
+            return;
+        }
+        const float tryLeftX = positionX - rightX * speed;
+        const float tryLeftZ = positionZ - rightZ * speed;
+        if (!landscape.blocked(tryLeftX, tryLeftZ, false, positionX, positionZ) &&
+            !personBlocked(tryLeftX, tryLeftZ, index, positionX, positionZ, dummy))
+        {
+            person->position_set(tryLeftX, tryLeftZ);
+            landscape.applyRoadElevation(person);
             return;
         }
         person->cancelSidestep();
@@ -2429,8 +2868,8 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
         spawnPerson(index);
         return;
     }
-    if (offsetX > PicoGTALandscape::CITY_FIELD_OF_VIEW + 8.0f ||
-        offsetZ > PicoGTALandscape::CITY_FIELD_OF_VIEW + 8.0f)
+    if (offsetX > PicoGTALandscape::CITY_FIELD_OF_VIEW + PicoGTALandscape::CHUNK_LAG + 12.0f ||
+        offsetZ > PicoGTALandscape::CITY_FIELD_OF_VIEW + PicoGTALandscape::CHUNK_LAG + 12.0f)
     {
         person->is_visible = false;
         return;
@@ -2725,7 +3164,7 @@ static void drawHillCast(Draw *canvas, const Camera &camera, const Sprite3D &hil
     const Vector overlapMin(fmaxf(minX, minimum.x), minimum.y, fmaxf(minZ, minimum.z));
     const Vector overlapMax(fminf(maxX, maximum.x), fminf(top, maximum.y), fminf(maxZ, maximum.z));
     if (!PicoGTABuildingModels::boundsMayBeVisible(overlapMin, overlapMax, camera.position, camera.direction,
-                                            camera.height, screen, false, Vector()))
+                                                   camera.height, screen, false, Vector()))
         return;
 
     // In coordinates (x + castX*y, z + castZ*y) a light ray is a single

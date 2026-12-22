@@ -21,10 +21,13 @@ public:
     void cancelSidestep()
     {
         sidestepping = false;
+        sidestepSide = 1;
         sidestepOffset = 0.0f;
     }
     void startSidestep() { sidestepping = true; }
     bool isSidestepping() const { return sidestepping; }
+    int getSidestepSide() const { return sidestepSide; }
+    void setSidestepSide(int side) { sidestepSide = side; }
     void keepOnSidewalk();
     void setSidestepOffset(float offset)
     {
@@ -66,6 +69,7 @@ private:
     int arm_count;
     int collisionCooldown;
     bool sidestepping;
+    int sidestepSide;
     float sidestepOffset;
     int outfit_id;
     bool pose_walking;

@@ -358,35 +358,14 @@ def _install_view_tracking():
     if getattr(ViewManager, "_sim_view_tracking_installed", False):
         return
 
-    def current_name(manager):
-        view = getattr(manager, "_current_view", None)
-        return getattr(view, "name", "")
-
     def note(manager):
-        try:
-            name = current_name(manager)
-            if name != getattr(sim_runtime, "_current_view_name", ""):
-                sim_runtime.note_view(name)
-        except Exception:
-            pass
+        view = manager._current_view
+        name = view.name if view is not None and view.active else ""
+        if name != sim_runtime._current_view_name:
+            sim_runtime.note_view(name)
 
-    def note_name(name):
-        try:
-            if str(name or "") != getattr(sim_runtime, "_current_view_name", ""):
-                sim_runtime.note_view(name)
-        except Exception:
-            pass
-
-    original_switch_to = ViewManager.switch_to
     original_start = View.__start
     original_remove = ViewManager.remove
-
-    def tracked_switch_to(self, *args, **kwargs):
-        if args:
-            note_name(args[0])
-        result = original_switch_to(self, *args, **kwargs)
-        note(self)
-        return result
 
     def tracked_back(self, *args, **kwargs):
         # MicroPython binds the native method to the C base of the Python instance.
@@ -396,8 +375,10 @@ def _install_view_tracking():
 
     def tracked_start(self, manager):
         # Home unwinds the stack entirely in C, bypassing tracked_back.
+        # Only a completed start can satisfy --wait-view.
+        result = original_start(self, manager)
         note(manager)
-        return original_start(self, manager)
+        return result
 
     def tracked_remove(self, *args, **kwargs):
         result = original_remove(self, *args, **kwargs)
@@ -410,7 +391,6 @@ def _install_view_tracking():
         sim_runtime.input_polled()
         return self._sim_original_button
 
-    ViewManager.switch_to = tracked_switch_to
     ViewManager.back = tracked_back
     ViewManager.remove = tracked_remove
     View.__start = tracked_start
@@ -691,7 +671,7 @@ def _run_sim_check(opts):
         _interpreter_command()
         + " "
         + _quote(THIS_DIR + "/run.py")
-        + " --headless --app Calculator --wait-view Calculator --frames 160 --audio silent --network offline --sd "
+        + " --headless --app Calculator --keys enter --wait-view Calculator --frames 160 --audio silent --network offline --sd "
         + _quote(opts["sd"])
         + " --apps-source "
         + _quote(opts["apps_source"])
@@ -790,7 +770,7 @@ def _run_sim_check(opts):
         _interpreter_command()
         + " "
         + _quote(THIS_DIR + "/run.py")
-        + " --headless --board flipper-zero --app Calculator --frames 40 --wait-view Calculator --audio silent --network offline --sd "
+        + " --headless --board flipper-zero --app Calculator --keys enter --frames 40 --wait-view Calculator --audio silent --network offline --sd "
         + _quote(opts["sd"])
         + " --apps-source "
         + _quote(opts["apps_source"]),
@@ -937,19 +917,62 @@ def _run_view_manager_input_check(opts):
         frame("parent", -1)
 
         # Reuse the freed slot and retain the child when requested by an app.
-        assert manager.add(View("input_child", child_run, lambda vm: True, None), True)
+        stops = []
+        child = View("input_child", child_run, lambda vm: True, lambda vm: stops.append("child"))
+        assert manager.add(child, True)
         manager.back(remove_current_view=False, should_clear=False, should_start=True)
         assert manager._stack_depth == 0 and manager._view_count == 2
         manager.switch_to("input_child")
+        stops.clear()
         assert manager.add(View("input_leaf", child_run, lambda vm: True, None), True)
         assert sim_runtime._current_view_name == "input_leaf"
         sim_runtime.push_key(0xD2)  # Home
         frame("parent", BUTTON_HOME)
+        assert stops == ["child"], "Home stopped an inactive parent twice"
         assert manager._current_view.name == "input_parent"
         assert sim_runtime._current_view_name == "input_parent"
         assert manager._stack_depth == 0 and manager._view_count == 1
         assert all(view is None for view in manager.view_stack)
         assert all(view is None for view in manager.views[1:])
+
+        # Back can land on the same view. Home must preserve the original root
+        # even when it also appears at the top of the navigation history.
+        root = manager._current_view
+        assert manager.add(child, True)
+        manager.switch_to("input_child")
+        manager.back()
+        assert manager._current_view is child and child.active
+        assert manager.get_view("input_child") is child
+        manager.switch_to("input_parent")
+        sim_runtime.push_key(0xD2)
+        frame("parent", BUTTON_HOME)
+        assert manager._current_view is root and root.active
+        assert manager.views[0] is root and manager._view_count == 1
+        assert manager._stack_depth == 0
+
+        # A failed start must never satisfy --wait-view, including on fallback.
+        sim_runtime.set_script_expectations("rejected")
+        assert manager.add(View("rejected", None, lambda vm: False, None), True)
+        assert not sim_runtime._seen_wait_view
+        assert manager._current_view is root and manager._view_count == 1
+
+        allow_start = True
+        middle = View("middle", None, lambda vm: allow_start, None)
+        assert manager.add(middle)
+        for i in range(manager.MAX_VIEWS + 1):
+            allow_start = True
+            manager.switch_to("middle")
+            assert middle.active
+            assert manager.add(View("leaf", None, lambda vm: True, None), True)
+            sim_runtime.set_script_expectations("middle")
+            allow_start = False
+            manager.back()
+            assert not sim_runtime._seen_wait_view
+            assert sim_runtime._current_view_name == "input_parent"
+            assert manager._current_view is root and root.active
+            assert manager._stack_depth == 0 and manager._view_count == 2
+            assert manager.get_view("leaf") is None
+        sim_runtime.set_script_expectations()
 
         from picoware.gui.text_editor import TextEditor
 
@@ -975,7 +998,7 @@ def _run_view_manager_input_check(opts):
         manager.__cleanup()
         gc.collect()
     print(
-        "[sim-check:ok] ViewManager cached input, queued/repeated events, idle reset, tracked Back and Home"
+        "[sim-check:ok] ViewManager cached input, queued/repeated events, idle reset, Back, Home, duplicate views and failed starts"
     )
 
 

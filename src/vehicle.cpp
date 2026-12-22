@@ -3,24 +3,24 @@
 #include "pico-game-engine/engine/sprite3d.hpp"
 #include <math.h>
 
-VehicleModel Vehicle::normalizeModel(VehicleModel model)
+PicoGTAVehicleModel PicoGTAVehicle::normalizeModel(PicoGTAVehicleModel model)
 {
     const int index = static_cast<int>(model);
-    return index >= 0 && index < VEHICLE_MODEL_COUNT
-               ? static_cast<VehicleModel>(index)
-               : VEHICLE_MODEL_SEDAN;
+    return index >= 0 && index < PICO_GTA_VEHICLE_MODEL_COUNT
+               ? static_cast<PicoGTAVehicleModel>(index)
+               : PICO_GTA_VEHICLE_MODEL_SEDAN;
 }
 
-int Vehicle::normalizeTextureVariant(int textureVariant)
+int PicoGTAVehicle::normalizeTextureVariant(int textureVariant)
 {
     return textureVariant >= 0
-               ? textureVariant % VEHICLE_TEXTURE_VARIANT_COUNT
+               ? textureVariant % PICO_GTA_VEHICLE_TEXTURE_VARIANT_COUNT
                : 0;
 }
 
-const VehicleAssetPaths &Vehicle::getAssetPaths(VehicleModel model)
+const PicoGTAVehicleAssetPaths &PicoGTAVehicle::getAssetPaths(PicoGTAVehicleModel model)
 {
-    static const VehicleAssetPaths assets[VEHICLE_MODEL_COUNT] = {
+    static const PicoGTAVehicleAssetPaths assets[PICO_GTA_VEHICLE_MODEL_COUNT] = {
         {
             ASSETS_FOLDER "/vehicle-sedan.sprite3d",
             ASSETS_FOLDER "/vehicle-sedan.uv",
@@ -66,9 +66,9 @@ const VehicleAssetPaths &Vehicle::getAssetPaths(VehicleModel model)
     return assets[static_cast<int>(normalizeModel(model))];
 }
 
-void Vehicle::releaseTextureSources()
+void PicoGTAVehicle::releaseTextureSources()
 {
-    for (int i = 0; i < VEHICLE_TEXTURE_VARIANT_COUNT; ++i)
+    for (int i = 0; i < PICO_GTA_VEHICLE_TEXTURE_VARIANT_COUNT; ++i)
     {
         if (textureSources[i])
         {
@@ -78,11 +78,11 @@ void Vehicle::releaseTextureSources()
     }
 }
 
-Vehicle::Vehicle(PicoGTA *city, const char *vehicleName, Vector position,
-                 uint16_t color, VehicleRole role, VehicleModel model,
+PicoGTAVehicle::PicoGTAVehicle(PicoGTA *city, const char *vehicleName, Vector position,
+                 uint16_t color, PicoGTAVehicleRole role, PicoGTAVehicleModel model,
                  int textureVariant)
     : Entity(vehicleName, ENTITY_3D_SPRITE, position,
-             Vector(Vehicle::VEHICLE_WIDTH, Vehicle::VEHICLE_HEIGHT, Vehicle::VEHICLE_LENGTH),
+             Vector(PicoGTAVehicle::VEHICLE_WIDTH, PicoGTAVehicle::VEHICLE_HEIGHT, PicoGTAVehicle::VEHICLE_LENGTH),
              nullptr, nullptr, nullptr, CallbackEntityGame(), CallbackEntityGame(),
              CallbackEntityGame(), CallbackEntityDrawGame(), CallbackEntityEntityGame(),
              false, SPRITE_3D_CUSTOM, color),
@@ -94,27 +94,28 @@ Vehicle::Vehicle(PicoGTA *city, const char *vehicleName, Vector position,
       trafficDirection(1),
       trafficIndex(-1),
       trafficLine(0),
-      turnCount(0)
+      turnCount(0),
+      reversalCooldown(0)
 {
     speed = 0.0f;
 
     Sprite3D *mesh = ENGINE_MEM_NEW Sprite3D();
     if (!mesh)
     {
-        ENGINE_LOG_INFO("[Vehicle:Vehicle] Failed to create Sprite3D\n");
+        ENGINE_LOG_INFO("[PicoGTAVehicle:PicoGTAVehicle] Failed to create Sprite3D\n");
         return;
     }
 
-    const VehicleAssetPaths &asset = getAssetPaths(assetModel);
+    const PicoGTAVehicleAssetPaths &asset = getAssetPaths(assetModel);
     if (!mesh->fromPath(asset.meshPath, false))
     {
-        ENGINE_LOG_INFO("[Vehicle:Vehicle] Failed to load vehicle mesh: %s\n", asset.meshPath);
+        ENGINE_LOG_INFO("[PicoGTAVehicle:PicoGTAVehicle] Failed to load vehicle mesh: %s\n", asset.meshPath);
         ENGINE_MEM_DELETE mesh;
         return;
     }
     if (!mesh->fromUVPath(asset.uvPath))
     {
-        ENGINE_LOG_INFO("[Vehicle:Vehicle] Failed to load vehicle UV map: %s\n", asset.uvPath);
+        ENGINE_LOG_INFO("[PicoGTAVehicle:PicoGTAVehicle] Failed to load vehicle UV map: %s\n", asset.uvPath);
         ENGINE_MEM_DELETE mesh;
         return;
     }
@@ -123,14 +124,14 @@ Vehicle::Vehicle(PicoGTA *city, const char *vehicleName, Vector position,
     texture = ENGINE_MEM_NEW Sprite3D();
     if (!texture)
     {
-        ENGINE_LOG_INFO("[Vehicle:Vehicle] Failed to create vehicle texture\n");
+        ENGINE_LOG_INFO("[PicoGTAVehicle:PicoGTAVehicle] Failed to create vehicle texture\n");
         ENGINE_MEM_DELETE mesh;
         return;
     }
     const char *texturePath = asset.texturePaths[assetTextureVariant];
     if (!texture->fromTexturePath(texturePath, 64, 64))
     {
-        ENGINE_LOG_INFO("[Vehicle:Vehicle] Failed to load vehicle texture: %s\n", texturePath);
+        ENGINE_LOG_INFO("[PicoGTAVehicle:PicoGTAVehicle] Failed to load vehicle texture: %s\n", texturePath);
         ENGINE_MEM_DELETE texture;
         texture = nullptr;
         ENGINE_MEM_DELETE mesh;
@@ -138,7 +139,7 @@ Vehicle::Vehicle(PicoGTA *city, const char *vehicleName, Vector position,
     }
     if (!mesh->shareTexture(texture))
     {
-        ENGINE_LOG_INFO("[Vehicle:Vehicle] Failed to apply vehicle texture\n");
+        ENGINE_LOG_INFO("[PicoGTAVehicle:PicoGTAVehicle] Failed to apply vehicle texture\n");
         ENGINE_MEM_DELETE mesh;
         releaseTextureSources();
         return;
@@ -155,7 +156,7 @@ Vehicle::Vehicle(PicoGTA *city, const char *vehicleName, Vector position,
     plane.y = 0.0f;
 }
 
-Vehicle::~Vehicle()
+PicoGTAVehicle::~PicoGTAVehicle()
 {
     if (sprite_3d != nullptr)
     {
@@ -165,28 +166,28 @@ Vehicle::~Vehicle()
     releaseTextureSources();
 }
 
-void Vehicle::render(Draw *draw, Game *game)
+void PicoGTAVehicle::render(Draw *draw, Game *game)
 {
     if (city)
         city->drawSupportingHill(*this, draw, game);
-    if (role == VEHICLE_PLAYER_CAR && city)
+    if (role == PICO_GTA_VEHICLE_PLAYER_CAR && city)
         city->drawHud(draw);
 }
 
-void Vehicle::setFacingDirection(float directionX, float directionZ)
+void PicoGTAVehicle::setFacingDirection(float directionX, float directionZ)
 {
-    // Vehicle meshes face local -Z.
+    // PicoGTAVehicle meshes face local -Z.
     set3DSpriteRotation(atan2f(directionX, -directionZ));
 }
 
-void Vehicle::update(Game *game)
+void PicoGTAVehicle::update(Game *game)
 {
     (void)game;
-    if (role == VEHICLE_TRAFFIC && city)
+    if (role == PICO_GTA_VEHICLE_TRAFFIC && city)
         city->updateTraffic(this);
 }
 
-void Vehicle::setTrafficState(int index, int axis, int line, int direction, float trafficSpeed)
+void PicoGTAVehicle::setTrafficState(int index, int axis, int line, int direction, float trafficSpeed)
 {
     trafficIndex = index;
     trafficAxis = axis;

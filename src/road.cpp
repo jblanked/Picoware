@@ -20,13 +20,13 @@ namespace
         ASSETS_FOLDER "/road-flat-hill-2.sprite3d",
         ASSETS_FOLDER "/road-flat-hill-3.sprite3d"};
 
-    int templateIndex(Map::RoadSegmentType type)
+    int templateIndex(PicoGTAMap::RoadSegmentType type)
     {
-        return type == Map::RoadSegmentType::BEND ? 1 : 0;
+        return type == PicoGTAMap::RoadSegmentType::BEND ? 1 : 0;
     }
 }
 
-bool Road::load(Level *newLevel)
+bool PicoGTARoad::load(Level *newLevel)
 {
     if (!newLevel)
         return false;
@@ -42,7 +42,7 @@ bool Road::load(Level *newLevel)
             hillParts[i - 2] = sprite;
         if (!sprite || !sprite->fromPath(meshPaths[i], false))
         {
-            ENGINE_LOG_INFO("[Road:load] Failed to load road mesh: %s\n", meshPaths[i]);
+            ENGINE_LOG_INFO("[PicoGTARoad:load] Failed to load road mesh: %s\n", meshPaths[i]);
             release();
             return false;
         }
@@ -52,7 +52,7 @@ bool Road::load(Level *newLevel)
     return true;
 }
 
-void Road::release()
+void PicoGTARoad::release()
 {
     for (int i = HILL_PARTS - 1; i >= 0; --i)
     {
@@ -73,7 +73,7 @@ void Road::release()
     level = nullptr;
 }
 
-bool Road::isLoaded() const
+bool PicoGTARoad::isLoaded() const
 {
     if (!templates[0] || !templates[1])
         return false;
@@ -83,34 +83,34 @@ bool Road::isLoaded() const
     return true;
 }
 
-bool Road::samplePath(const Map &map, int axis, int line, float along,
-                      float lateralOffset, RoadLocation &out) const
+bool PicoGTARoad::samplePath(const PicoGTAMap &map, int axis, int line, float along,
+                      float lateralOffset, PicoGTARoadLocation &out) const
 {
     if (axis != 0 && axis != 1)
         return false;
-    if (line < -Map::ROAD_GRID_LIMIT || line > Map::ROAD_GRID_LIMIT ||
-        along < -Landscape::WORLD_HALF || along > Landscape::WORLD_HALF)
+    if (line < -PicoGTAMap::ROAD_GRID_LIMIT || line > PicoGTAMap::ROAD_GRID_LIMIT ||
+        along < -PicoGTALandscape::WORLD_HALF || along > PicoGTALandscape::WORLD_HALF)
         return false;
 
-    const float spacing = Landscape::ROAD_SPACING;
+    const float spacing = PicoGTALandscape::ROAD_SPACING;
     int segment = (int)floorf(along / spacing);
     float progress = along / spacing - segment;
-    if (segment >= Map::ROAD_GRID_LIMIT)
+    if (segment >= PicoGTAMap::ROAD_GRID_LIMIT)
     {
-        segment = Map::ROAD_GRID_LIMIT - 1;
+        segment = PicoGTAMap::ROAD_GRID_LIMIT - 1;
         progress = 1.0f;
     }
-    else if (segment < -Map::ROAD_GRID_LIMIT)
+    else if (segment < -PicoGTAMap::ROAD_GRID_LIMIT)
     {
-        segment = -Map::ROAD_GRID_LIMIT;
+        segment = -PicoGTAMap::ROAD_GRID_LIMIT;
         progress = 0.0f;
     }
 
-    Map::RoadProfile profile;
+    PicoGTAMap::RoadProfile profile;
     if (!map.roadProfile(axis, line, segment, progress, profile))
         return false;
 
-    out = RoadLocation();
+    out = PicoGTARoadLocation();
     out.type = profile.type;
     out.bendDirection = profile.bendDirection;
     if (axis == 0)
@@ -133,49 +133,49 @@ bool Road::samplePath(const Map &map, int axis, int line, float along,
     return true;
 }
 
-bool Road::surfaceAt(const Map &map, float x, float z, RoadLocation &out) const
+bool PicoGTARoad::surfaceAt(const PicoGTAMap &map, float x, float z, PicoGTARoadLocation &out) const
 {
-    const float spacing = Landscape::ROAD_SPACING;
+    const float spacing = PicoGTALandscape::ROAD_SPACING;
     const float sidewalkEdge =
-        Landscape::SIDEWALK_OFFSET + Landscape::SIDEWALK_WIDTH * 0.5f;
-    const float roadEdge = Landscape::ROAD_WIDTH * 0.5f;
+        PicoGTALandscape::SIDEWALK_OFFSET + PicoGTALandscape::SIDEWALK_WIDTH * 0.5f;
+    const float roadEdge = PicoGTALandscape::ROAD_WIDTH * 0.5f;
     bool found = false;
-    float bestDistance = Map::ROAD_HILL_BANK_HALF_WIDTH + 1.0f;
+    float bestDistance = PicoGTAMap::ROAD_HILL_BANK_HALF_WIDTH + 1.0f;
 
     for (int axis = 0; axis < 2; ++axis)
     {
         const float across = axis == 0 ? x : z;
         const float along = axis == 0 ? z : x;
-        if (along < -Landscape::WORLD_HALF || along > Landscape::WORLD_HALF)
+        if (along < -PicoGTALandscape::WORLD_HALF || along > PicoGTALandscape::WORLD_HALF)
             continue;
 
         const int nearestLine = (int)floorf(across / spacing + 0.5f);
         int segment = (int)floorf(along / spacing);
         float progress = along / spacing - segment;
-        if (segment >= Map::ROAD_GRID_LIMIT)
+        if (segment >= PicoGTAMap::ROAD_GRID_LIMIT)
         {
-            segment = Map::ROAD_GRID_LIMIT - 1;
+            segment = PicoGTAMap::ROAD_GRID_LIMIT - 1;
             progress = 1.0f;
         }
-        else if (segment < -Map::ROAD_GRID_LIMIT)
+        else if (segment < -PicoGTAMap::ROAD_GRID_LIMIT)
         {
-            segment = -Map::ROAD_GRID_LIMIT;
+            segment = -PicoGTAMap::ROAD_GRID_LIMIT;
             progress = 0.0f;
         }
 
         for (int line = nearestLine - 1; line <= nearestLine + 1; ++line)
         {
-            if (line < -Map::ROAD_GRID_LIMIT || line > Map::ROAD_GRID_LIMIT)
+            if (line < -PicoGTAMap::ROAD_GRID_LIMIT || line > PicoGTAMap::ROAD_GRID_LIMIT)
                 continue;
 
-            Map::RoadProfile profile;
+            PicoGTAMap::RoadProfile profile;
             if (!map.roadProfile(axis, line, segment, progress, profile))
                 continue;
 
             const float lateral = across - (line * spacing + profile.lateralOffset);
             const float distance = fabsf(lateral);
-            const float surfaceReach = profile.type == Map::RoadSegmentType::HILL
-                                           ? Map::ROAD_HILL_BANK_HALF_WIDTH
+            const float surfaceReach = profile.type == PicoGTAMap::RoadSegmentType::HILL
+                                           ? PicoGTAMap::ROAD_HILL_BANK_HALF_WIDTH
                                            : sidewalkEdge;
             if (distance > surfaceReach || distance >= bestDistance)
                 continue;
@@ -184,19 +184,19 @@ bool Road::surfaceAt(const Map &map, float x, float z, RoadLocation &out) const
             float lateralGrade = 0.0f;
             float gradeScale = 1.0f;
             if (distance <= roadEdge)
-                height += Landscape::ROAD_HEIGHT;
+                height += PicoGTALandscape::ROAD_HEIGHT;
             else if (distance <= sidewalkEdge)
-                height += Landscape::SIDEWALK_HEIGHT;
+                height += PicoGTALandscape::SIDEWALK_HEIGHT;
             else
             {
-                const float bankWidth = Map::ROAD_HILL_BANK_HALF_WIDTH - sidewalkEdge;
-                gradeScale = (Map::ROAD_HILL_BANK_HALF_WIDTH - distance) / bankWidth;
+                const float bankWidth = PicoGTAMap::ROAD_HILL_BANK_HALF_WIDTH - sidewalkEdge;
+                gradeScale = (PicoGTAMap::ROAD_HILL_BANK_HALF_WIDTH - distance) / bankWidth;
                 height *= gradeScale;
                 lateralGrade = -profile.elevation / bankWidth *
                                (lateral < 0.0f ? -1.0f : 1.0f);
             }
 
-            out = RoadLocation();
+            out = PicoGTARoadLocation();
             out.x = x;
             out.z = z;
             out.height = height;
@@ -226,10 +226,10 @@ bool Road::surfaceAt(const Map &map, float x, float z, RoadLocation &out) const
     return found;
 }
 
-float Road::gradeAt(const Map &map, float x, float z,
+float PicoGTARoad::gradeAt(const PicoGTAMap &map, float x, float z,
                     float directionX, float directionZ) const
 {
-    RoadLocation location;
+    PicoGTARoadLocation location;
     if (!surfaceAt(map, x, z, location))
         return 0.0f;
     const float length = sqrtf(directionX * directionX + directionZ * directionZ);
@@ -238,7 +238,7 @@ float Road::gradeAt(const Map &map, float x, float z,
     return (location.gradeX * directionX + location.gradeZ * directionZ) / length;
 }
 
-void Road::render(const Map &map, Draw *draw, Game *game,
+void PicoGTARoad::render(const PicoGTAMap &map, Draw *draw, Game *game,
                   const Camera &camera, bool drawShadow) const
 {
     if (!isLoaded() || !level || !draw || !game)
@@ -246,44 +246,44 @@ void Road::render(const Map &map, Draw *draw, Game *game,
 
     for (int axis = 0; axis < 2; ++axis)
     {
-        for (int line = -Map::ROAD_GRID_LIMIT; line <= Map::ROAD_GRID_LIMIT; ++line)
+        for (int line = -PicoGTAMap::ROAD_GRID_LIMIT; line <= PicoGTAMap::ROAD_GRID_LIMIT; ++line)
         {
-            for (int segment = -Map::ROAD_GRID_LIMIT;
-                 segment < Map::ROAD_GRID_LIMIT; ++segment)
+            for (int segment = -PicoGTAMap::ROAD_GRID_LIMIT;
+                 segment < PicoGTAMap::ROAD_GRID_LIMIT; ++segment)
                 renderSegment(map, axis, line, segment, draw, game, camera,
                               drawShadow);
         }
     }
 }
 
-void Road::renderSegment(const Map &map, int axis, int line, int segment,
+void PicoGTARoad::renderSegment(const PicoGTAMap &map, int axis, int line, int segment,
                          Draw *draw, Game *game, const Camera &camera,
                          bool drawShadow) const
 {
-    Map::RoadProfile profile;
+    PicoGTAMap::RoadProfile profile;
     if (!map.roadProfile(axis, line, segment, 0.5f, profile))
         return;
 
     const int partCount =
-        profile.type == Map::RoadSegmentType::HILL ? HILL_PARTS : 1;
+        profile.type == PicoGTAMap::RoadSegmentType::HILL ? HILL_PARTS : 1;
     for (int part = 0; part < partCount; ++part)
         renderSegmentPart(map, axis, line, segment, part, draw, game,
                           camera, drawShadow);
 }
 
-void Road::renderSegmentPart(const Map &map, int axis, int line, int segment,
+void PicoGTARoad::renderSegmentPart(const PicoGTAMap &map, int axis, int line, int segment,
                              int part, Draw *draw, Game *game,
                              const Camera &camera, bool drawShadow) const
 {
     if (!isLoaded() || !level || !draw || !game)
         return;
 
-    Map::RoadProfile profile;
+    PicoGTAMap::RoadProfile profile;
     if (!map.roadProfile(axis, line, segment, 0.5f, profile))
         return;
 
     Sprite3D *sprite = nullptr;
-    if (profile.type == Map::RoadSegmentType::HILL)
+    if (profile.type == PicoGTAMap::RoadSegmentType::HILL)
     {
         if (part < 0 || part >= HILL_PARTS)
             return;
@@ -298,27 +298,27 @@ void Road::renderSegmentPart(const Map &map, int axis, int line, int segment,
 
     const Vector screen = draw->getDisplaySize();
     const Vector light = level->getLightDirection();
-    const float spacing = Landscape::ROAD_SPACING;
+    const float spacing = PicoGTALandscape::ROAD_SPACING;
     const float sidewalkEdge =
-        Landscape::SIDEWALK_OFFSET + Landscape::SIDEWALK_WIDTH * 0.5f;
+        PicoGTALandscape::SIDEWALK_OFFSET + PicoGTALandscape::SIDEWALK_WIDTH * 0.5f;
     const float middle = (segment + 0.5f) * spacing;
     const float centerLine = line * spacing;
     const float lateralExtent =
-        profile.type == Map::RoadSegmentType::HILL
-            ? Map::ROAD_HILL_BANK_HALF_WIDTH
+        profile.type == PicoGTAMap::RoadSegmentType::HILL
+            ? PicoGTAMap::ROAD_HILL_BANK_HALF_WIDTH
             : sidewalkEdge +
-                  (profile.type == Map::RoadSegmentType::BEND
-                       ? Map::ROAD_BEND_AMPLITUDE
+                  (profile.type == PicoGTAMap::RoadSegmentType::BEND
+                       ? PicoGTAMap::ROAD_BEND_AMPLITUDE
                        : 0.0f);
     const float segmentStart = segment * spacing;
     const float segmentEnd = segmentStart + spacing;
     const int worldPart = worldPartForAxis(axis, part);
     const float partStart =
-        profile.type == Map::RoadSegmentType::HILL
+        profile.type == PicoGTAMap::RoadSegmentType::HILL
             ? segmentStart + spacing * worldPart / HILL_PARTS
             : segmentStart;
     const float partEnd =
-        profile.type == Map::RoadSegmentType::HILL
+        profile.type == PicoGTAMap::RoadSegmentType::HILL
             ? segmentStart + spacing * (worldPart + 1) / HILL_PARTS
             : segmentEnd;
     Vector minimum;
@@ -328,11 +328,11 @@ void Road::renderSegmentPart(const Map &map, int axis, int line, int segment,
         minimum = Vector(centerLine - lateralExtent, 0.0f,
                          partStart);
         maximum = Vector(centerLine + lateralExtent,
-                         Map::ROAD_HILL_HEIGHT + Landscape::ROAD_HEIGHT,
+                         PicoGTAMap::ROAD_HILL_HEIGHT + PicoGTALandscape::ROAD_HEIGHT,
                          partEnd);
         sprite->positionSet(centerLine, middle, 0.0f);
         sprite->setRotation(
-            profile.type == Map::RoadSegmentType::BEND &&
+            profile.type == PicoGTAMap::RoadSegmentType::BEND &&
                     profile.bendDirection < 0
                 ? ROAD_PI
                 : 0.0f);
@@ -342,23 +342,23 @@ void Road::renderSegmentPart(const Map &map, int axis, int line, int segment,
         minimum = Vector(partStart, 0.0f,
                          centerLine - lateralExtent);
         maximum = Vector(partEnd,
-                         Map::ROAD_HILL_HEIGHT + Landscape::ROAD_HEIGHT,
+                         PicoGTAMap::ROAD_HILL_HEIGHT + PicoGTALandscape::ROAD_HEIGHT,
                          centerLine + lateralExtent);
         sprite->positionSet(middle, centerLine, 0.0f);
         const float rotation = ROAD_PI * 0.5f;
         sprite->setRotation(
-            profile.type == Map::RoadSegmentType::BEND &&
+            profile.type == PicoGTAMap::RoadSegmentType::BEND &&
                     profile.bendDirection < 0
                 ? rotation + ROAD_PI
                 : rotation);
     }
 
-    if (!BuildingModels::boundsMayBeVisible(
+    if (!PicoGTABuildingModels::boundsMayBeVisible(
             minimum, maximum, camera.position, camera.direction,
             camera.height, screen, drawShadow, light))
         return;
     level->render3DSprite(sprite, draw, camera.position, camera.direction,
                           camera.height, false, drawShadow);
-    if (hillShadows && profile.type == Map::RoadSegmentType::HILL)
+    if (hillShadows && profile.type == PicoGTAMap::RoadSegmentType::HILL)
         hillShadows(shadowContext, draw, camera, *sprite, minimum, maximum);
 }

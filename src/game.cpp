@@ -484,18 +484,18 @@ PicoGTA::PicoGTA(const char *username, const char *password)
         multiplayerLobbies[i].maxPlayers = 0;
     }
 
-    player = ENGINE_MEM_NEW Player(username, password);
+    player = ENGINE_MEM_NEW PicoGTAPlayer(username, password);
     if (!player)
     {
-        ENGINE_LOG_INFO("[PicoGTA:PicoGTA] Failed to create Player instance\n");
+        ENGINE_LOG_INFO("[PicoGTA:PicoGTA] Failed to create PicoGTAPlayer instance\n");
         return;
     }
     player->setCity(this);
 
-    gameTime = ENGINE_MEM_NEW Time();
+    gameTime = ENGINE_MEM_NEW PicoGTATime();
     if (!gameTime)
     {
-        ENGINE_LOG_INFO("[PicoGTA:PicoGTA] Failed to create Time instance\n");
+        ENGINE_LOG_INFO("[PicoGTA:PicoGTA] Failed to create PicoGTATime instance\n");
         ENGINE_MEM_DELETE player;
         player = nullptr;
     }
@@ -627,7 +627,7 @@ void PicoGTA::run()
                 const Vector maximum(
                     entity->position.x + radius, entity->position.z + height,
                     entity->position.y + radius);
-                return BuildingModels::boundsMayBeVisible(
+                return PicoGTABuildingModels::boundsMayBeVisible(
                     minimum, maximum, cullingCamera.position,
                     cullingCamera.direction, cullingCamera.height, screen,
                     false, light);
@@ -635,20 +635,20 @@ void PicoGTA::run()
 
             for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
             {
-                Vehicle *car = traffic[i];
+                PicoGTAVehicle *car = traffic[i];
                 if (!car)
                     continue;
                 trafficVisibilityBeforeRender[i] = car->is_visible;
                 if (car->is_visible &&
                     !boundsMayBeVisible(
-                        car, Vehicle::VEHICLE_LENGTH * 0.5f, Vehicle::VEHICLE_HEIGHT))
+                        car, PicoGTAVehicle::VEHICLE_LENGTH * 0.5f, PicoGTAVehicle::VEHICLE_HEIGHT))
                 {
                     car->is_visible = false;
                 }
             }
             for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
             {
-                Pedestrian *person = people[i];
+                PicoGTAPedestrian *person = people[i];
                 if (!person)
                     continue;
                 personVisibilityBeforeRender[i] = person->is_visible;
@@ -677,7 +677,7 @@ void PicoGTA::run()
             entity->sprite_3d->setScale(entity->sprite_scale);
 
             const float height =
-                entity->size.z > 0.0f ? entity->size.y : Vehicle::VEHICLE_HEIGHT;
+                entity->size.z > 0.0f ? entity->size.y : PicoGTAVehicle::VEHICLE_HEIGHT;
             const float margin = entity->size.z > 0.0f ? 0.1f : 0.05f;
             const float scale = fabsf(entity->sprite_3d->getScale());
             const float halfWidth =
@@ -753,7 +753,7 @@ bool PicoGTA::startGame()
 
     Game *game = ENGINE_MEM_NEW Game(
         "Pico City", draw->getDisplaySize(), draw,
-        Landscape::COLOR_LINE, Landscape::COLOR_SKY, camera);
+        PicoGTALandscape::COLOR_LINE, PicoGTALandscape::COLOR_SKY, camera);
     if (!game)
     {
         ENGINE_MEM_DELETE camera;
@@ -792,7 +792,7 @@ bool PicoGTA::startGame()
         "Background", ENTITY_3D_SPRITE, Vector(0.0f, 2000.0f), Vector(1.0f, 1.0f),
         nullptr, nullptr, nullptr, CallbackEntityGame(), CallbackEntityGame(),
         CallbackEntityGame(), backgroundCallback, CallbackEntityEntityGame(),
-        false, SPRITE_3D_NONE, Landscape::COLOR_BLACK);
+        false, SPRITE_3D_NONE, PicoGTALandscape::COLOR_BLACK);
     if (!addEntityToLevel(level, background))
     {
         ENGINE_LOG_INFO("[PicoGTA:startGame] Failed to add background entity\n");
@@ -806,7 +806,7 @@ bool PicoGTA::startGame()
     }
 
     player->setCity(this);
-    player->position.x = Landscape::SIDEWALK_OFFSET;
+    player->position.x = PicoGTALandscape::SIDEWALK_OFFSET;
     player->position.y = -10.0f;
     landscape.applyRoadElevation(player);
     camera->height = cameraBaseHeight + player->position.z;
@@ -824,14 +824,14 @@ bool PicoGTA::startGame()
         return failStart();
     }
 
-    RoadLocation parked;
+    PicoGTARoadLocation parked;
     const bool haveParked = landscape.sampleRoad(0, 0, -7.5f, 7.5f, parked);
-    const float parkedX = haveParked ? parked.x : Landscape::SIDEWALK_OFFSET;
+    const float parkedX = haveParked ? parked.x : PicoGTALandscape::SIDEWALK_OFFSET;
     const float parkedZ = haveParked ? parked.z : 0.0f;
-    playerCar = ENGINE_MEM_NEW Vehicle(
+    playerCar = ENGINE_MEM_NEW PicoGTAVehicle(
         this, "PlayerCar", Vector(parkedX, parkedZ),
-        Landscape::COLOR_PLAYER, VEHICLE_PLAYER_CAR,
-        VEHICLE_MODEL_SEDAN, 1);
+        PicoGTALandscape::COLOR_PLAYER, PICO_GTA_VEHICLE_PLAYER_CAR,
+        PICO_GTA_VEHICLE_MODEL_SEDAN, 1);
     if (!playerCar || !playerCar->sprite_3d)
     {
         ENGINE_MEM_DELETE playerCar;
@@ -855,11 +855,11 @@ bool PicoGTA::startGame()
 
     for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
     {
-        traffic[i] = ENGINE_MEM_NEW Vehicle(
+        traffic[i] = ENGINE_MEM_NEW PicoGTAVehicle(
             this, trafficNames[i], Vector(0.0f, 0.0f),
-            carColors[i % 6], VEHICLE_TRAFFIC,
-            static_cast<VehicleModel>(i % VEHICLE_MODEL_COUNT),
-            (i / VEHICLE_MODEL_COUNT) % VEHICLE_TEXTURE_VARIANT_COUNT);
+            carColors[i % 6], PICO_GTA_VEHICLE_TRAFFIC,
+            static_cast<PicoGTAVehicleModel>(i % PICO_GTA_VEHICLE_MODEL_COUNT),
+            (i / PICO_GTA_VEHICLE_MODEL_COUNT) % PICO_GTA_VEHICLE_TEXTURE_VARIANT_COUNT);
         if (!traffic[i] || !traffic[i]->sprite_3d)
         {
             ENGINE_MEM_DELETE traffic[i];
@@ -879,7 +879,7 @@ bool PicoGTA::startGame()
     for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
     {
         peopleSpeeds[i] = fabsf(carMaxReverse) * 1.1f * (0.85f + (i % 4) * 0.05f);
-        people[i] = ENGINE_MEM_NEW Pedestrian(
+        people[i] = ENGINE_MEM_NEW PicoGTAPedestrian(
             this, i, personNames[i], Vector(0.0f, 0.0f), personColors[i]);
         if (!people[i] || !people[i]->has3DSprite())
         {
@@ -978,7 +978,7 @@ void PicoGTA::update()
             const uint16_t t = gameTime->getTime();
             const uint16_t quarter = TICKS_PER_DAY / 4;
             float lx, ly, lz;
-            if (gameTime->getTimeOfDay() == TIME_DAY)
+            if (gameTime->getTimeOfDay() == PICO_GTA_TIME_DAY)
             {
                 // Sun arcs east -> west across 06:00 .. 18:00
                 const float p = (float)(t - quarter) / (float)quarter;
@@ -1001,7 +1001,7 @@ void PicoGTA::update()
                 lz = 0.0f;
             }
             // Fade triangle shadows out smoothly instead of flipping at night.
-            level->setShadowColor(picogtaBlendRGB565(0x39E7, 0x0000, gameTime->getDarkness()));
+            level->setShadowColor(PicoGTABlendRGB565(0x39E7, 0x0000, gameTime->getDarkness()));
             const float len = sqrtf(lx * lx + ly * ly + lz * lz);
             if (len > 0.001f)
                 level->setLightDirection(lx / len, ly / len, lz / len);
@@ -1078,8 +1078,8 @@ bool PicoGTA::carBlocked(float x, float z, int skipIndex,
 {
     const bool candidateIsTraffic = skipIndex >= 0 && skipIndex < PICO_GTA_TRAFFIC_COUNT;
     const bool candidateIsCar = candidateIsTraffic || inCar;
-    const float halfWidth = Vehicle::VEHICLE_WIDTH * 0.5f;
-    const float halfLength = Vehicle::VEHICLE_LENGTH * 0.5f;
+    const float halfWidth = PicoGTAVehicle::VEHICLE_WIDTH * 0.5f;
+    const float halfLength = PicoGTAVehicle::VEHICLE_LENGTH * 0.5f;
     float candidateHalfX = player ? player->size.x * 0.5f : halfWidth;
     float candidateHalfZ = player ? player->size.z * 0.5f : halfLength;
 
@@ -1116,7 +1116,7 @@ bool PicoGTA::carBlocked(float x, float z, int skipIndex,
 
     for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
     {
-        Vehicle *car = traffic[i];
+        PicoGTAVehicle *car = traffic[i];
         if (i == skipIndex || !car || !car->is_visible)
             continue;
 
@@ -1165,7 +1165,7 @@ bool PicoGTA::carBlocked(float x, float z, int skipIndex,
 
     for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
     {
-        Pedestrian *person = people[i];
+        PicoGTAPedestrian *person = people[i];
         if (!person || !person->is_visible)
             continue;
         const float collisionX = candidateIsCar
@@ -1201,12 +1201,12 @@ bool PicoGTA::personBlocked(float x, float z, int skipIndex,
         selfDepth = people[skipIndex]->size.z;
     }
 
-    const float halfWidth = Vehicle::VEHICLE_WIDTH * 0.5f;
-    const float halfLength = Vehicle::VEHICLE_LENGTH * 0.5f;
+    const float halfWidth = PicoGTAVehicle::VEHICLE_WIDTH * 0.5f;
+    const float halfLength = PicoGTAVehicle::VEHICLE_LENGTH * 0.5f;
 
     for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
     {
-        Pedestrian *person = people[i];
+        PicoGTAPedestrian *person = people[i];
         if (i == skipIndex || !person || !person->is_visible)
             continue;
         const float collisionX = (person->size.x + selfWidth) * 0.5f;
@@ -1225,7 +1225,7 @@ bool PicoGTA::personBlocked(float x, float z, int skipIndex,
 
     for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
     {
-        Vehicle *car = traffic[i];
+        PicoGTAVehicle *car = traffic[i];
         if (!car || !car->is_visible)
             continue;
         const bool carAlongX = car->getTrafficAxis() == 1;
@@ -1270,7 +1270,7 @@ bool PicoGTA::personBlocked(float x, float z, int skipIndex,
 
     for (int i = 0; i < MAX_REMOTE_PLAYERS; ++i)
     {
-        Vehicle *car = remotePlayers[i].car;
+        PicoGTAVehicle *car = remotePlayers[i].car;
         if (!remotePlayers[i].active || !car || !car->is_visible)
             continue;
         const float dx = absoluteFloat(car->direction.x);
@@ -1293,13 +1293,13 @@ void PicoGTA::spawnTraffic(int index)
     if (index < 0 || index >= PICO_GTA_TRAFFIC_COUNT || !traffic[index] || !player)
         return;
 
-    const float edge = Landscape::WORLD_HALF - 4.0f;
-    const float spacing = Landscape::ROAD_SPACING;
+    const float edge = PicoGTALandscape::WORLD_HALF - 4.0f;
+    const float spacing = PicoGTALandscape::ROAD_SPACING;
     int axis = 0;
     int line = 0;
     int direction = 1;
     float along = 0.0f;
-    RoadLocation location;
+    PicoGTARoadLocation location;
     bool havePosition = false;
     for (int attempt = 0; attempt < TRAFFIC_SPAWN_ATTEMPTS; ++attempt)
     {
@@ -1340,10 +1340,11 @@ void PicoGTA::spawnTraffic(int index)
                           : floorf(along / spacing) * spacing;
     }
     const float lane = trafficLaneOffset(axis, direction);
-    RoadLocation target;
+    PicoGTARoadLocation target;
     if (!landscape.sampleRoad(axis, line, targetAlong, lane, target))
         return;
 
+    traffic[index]->setReversalCooldown(0);
     traffic[index]->setTrafficState(index, axis, line, direction, trafficSpeed);
     traffic[index]->position_set(location.x, location.z);
     landscape.applyRoadElevation(traffic[index]);
@@ -1368,12 +1369,12 @@ void PicoGTA::spawnPerson(int index)
     if (index < 0 || index >= PICO_GTA_PERSON_COUNT || !people[index] || !player)
         return;
 
-    Pedestrian *person = people[index];
+    PicoGTAPedestrian *person = people[index];
     const float offset = (float)cityMap.nextRandom(41) - 20.0f;
     int direction = cityMap.nextRandom(2) == 0 ? -1 : 1;
     const int roll = (int)cityMap.nextRandom(4);
-    const float edge = Landscape::WORLD_HALF - 4.0f;
-    const float spacing = Landscape::ROAD_SPACING;
+    const float edge = PicoGTALandscape::WORLD_HALF - 4.0f;
+    const float spacing = PicoGTALandscape::ROAD_SPACING;
     int axis = 0;
     int line = 0;
     float along = 0.0f;
@@ -1381,23 +1382,23 @@ void PicoGTA::spawnPerson(int index)
     if (roll < 2)
     {
         axis = 0;
-        line = cityMap.gridIndex(player->position.x, Landscape::ROAD_SPACING,
+        line = cityMap.gridIndex(player->position.x, PicoGTALandscape::ROAD_SPACING,
                                  CITY_GRID_LIMIT);
-        sidewalk = roll == 0 ? -Landscape::SIDEWALK_OFFSET
-                             : Landscape::SIDEWALK_OFFSET;
+        sidewalk = roll == 0 ? -PicoGTALandscape::SIDEWALK_OFFSET
+                             : PicoGTALandscape::SIDEWALK_OFFSET;
         along = clampFloat(player->position.y + offset, -edge, edge);
     }
     else
     {
         axis = 1;
-        line = cityMap.gridIndex(player->position.y, Landscape::ROAD_SPACING,
+        line = cityMap.gridIndex(player->position.y, PicoGTALandscape::ROAD_SPACING,
                                  CITY_GRID_LIMIT);
-        sidewalk = roll == 2 ? -Landscape::SIDEWALK_OFFSET
-                             : Landscape::SIDEWALK_OFFSET;
+        sidewalk = roll == 2 ? -PicoGTALandscape::SIDEWALK_OFFSET
+                             : PicoGTALandscape::SIDEWALK_OFFSET;
         along = clampFloat(player->position.x + offset, -edge, edge);
     }
 
-    RoadLocation location;
+    PicoGTARoadLocation location;
     if (!landscape.sampleRoad(axis, line, along, sidewalk, location))
         return;
     float targetAlong = direction > 0
@@ -1410,7 +1411,7 @@ void PicoGTA::spawnPerson(int index)
                           ? ceilf(along / spacing) * spacing
                           : floorf(along / spacing) * spacing;
     }
-    RoadLocation target;
+    PicoGTARoadLocation target;
     if (!landscape.sampleRoad(axis, line, targetAlong, sidewalk, target))
         return;
 
@@ -1428,12 +1429,13 @@ void PicoGTA::spawnPerson(int index)
     person->setTarget(target.x, target.z);
     person->setLeg(0);
     person->setTurnCount(0);
+    person->resetCollisionState();
     person->set3DSpriteRotation(
         atan2f(directionZ, directionX) - cityPi * 0.5f);
     person->is_visible = true;
 }
 
-void PicoGTA::updatePlayer(Player *activePlayer, Game *game)
+void PicoGTA::updatePlayer(PicoGTAPlayer *activePlayer, Game *game)
 {
     if (!activePlayer || !game || multiplayerView != VIEW_GAME)
         return;
@@ -1454,7 +1456,7 @@ void PicoGTA::updatePlayer(Player *activePlayer, Game *game)
     landscape.update(activePlayer);
 }
 
-void PicoGTA::walkPlayer(Player *activePlayer, Game *game)
+void PicoGTA::walkPlayer(PicoGTAPlayer *activePlayer, Game *game)
 {
     const int input = game->input;
     // Engine camera follows player direction as heading
@@ -1567,14 +1569,14 @@ void PicoGTA::walkPlayer(Player *activePlayer, Game *game)
         speed *= 0.25f;
     }
 
-    // Player direction drives the camera heading
+    // PicoGTAPlayer direction drives the camera heading
     activePlayer->direction.x = aim_x;
     activePlayer->direction.y = aim_y;
     activePlayer->set3DSpriteRotation(heading - cityPi * 0.5f);
     updateCameraDistance();
 }
 
-void PicoGTA::driveCar(Player *activePlayer, Game *game)
+void PicoGTA::driveCar(PicoGTAPlayer *activePlayer, Game *game)
 {
     const int input = game->input;
     // Engine camera follows player direction as heading
@@ -1662,7 +1664,7 @@ void PicoGTA::driveCar(Player *activePlayer, Game *game)
         speed *= 0.25f;
     }
 
-    // Player direction drives the camera heading
+    // PicoGTAPlayer direction drives the camera heading
     activePlayer->direction.x = aim_x;
     activePlayer->direction.y = aim_y;
     activePlayer->plane.x = -0.72f;
@@ -1671,7 +1673,7 @@ void PicoGTA::driveCar(Player *activePlayer, Game *game)
     updateCameraDistance();
 }
 
-void PicoGTA::toggleCar(Player *activePlayer)
+void PicoGTA::toggleCar(PicoGTAPlayer *activePlayer)
 {
     if (!activePlayer || !playerCar)
         return;
@@ -1680,9 +1682,9 @@ void PicoGTA::toggleCar(Player *activePlayer)
         inCar = false;
         const float dx = playerCar->direction.x;
         const float dz = playerCar->direction.y;
-        const float clearance = Landscape::WALKER_RADIUS + 0.1f;
-        const float end = Vehicle::VEHICLE_LENGTH * 0.5f + clearance;
-        const float side = Vehicle::VEHICLE_WIDTH * 0.5f + clearance;
+        const float clearance = PicoGTALandscape::WALKER_RADIUS + 0.1f;
+        const float end = PicoGTAVehicle::VEHICLE_LENGTH * 0.5f + clearance;
+        const float side = PicoGTAVehicle::VEHICLE_WIDTH * 0.5f + clearance;
         const float exits[4][2] = {{-dx * end, -dz * end}, {dz * side, -dx * side}, {-dz * side, dx * side}, {dx * end, dz * end}};
         bool foundExit = false;
         for (const float *offset : exits)
@@ -1712,7 +1714,7 @@ void PicoGTA::toggleCar(Player *activePlayer)
     }
     else
     {
-        const float reach = Vehicle::VEHICLE_LENGTH * 0.5f + 1.0f;
+        const float reach = PicoGTAVehicle::VEHICLE_LENGTH * 0.5f + 1.0f;
         if (absoluteFloat(activePlayer->position.x - playerCar->position.x) > reach ||
             absoluteFloat(activePlayer->position.y - playerCar->position.y) > reach)
         {
@@ -1727,7 +1729,7 @@ void PicoGTA::toggleCar(Player *activePlayer)
     }
 }
 
-void PicoGTA::syncPlayerCar(Player *activePlayer)
+void PicoGTA::syncPlayerCar(PicoGTAPlayer *activePlayer)
 {
     if (!activePlayer || !playerCar)
         return;
@@ -1761,7 +1763,7 @@ void PicoGTA::tickWorld()
     // the future cold tier always read a fresh position and heading.
     for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
     {
-        Vehicle *car = traffic[i];
+        PicoGTAVehicle *car = traffic[i];
         if (!car)
             continue;
         const uint16_t slot = (uint16_t)(world.vehicleBase + i);
@@ -1770,7 +1772,7 @@ void PicoGTA::tickWorld()
     }
     for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
     {
-        Pedestrian *person = people[i];
+        PicoGTAPedestrian *person = people[i];
         if (!person)
             continue;
         const uint16_t slot = (uint16_t)(world.personBase + i);
@@ -1778,7 +1780,7 @@ void PicoGTA::tickWorld()
         world.setHeading(slot, person->getDirectionX(), person->getDirectionZ());
     }
 
-    world.tickCold(frameClock, Landscape::WORLD_HALF - 4.0f);
+    world.tickCold(frameClock, PicoGTALandscape::WORLD_HALF - 4.0f);
 
     // When a pooled vehicle or person is recycled far from the player, try to
     // pull it toward a nearby cold record of the same subtype instead. This
@@ -1796,10 +1798,10 @@ void PicoGTA::recyclePoolEntities()
     // spawning it at random. This makes cold records feed real traffic and
     // pedestrians when the player moves toward them. The pooled object and its
     // shared assets are reused in place; no constructors/destructors run.
-    const float edge = Landscape::WORLD_HALF - 4.0f;
+    const float edge = PicoGTALandscape::WORLD_HALF - 4.0f;
     for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
     {
-        Vehicle *car = traffic[i];
+        PicoGTAVehicle *car = traffic[i];
         if (!car)
             continue;
         const float dx = absoluteFloat(car->position.x - player->position.x);
@@ -1807,7 +1809,7 @@ void PicoGTA::recyclePoolEntities()
         if (dx <= recycleDistance && dz <= recycleDistance)
             continue; // still near enough to keep ticking normally
         const uint16_t slot = world.findNearbyCold(
-            picogta::WORLD_SUBTYPE_VEHICLE, player->position.x,
+            PICO_GTA_WORLD_SUBTYPE_VEHICLE, player->position.x,
             player->position.y, recycleDistance, edge);
         if (slot != 0xFFFF)
         {
@@ -1829,7 +1831,7 @@ void PicoGTA::recyclePoolEntities()
     }
     for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
     {
-        Pedestrian *person = people[i];
+        PicoGTAPedestrian *person = people[i];
         if (!person)
             continue;
         const float dx = absoluteFloat(person->position.x - player->position.x);
@@ -1837,7 +1839,7 @@ void PicoGTA::recyclePoolEntities()
         if (dx <= recycleDistance && dz <= recycleDistance)
             continue;
         const uint16_t slot = world.findNearbyCold(
-            picogta::WORLD_SUBTYPE_PEDESTRIAN, player->position.x,
+            PICO_GTA_WORLD_SUBTYPE_PEDESTRIAN, player->position.x,
             player->position.y, recycleDistance, edge);
         if (slot != 0xFFFF)
         {
@@ -1861,9 +1863,9 @@ void PicoGTA::recyclePoolEntities()
 // constructs or destroys either.
 void PicoGTA::tickColdSpawner()
 {
-    const float halfLimit = Landscape::WORLD_HALF - 4.0f;
+    const float halfLimit = PicoGTALandscape::WORLD_HALF - 4.0f;
     const float innerRadius =
-        Landscape::CITY_FIELD_OF_VIEW * 0.5f + trafficSpawnRange;
+        PicoGTALandscape::CITY_FIELD_OF_VIEW * 0.5f + trafficSpawnRange;
     if (frameClock < nextColdSpawnFrame)
         return;
     nextColdSpawnFrame = frameClock + 4;
@@ -1874,14 +1876,14 @@ void PicoGTA::tickColdSpawner()
     // the first that is outside the FOV, inside the world, and road-valid.
     // Parity alone is unbalanced over time (each spawn flips the parity), so
     // derive it from the frame instead.
-    const uint8_t subtype = (uint8_t)(((frameClock >> 2) & 1) ? picogta::WORLD_SUBTYPE_VEHICLE
-                                                              : picogta::WORLD_SUBTYPE_PEDESTRIAN);
+    const uint8_t subtype = (uint8_t)(((frameClock >> 2) & 1) ? PICO_GTA_WORLD_SUBTYPE_VEHICLE
+                                                              : PICO_GTA_WORLD_SUBTYPE_PEDESTRIAN);
     for (int attempt = 0; attempt < 4; ++attempt)
     {
         const int axis = (int)cityMap.nextRandom(2);
         const int line = (int)cityMap.gridIndex(
             axis == 0 ? player->position.x : player->position.y,
-            Landscape::ROAD_SPACING, CITY_GRID_LIMIT);
+            PicoGTALandscape::ROAD_SPACING, CITY_GRID_LIMIT);
         const float edge = halfLimit;
         // Spawn on a parallel road line well away from the player so records
         // do not pop into existence inside the visible area.
@@ -1896,12 +1898,12 @@ void PicoGTA::tickColdSpawner()
         if (offset < innerRadius)
             continue;
 
-        RoadLocation location;
-        if (subtype == picogta::WORLD_SUBTYPE_PEDESTRIAN)
+        PicoGTARoadLocation location;
+        if (subtype == PICO_GTA_WORLD_SUBTYPE_PEDESTRIAN)
         {
             const float side = cityMap.nextRandom(2) == 0
-                                   ? -Landscape::SIDEWALK_OFFSET
-                                   : Landscape::SIDEWALK_OFFSET;
+                                   ? -PicoGTALandscape::SIDEWALK_OFFSET
+                                   : PicoGTALandscape::SIDEWALK_OFFSET;
             const int dir = cityMap.nextRandom(2) == 0 ? 1 : -1;
             if (!landscape.sampleRoad(axis, line, along, side, location))
                 continue;
@@ -1921,7 +1923,7 @@ void PicoGTA::tickColdSpawner()
     }
 }
 
-void PicoGTA::updateTraffic(Vehicle *car)
+void PicoGTA::updateTraffic(PicoGTAVehicle *car)
 {
     if (!car || !player)
         return;
@@ -1938,14 +1940,16 @@ void PicoGTA::updateTraffic(Vehicle *car)
         return;
     }
     direction = direction > 0 ? 1 : -1;
+    car->tickReversalCooldown();
+    const bool reversalHeld = car->getReversalCooldown() > 0;
     const float trafficSpeed = car->getTrafficSpeed();
-    const float spacing = Landscape::ROAD_SPACING;
-    const float edge = Landscape::WORLD_HALF - 4.0f;
+    const float spacing = PicoGTALandscape::ROAD_SPACING;
+    const float edge = PicoGTALandscape::WORLD_HALF - 4.0f;
     const float oldX = car->position.x;
     const float oldZ = car->position.y;
     float along = axis == 0 ? oldZ : oldX;
     float lane = trafficLaneOffset(axis, direction);
-    RoadLocation current;
+    PicoGTARoadLocation current;
     if (!landscape.sampleRoad(axis, line, along, lane, current))
     {
         spawnTraffic(index);
@@ -1963,7 +1967,7 @@ void PicoGTA::updateTraffic(Vehicle *car)
     const float grade = landscape.roadGradeAt(oldX, oldZ, directionX, directionZ);
     const float step = trafficSpeed * clampFloat(1.0f - grade * 0.25f, 0.85f, 1.15f);
     float nextAlong = along + direction * step;
-    RoadLocation next;
+    PicoGTARoadLocation next;
     bool canMove =
         landscape.sampleRoad(axis, line, nextAlong, lane, next) &&
         !landscape.blocked(next.x, next.z, true, oldX, oldZ) &&
@@ -1972,14 +1976,9 @@ void PicoGTA::updateTraffic(Vehicle *car)
 
     if (!canMove)
     {
-        direction = -direction;
-        lane = trafficLaneOffset(axis, direction);
-        nextAlong = along + direction * step;
-        canMove =
-            landscape.sampleRoad(axis, line, nextAlong, lane, next) &&
-            !landscape.blocked(next.x, next.z, true, oldX, oldZ) &&
-            !carBlocked(next.x, next.z, index, axis, line, direction);
-        if (!canMove)
+        // Hold after a reversal instead of flipping again every frame while
+        // several blockers overlap; wait for them to clear before retrying.
+        if (reversalHeld)
         {
             nextAlong = along;
             if (!landscape.sampleRoad(axis, line, nextAlong, lane, next))
@@ -1988,17 +1987,45 @@ void PicoGTA::updateTraffic(Vehicle *car)
                 return;
             }
         }
-
-        targetAlong = direction > 0
-                          ? ceilf(along / spacing) * spacing
-                          : floorf(along / spacing) * spacing;
-        if (fabsf(targetAlong - along) < 0.001f)
-            targetAlong += direction * spacing;
-        if (targetAlong < -edge || targetAlong > edge)
-            targetAlong = along;
-        RoadLocation target;
-        if (landscape.sampleRoad(axis, line, targetAlong, lane, target))
-            car->setTarget(target.x, target.z);
+        else
+        {
+            const int originalDirection = direction;
+            direction = -direction;
+            lane = trafficLaneOffset(axis, direction);
+            nextAlong = along + direction * step;
+            canMove =
+                landscape.sampleRoad(axis, line, nextAlong, lane, next) &&
+                !landscape.blocked(next.x, next.z, true, oldX, oldZ) &&
+                !carBlocked(next.x, next.z, index, axis, line, direction);
+            if (!canMove)
+            {
+                // Reverse is also blocked: keep the original direction/target
+                // and wait rather than flipping back next frame.
+                direction = originalDirection;
+                lane = trafficLaneOffset(axis, direction);
+                nextAlong = along;
+                car->setReversalCooldown(30);
+                if (!landscape.sampleRoad(axis, line, nextAlong, lane, next))
+                {
+                    spawnTraffic(index);
+                    return;
+                }
+            }
+            else
+            {
+                car->setReversalCooldown(30);
+                targetAlong = direction > 0
+                                  ? ceilf(along / spacing) * spacing
+                                  : floorf(along / spacing) * spacing;
+                if (fabsf(targetAlong - along) < 0.001f)
+                    targetAlong += direction * spacing;
+                if (targetAlong < -edge || targetAlong > edge)
+                    targetAlong = along;
+                PicoGTARoadLocation target;
+                if (landscape.sampleRoad(axis, line, targetAlong, lane, target))
+                    car->setTarget(target.x, target.z);
+            }
+        }
     }
     else
     {
@@ -2062,7 +2089,7 @@ void PicoGTA::updateTraffic(Vehicle *car)
                 return;
             }
 
-            RoadLocation target;
+            PicoGTARoadLocation target;
             if (!landscape.sampleRoad(axis, line, newTargetAlong, lane, target))
             {
                 spawnTraffic(index);
@@ -2082,7 +2109,7 @@ void PicoGTA::updateTraffic(Vehicle *car)
     car->position_set(next.x, next.z);
     landscape.applyRoadElevation(car);
 
-    RoadLocation facing;
+    PicoGTARoadLocation facing;
     const float facingAlong = axis == 0 ? car->position.y : car->position.x;
     if (!landscape.sampleRoad(axis, line, facingAlong, lane, facing))
         facing = next;
@@ -2108,8 +2135,8 @@ void PicoGTA::updateTraffic(Vehicle *car)
     {
         spawnTraffic(index);
     }
-    else if (offsetX > Landscape::CITY_FIELD_OF_VIEW + 8.0f ||
-             offsetZ > Landscape::CITY_FIELD_OF_VIEW + 8.0f)
+    else if (offsetX > PicoGTALandscape::CITY_FIELD_OF_VIEW + 8.0f ||
+             offsetZ > PicoGTALandscape::CITY_FIELD_OF_VIEW + 8.0f)
     {
         car->is_visible = false;
     }
@@ -2119,7 +2146,7 @@ void PicoGTA::updateTraffic(Vehicle *car)
     }
 }
 
-void PicoGTA::updatePerson(Pedestrian *person)
+void PicoGTA::updatePerson(PicoGTAPedestrian *person)
 {
     if (!person || !player)
         return;
@@ -2149,28 +2176,28 @@ void PicoGTA::updatePerson(Pedestrian *person)
     const int roadAxis = vertical ? 0 : 1;
     const float roadAlong = vertical ? positionZ : positionX;
     const float roadAcross = vertical ? positionX : positionZ;
-    int roadLine = (int)roundf(roadAcross / Landscape::ROAD_SPACING);
-    if (roadLine < -Map::ROAD_GRID_LIMIT)
-        roadLine = -Map::ROAD_GRID_LIMIT;
-    else if (roadLine > Map::ROAD_GRID_LIMIT)
-        roadLine = Map::ROAD_GRID_LIMIT;
+    int roadLine = (int)roundf(roadAcross / PicoGTALandscape::ROAD_SPACING);
+    if (roadLine < -PicoGTAMap::ROAD_GRID_LIMIT)
+        roadLine = -PicoGTAMap::ROAD_GRID_LIMIT;
+    else if (roadLine > PicoGTAMap::ROAD_GRID_LIMIT)
+        roadLine = PicoGTAMap::ROAD_GRID_LIMIT;
     const float roadDirection =
         (vertical ? directionZ : directionX) >= 0.0f ? 1.0f : -1.0f;
     float sidewalkLane = 0.0f;
-    RoadLocation pathNext;
+    PicoGTARoadLocation pathNext;
     bool pathStepValid = false;
     const bool followsRoad = person->getLeg() == 0 && !sidestepping;
     if (followsRoad)
     {
-        RoadLocation center;
+        PicoGTARoadLocation center;
         if (landscape.sampleRoad(roadAxis, roadLine, roadAlong, 0.0f, center))
         {
             const float crossOffset =
                 vertical ? positionX - center.x : positionZ - center.z;
             sidewalkLane = crossOffset >= 0.0f
-                               ? Landscape::SIDEWALK_OFFSET
-                               : -Landscape::SIDEWALK_OFFSET;
-            RoadLocation currentPath;
+                               ? PicoGTALandscape::SIDEWALK_OFFSET
+                               : -PicoGTALandscape::SIDEWALK_OFFSET;
+            PicoGTARoadLocation currentPath;
             if (landscape.sampleRoad(roadAxis, roadLine, roadAlong,
                                      sidewalkLane, currentPath))
             {
@@ -2240,7 +2267,7 @@ void PicoGTA::updatePerson(Pedestrian *person)
                                  (directionX < 0.0f && x <= tx)));
     if (reached && followsRoad)
     {
-        RoadLocation endpoint;
+        PicoGTARoadLocation endpoint;
         const float targetAlong = vertical ? tz : tx;
         if (landscape.sampleRoad(roadAxis, roadLine, targetAlong,
                                  sidewalkLane, endpoint))
@@ -2257,8 +2284,8 @@ void PicoGTA::updatePerson(Pedestrian *person)
         float nx = x;
         float nz = z;
         int nleg = 0;
-        const float edge = Landscape::WORLD_HALF - 4.0f;
-        const float spacing = Landscape::ROAD_SPACING;
+        const float edge = PicoGTALandscape::WORLD_HALF - 4.0f;
+        const float spacing = PicoGTALandscape::ROAD_SPACING;
         if (person->getLeg() == 1)
         {
             // crossing leg finished; begin new walking leg
@@ -2306,7 +2333,7 @@ void PicoGTA::updatePerson(Pedestrian *person)
                 // turn: cross to perpendicular sidewalk
                 const int side = choice == 1 ? 1 : -1;
                 ndz = (float)side;
-                nz = w * spacing + side * Landscape::SIDEWALK_OFFSET;
+                nz = w * spacing + side * PicoGTALandscape::SIDEWALK_OFFSET;
                 nleg = 1;
             }
             else
@@ -2334,7 +2361,7 @@ void PicoGTA::updatePerson(Pedestrian *person)
                 const int side = choice == 1 ? 1 : -1;
                 ndx = (float)side;
                 ndz = 0.0f;
-                nx = v * spacing + side * Landscape::SIDEWALK_OFFSET;
+                nx = v * spacing + side * PicoGTALandscape::SIDEWALK_OFFSET;
                 nleg = 1;
             }
             else
@@ -2395,15 +2422,15 @@ void PicoGTA::updatePerson(Pedestrian *person)
 
     const float offsetX = absoluteFloat(x - player->position.x);
     const float offsetZ = absoluteFloat(z - player->position.y);
-    const float edge = Landscape::WORLD_HALF - 4.0f;
+    const float edge = PicoGTALandscape::WORLD_HALF - 4.0f;
     if (offsetX > recycleDistance || offsetZ > recycleDistance ||
         x < -edge || x > edge || z < -edge || z > edge)
     {
         spawnPerson(index);
         return;
     }
-    if (offsetX > Landscape::CITY_FIELD_OF_VIEW + 8.0f ||
-        offsetZ > Landscape::CITY_FIELD_OF_VIEW + 8.0f)
+    if (offsetX > PicoGTALandscape::CITY_FIELD_OF_VIEW + 8.0f ||
+        offsetZ > PicoGTALandscape::CITY_FIELD_OF_VIEW + 8.0f)
     {
         person->is_visible = false;
         return;
@@ -2437,7 +2464,7 @@ void PicoGTA::drawBackground(Draw *canvas)
     const int height = (int)size.y;
     const int horizon = (int)(height * 0.52f);
     const int roofBand = scaleY(canvas, 2.0f);
-    uint16_t sky = Landscape::COLOR_SKY;
+    uint16_t sky = PicoGTALandscape::COLOR_SKY;
     float darkness = 0.0f;
     if (gameTime)
     {
@@ -2446,9 +2473,9 @@ void PicoGTA::drawBackground(Draw *canvas)
     }
     drawFillRect(canvas, 0, 0, width, horizon, sky);
     drawFillRect(canvas, 0, horizon, width, height - horizon,
-                 picogtaBlendRGB565(Landscape::COLOR_GROUND, Landscape::COLOR_BLACK, darkness * 0.55f));
+                 PicoGTABlendRGB565(PicoGTALandscape::COLOR_GROUND, PicoGTALandscape::COLOR_BLACK, darkness * 0.55f));
     drawFillRect(canvas, 0, horizon - roofBand, width, roofBand,
-                 picogtaBlendRGB565(Landscape::COLOR_ROOF, Landscape::COLOR_BLACK, darkness * 0.35f));
+                 PicoGTABlendRGB565(PicoGTALandscape::COLOR_ROOF, PicoGTALandscape::COLOR_BLACK, darkness * 0.35f));
 }
 
 // Project a convex footprint onto the ground. Clip in camera space before
@@ -2587,7 +2614,7 @@ void PicoGTA::drawPlayerShadow(Draw *canvas, const Camera &camera, const Vector 
         return;
 
     const Sprite3D &mesh = *player->sprite_3d;
-    const float ground = fminf(player->position.z, Landscape::ROAD_HEIGHT);
+    const float ground = fminf(player->position.z, PicoGTALandscape::ROAD_HEIGHT);
     const float castX = -light.x / light.y, castZ = -light.z / light.y;
     const Vector screen = canvas->getDisplaySize();
     const int width = static_cast<int>(screen.x);
@@ -2697,7 +2724,7 @@ static void drawHillCast(Draw *canvas, const Camera &camera, const Sprite3D &hil
     const Vector screen = canvas->getDisplaySize();
     const Vector overlapMin(fmaxf(minX, minimum.x), minimum.y, fmaxf(minZ, minimum.z));
     const Vector overlapMax(fminf(maxX, maximum.x), fminf(top, maximum.y), fminf(maxZ, maximum.z));
-    if (!BuildingModels::boundsMayBeVisible(overlapMin, overlapMax, camera.position, camera.direction,
+    if (!PicoGTABuildingModels::boundsMayBeVisible(overlapMin, overlapMax, camera.position, camera.direction,
                                             camera.height, screen, false, Vector()))
         return;
 
@@ -2869,7 +2896,7 @@ void PicoGTA::drawActorShadow(Draw *canvas, const Camera &camera, const Vector &
         drawPlayerShadow(canvas, camera, light);
     else
     {
-        const float ground = fminf(actor->position.z, Landscape::ROAD_HEIGHT);
+        const float ground = fminf(actor->position.z, PicoGTALandscape::ROAD_HEIGHT);
         const float drop = actor->position.z - ground;
         drawGroundShadow(canvas, camera, light, actor->position.x + drop * castX,
                          actor->position.y + drop * castZ, ground, halfX, halfZ, actor->size.y);
@@ -2892,7 +2919,7 @@ void PicoGTA::drawSceneShadows(Draw *canvas, const Camera &camera, const Vector 
 {
     for (int i = 0; i < landscape.getBuildingCount(); ++i)
     {
-        const Building &b = *landscape.getBuilding(i);
+        const PicoGTABuilding &b = *landscape.getBuilding(i);
         if (hill)
             drawHillCast(canvas, camera, hill->mesh, hill->minimum, hill->maximum,
                          -light.x / light.y, -light.z / light.y, b.x, b.z, 0,
@@ -2902,9 +2929,9 @@ void PicoGTA::drawSceneShadows(Draw *canvas, const Camera &camera, const Vector 
     }
     drawActorShadow(canvas, camera, light, player, hill);
     drawActorShadow(canvas, camera, light, playerCar, hill);
-    for (const Vehicle *car : traffic)
+    for (const PicoGTAVehicle *car : traffic)
         drawActorShadow(canvas, camera, light, car, hill);
-    for (const Pedestrian *person : people)
+    for (const PicoGTAPedestrian *person : people)
         drawActorShadow(canvas, camera, light, person, hill);
     for (const RemotePlayer &remote : remotePlayers)
     {
@@ -2927,7 +2954,7 @@ void PicoGTA::drawHud(Draw *canvas)
     {
         const int x = width / 2 - scaleX(canvas, (float)textWidth(canvas, message) / 2.0f);
         const int y = (int)size.y / 2 - scaleY(canvas, 4.0f);
-        drawText(canvas, x, y, message, Landscape::COLOR_LINE);
+        drawText(canvas, x, y, message, PicoGTALandscape::COLOR_LINE);
     }
 
     drawMinimap(canvas);
@@ -2936,7 +2963,7 @@ void PicoGTA::drawHud(Draw *canvas)
         char label[32];
         snprintf(label, sizeof(label), "ONLINE %d", remotePlayerCount + 1);
         drawText(canvas, scaleX(canvas, 3.0f), scaleY(canvas, 19.0f), label,
-                 Landscape::COLOR_LINE);
+                 PicoGTALandscape::COLOR_LINE);
     }
 }
 
@@ -3000,51 +3027,51 @@ void PicoGTA::drawMapRoads(Draw *canvas, int left, int top, int size, float cent
         }
     };
 
-    const float spacing = Landscape::ROAD_SPACING;
+    const float spacing = PicoGTALandscape::ROAD_SPACING;
     for (int axis = 0; axis < 2; ++axis)
     {
         const float across = axis == 0 ? centerX : centerZ;
         const float alongCenter = axis == 0 ? centerZ : centerX;
         int firstLine = (int)ceilf(
-            (across - range - Map::ROAD_BEND_AMPLITUDE - 4.0f) / spacing);
+            (across - range - PicoGTAMap::ROAD_BEND_AMPLITUDE - 4.0f) / spacing);
         int lastLine = (int)floorf(
-            (across + range + Map::ROAD_BEND_AMPLITUDE + 4.0f) / spacing);
-        if (firstLine < -Map::ROAD_GRID_LIMIT)
-            firstLine = -Map::ROAD_GRID_LIMIT;
-        if (lastLine > Map::ROAD_GRID_LIMIT)
-            lastLine = Map::ROAD_GRID_LIMIT;
+            (across + range + PicoGTAMap::ROAD_BEND_AMPLITUDE + 4.0f) / spacing);
+        if (firstLine < -PicoGTAMap::ROAD_GRID_LIMIT)
+            firstLine = -PicoGTAMap::ROAD_GRID_LIMIT;
+        if (lastLine > PicoGTAMap::ROAD_GRID_LIMIT)
+            lastLine = PicoGTAMap::ROAD_GRID_LIMIT;
 
         int firstSegment =
             (int)floorf((alongCenter - range) / spacing) - 1;
         int lastSegment =
             (int)floorf((alongCenter + range) / spacing) + 1;
-        if (firstSegment < -Map::ROAD_GRID_LIMIT)
-            firstSegment = -Map::ROAD_GRID_LIMIT;
-        if (lastSegment >= Map::ROAD_GRID_LIMIT)
-            lastSegment = Map::ROAD_GRID_LIMIT - 1;
+        if (firstSegment < -PicoGTAMap::ROAD_GRID_LIMIT)
+            firstSegment = -PicoGTAMap::ROAD_GRID_LIMIT;
+        if (lastSegment >= PicoGTAMap::ROAD_GRID_LIMIT)
+            lastSegment = PicoGTAMap::ROAD_GRID_LIMIT - 1;
 
         for (int line = firstLine; line <= lastLine; ++line)
         {
             for (int segment = firstSegment; segment <= lastSegment; ++segment)
             {
                 const float start = segment * spacing;
-                RoadLocation previous;
+                PicoGTARoadLocation previous;
                 if (!landscape.sampleRoad(axis, line, start, 0.0f, previous))
                     continue;
-                const int firstStep = previous.type == Map::RoadSegmentType::BEND
+                const int firstStep = previous.type == PicoGTAMap::RoadSegmentType::BEND
                                           ? 1
-                                          : Map::ROAD_PROFILE_STEPS - 1;
-                for (int stepIndex = firstStep; stepIndex <= Map::ROAD_PROFILE_STEPS; ++stepIndex)
+                                          : PicoGTAMap::ROAD_PROFILE_STEPS - 1;
+                for (int stepIndex = firstStep; stepIndex <= PicoGTAMap::ROAD_PROFILE_STEPS; ++stepIndex)
                 {
                     const float along =
-                        start + spacing * stepIndex / Map::ROAD_PROFILE_STEPS;
-                    RoadLocation next;
+                        start + spacing * stepIndex / PicoGTAMap::ROAD_PROFILE_STEPS;
+                    PicoGTARoadLocation next;
                     if (!landscape.sampleRoad(axis, line, along, 0.0f, next))
                         continue;
                     const uint16_t color =
-                        next.type == Map::RoadSegmentType::HILL
-                            ? Landscape::COLOR_LINE
-                            : Landscape::COLOR_HORIZON;
+                        next.type == PicoGTAMap::RoadSegmentType::HILL
+                            ? PicoGTALandscape::COLOR_LINE
+                            : PicoGTALandscape::COLOR_HORIZON;
                     drawRoadLine(previous.x, previous.z, next.x, next.z, color);
                     previous = next;
                 }
@@ -3055,22 +3082,22 @@ void PicoGTA::drawMapRoads(Draw *canvas, int left, int top, int size, float cent
 
 void PicoGTA::drawCityMap(int left, int top, int size, float centerX, float centerZ, float range)
 {
-    drawFillRect(draw, left, top, size, size, Landscape::COLOR_BLACK);
+    drawFillRect(draw, left, top, size, size, PicoGTALandscape::COLOR_BLACK);
     const float step = size / (2.0f * range);
     const float west = centerX - range;
     const float north = centerZ - range;
     drawMapRoads(draw, left, top, size, centerX, centerZ, range, maxFloat(1, step * 3));
-    const float spacing = Landscape::ROAD_SPACING;
-    const int limit = Map::ROAD_GRID_LIMIT;
+    const float spacing = PicoGTALandscape::ROAD_SPACING;
+    const int limit = PicoGTAMap::ROAD_GRID_LIMIT;
     const int firstCol = clampInt((int)floorf(west / spacing), -limit, limit - 1);
     const int lastCol = clampInt((int)floorf((centerX + range) / spacing), -limit, limit - 1);
     const int firstRow = clampInt((int)floorf(north / spacing), -limit, limit - 1);
     const int lastRow = clampInt((int)floorf((centerZ + range) / spacing), -limit, limit - 1);
     for (int col = firstCol; col <= lastCol; ++col)
         for (int row = firstRow; row <= lastRow; ++row)
-            for (int slot = 0; slot < Landscape::BLOCK_SLOTS; ++slot)
+            for (int slot = 0; slot < PicoGTALandscape::BLOCK_SLOTS; ++slot)
             {
-                BuildingSpecRAM spec;
+                PicoGTABuildingSpecRAM spec;
                 if (!landscape.mapBuilding(col, row, slot, spec))
                     continue;
                 const float x = (spec.getX() - west) * step;
@@ -3082,12 +3109,12 @@ void PicoGTA::drawCityMap(int left, int top, int size, float centerX, float cent
                 const int x1 = clampInt((int)ceilf(x + hw), 0, size);
                 const int z1 = clampInt((int)ceilf(z + hd), 0, size);
                 drawFillRect(draw, left + x0, top + z0, x1 - x0, z1 - z0,
-                             spec.getType() == 1 ? Landscape::COLOR_ROOF : Landscape::COLOR_GLASS);
+                             spec.getType() == 1 ? PicoGTALandscape::COLOR_ROOF : PicoGTALandscape::COLOR_GLASS);
             }
     const int px = (int)roundf((player->position.x - west) * step);
     const int pz = (int)roundf((player->position.y - north) * step);
     if (px >= 1 && px < size - 1 && pz >= 1 && pz < size - 1)
-        drawFillRect(draw, left + px - 1, top + pz - 1, 3, 3, Landscape::COLOR_PLAYER);
+        drawFillRect(draw, left + px - 1, top + pz - 1, 3, 3, PicoGTALandscape::COLOR_PLAYER);
 }
 
 void PicoGTA::drawMinimap(Draw *canvas)
@@ -3107,13 +3134,13 @@ void PicoGTA::drawMinimap(Draw *canvas)
     const float middleX = left + size * 0.5f;
     const float middleZ = top + size * 0.5f;
     const int thickness = maxFloat(1.0f, (float)scaleY(canvas, 2.0f));
-    drawFillRect(canvas, left, top, size, size, Landscape::COLOR_BLACK);
+    drawFillRect(canvas, left, top, size, size, PicoGTALandscape::COLOR_BLACK);
 
     drawMapRoads(canvas, left, top, size, centerX, centerZ, minimapRange, thickness);
 
     for (int i = 0; i < landscape.getBuildingCount(); ++i)
     {
-        const Building *building = landscape.getBuilding(i);
+        const PicoGTABuilding *building = landscape.getBuilding(i);
         if (!building)
             continue;
         float startX = middleX + (building->x - centerX - building->halfWidth) * step;
@@ -3128,18 +3155,18 @@ void PicoGTA::drawMinimap(Draw *canvas)
             continue;
         drawFillRect(canvas, (int)startX, (int)startZ,
                      (int)(endX - startX), (int)(endZ - startZ),
-                     Landscape::COLOR_SIDEWALK);
+                     PicoGTALandscape::COLOR_SIDEWALK);
     }
 
-    drawOutlineRect(canvas, left, top, size, size, Landscape::COLOR_HORIZON);
+    drawOutlineRect(canvas, left, top, size, size, PicoGTALandscape::COLOR_HORIZON);
     const int dot = maxFloat((float)scaleY(canvas, 3.0f), 2.0f);
     const int tip = dot + scaleY(canvas, 3.0f);
     drawFillRect(canvas,
                  (int)(middleX + cosf(heading) * tip - 1.0f),
                  (int)(middleZ + sinf(heading) * tip - 1.0f),
-                 2, 2, Landscape::COLOR_LINE);
+                 2, 2, PicoGTALandscape::COLOR_LINE);
     drawFillRect(canvas, (int)(middleX - dot / 2.0f),
-                 (int)(middleZ - dot / 2.0f), dot, dot, Landscape::COLOR_PLAYER);
+                 (int)(middleZ - dot / 2.0f), dot, dot, PicoGTALandscape::COLOR_PLAYER);
 
     const int remoteDot = maxFloat((float)scaleY(canvas, 2.0f), 2.0f);
     for (int i = 0; i < MAX_REMOTE_PLAYERS; ++i)
@@ -3160,10 +3187,10 @@ void PicoGTA::drawMinimap(Draw *canvas)
 
     char coordinates[24];
     snprintf(coordinates, sizeof(coordinates), "%d,%d",
-             (int)floorf(centerX / Landscape::ROAD_SPACING),
-             (int)floorf(centerZ / Landscape::ROAD_SPACING));
+             (int)floorf(centerX / PicoGTALandscape::ROAD_SPACING),
+             (int)floorf(centerZ / PicoGTALandscape::ROAD_SPACING));
     drawText(canvas, left, top + size + scaleY(canvas, 2.0f),
-             coordinates, Landscape::COLOR_LINE);
+             coordinates, PicoGTALandscape::COLOR_LINE);
 }
 
 void PicoGTA::drawOptions(const char *const *options, int count, int selection,
@@ -3204,9 +3231,9 @@ void PicoGTA::drawFullScreenMenu()
         {
             draw->fillScreen(0xFFFF);
             const int size = minFloat(width, footerY);
-            const float range = mapZoom == 0   ? Landscape::ROAD_SPACING * 0.5f
-                                : mapZoom == 2 ? Landscape::ROAD_SPACING * 2.0f
-                                               : Landscape::ROAD_SPACING;
+            const float range = mapZoom == 0   ? PicoGTALandscape::ROAD_SPACING * 0.5f
+                                : mapZoom == 2 ? PicoGTALandscape::ROAD_SPACING * 2.0f
+                                               : PicoGTALandscape::ROAD_SPACING;
             drawCityMap((width - size) / 2, 0, size, mapX, mapZ, range);
             drawText(draw, 2, footerY, "Arrows: pan  BACK", 0x0000);
             draw->swap();
@@ -3286,9 +3313,9 @@ void PicoGTA::drawFullScreenMenu()
         {
             const int size = minFloat(contentWidth - 4, footerY - 4);
             const int top = (footerY - size) / 2;
-            drawCityMap(2, top, size, player->position.x, player->position.y, Landscape::ROAD_SPACING);
+            drawCityMap(2, top, size, player->position.x, player->position.y, PicoGTALandscape::ROAD_SPACING);
             if (mapFocused)
-                drawOutlineRect(draw, 1, top - 1, size + 2, size + 2, Landscape::COLOR_PLAYER);
+                drawOutlineRect(draw, 1, top - 1, size + 2, size + 2, PicoGTALandscape::COLOR_PLAYER);
             footer = "CENTER: Open map";
         }
         else if (multiplayerSelection == 1)
@@ -3324,7 +3351,7 @@ void PicoGTA::drawFullScreenMenu()
 
         drawOutlineRect(draw, boxX, height * 6 / 64,
                         width * 46 / 128, height * 46 / 64, 0x0000);
-        const char *sections[] = {"Map", "Multiplayer", "Leave Game"};
+        const char *sections[] = {"PicoGTAMap", "Multiplayer", "Leave Game"};
         for (int i = 0; i < 3; ++i)
         {
             const int rowY = height * (14 + i * 13) / 64;
@@ -3484,8 +3511,8 @@ void PicoGTA::handleMenuInput()
 
     if (multiplayerView == VIEW_MAP)
     {
-        const float stride = Landscape::ROAD_SPACING / 4;
-        const float bound = Landscape::WORLD_HALF - Landscape::ROAD_SPACING;
+        const float stride = PicoGTALandscape::ROAD_SPACING / 4;
+        const float bound = PicoGTALandscape::WORLD_HALF - PicoGTALandscape::ROAD_SPACING;
         if (key == INPUT_KEY_BACK)
             multiplayerView = VIEW_MENU;
         else if (key == INPUT_KEY_LEFT || key == INPUT_KEY_RIGHT)
@@ -3545,7 +3572,7 @@ void PicoGTA::handleMenuInput()
         {
             if (multiplayerSelection == 0)
             {
-                const float bound = Landscape::WORLD_HALF - Landscape::ROAD_SPACING;
+                const float bound = PicoGTALandscape::WORLD_HALF - PicoGTALandscape::ROAD_SPACING;
                 mapX = clampFloat(player->position.x, -bound, bound);
                 mapZ = clampFloat(player->position.y, -bound, bound);
                 mapDirty = true;
@@ -4087,8 +4114,8 @@ void PicoGTA::processMultiplayerMessage(const char *messageText)
         removeRemotePlayer(parsed.playerId);
         return;
     }
-    if (parsed.x < -Landscape::WORLD_HALF || parsed.x > Landscape::WORLD_HALF ||
-        parsed.z < -Landscape::WORLD_HALF || parsed.z > Landscape::WORLD_HALF ||
+    if (parsed.x < -PicoGTALandscape::WORLD_HALF || parsed.x > PicoGTALandscape::WORLD_HALF ||
+        parsed.z < -PicoGTALandscape::WORLD_HALF || parsed.z > PicoGTALandscape::WORLD_HALF ||
         parsed.heading < -1000.0f || parsed.heading > 1000.0f)
         return;
 
@@ -4234,11 +4261,11 @@ PicoGTA::RemotePlayer *PicoGTA::createRemotePlayer(const char *playerId)
     if (!addEntityToLevel(level, remote))
         return nullptr;
 
-    Vehicle *car = ENGINE_MEM_NEW Vehicle(
+    PicoGTAVehicle *car = ENGINE_MEM_NEW PicoGTAVehicle(
         this, remoteCarNames[slot], Vector(0.0f, 0.0f),
-        color, VEHICLE_REMOTE_CAR,
-        static_cast<VehicleModel>((slot + 1) % VEHICLE_MODEL_COUNT),
-        (slot + 1) % VEHICLE_TEXTURE_VARIANT_COUNT);
+        color, PICO_GTA_VEHICLE_REMOTE_CAR,
+        static_cast<PicoGTAVehicleModel>((slot + 1) % PICO_GTA_VEHICLE_MODEL_COUNT),
+        (slot + 1) % PICO_GTA_VEHICLE_TEXTURE_VARIANT_COUNT);
     if (!car || !car->sprite_3d)
     {
         ENGINE_MEM_DELETE car;

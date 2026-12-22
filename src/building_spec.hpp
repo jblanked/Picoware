@@ -5,7 +5,7 @@
 #include "pico-game-engine/engine/triangle_psram.hpp"
 #endif
 
-struct BuildingSpecRAM
+struct PicoGTABuildingSpecRAM
 {
 public:
     int getCol() const { return col; }
@@ -24,7 +24,7 @@ public:
     float getZ() const { return z; }
 
 private:
-    friend class Landscape;
+    friend class PicoGTALandscape;
 
     int col;
     int row;
@@ -43,7 +43,7 @@ private:
 };
 
 #ifdef PICO_GTA_HAS_PSRAM
-struct BuildingSpecPSRAM
+struct PicoGTABuildingSpecPSRAM
 {
 public:
     enum : uint32_t
@@ -51,31 +51,31 @@ public:
         INVALID = 0xFFFFFFFFu
     };
 
-    BuildingSpecPSRAM() : address(INVALID) {}
-    explicit BuildingSpecPSRAM(uint32_t address) : address(address) {}
+    PicoGTABuildingSpecPSRAM() : address(INVALID) {}
+    explicit PicoGTABuildingSpecPSRAM(uint32_t address) : address(address) {}
 
     bool isValid() const { return address != INVALID; }
     uint32_t getAddress() const { return address; }
 
-    BuildingSpecPSRAM at(uint32_t index) const
+    PicoGTABuildingSpecPSRAM at(uint32_t index) const
     {
         if (!isValid())
-            return BuildingSpecPSRAM();
-        return BuildingSpecPSRAM(address + index * (uint32_t)sizeof(BuildingSpecRAM));
+            return PicoGTABuildingSpecPSRAM();
+        return PicoGTABuildingSpecPSRAM(address + index * (uint32_t)sizeof(PicoGTABuildingSpecRAM));
     }
 
-    bool read(BuildingSpecRAM &ram) const
+    bool read(PicoGTABuildingSpecRAM &ram) const
     {
         if (!isValid())
             return false;
-        ENGINE_PSRAM_READ(address, &ram, sizeof(BuildingSpecRAM));
+        ENGINE_PSRAM_READ(address, &ram, sizeof(PicoGTABuildingSpecRAM));
         return true;
     }
-    bool set(const BuildingSpecRAM &ram) const
+    bool set(const PicoGTABuildingSpecRAM &ram) const
     {
         if (!isValid())
             return false;
-        ENGINE_PSRAM_WRITE(address, &ram, sizeof(BuildingSpecRAM));
+        ENGINE_PSRAM_WRITE(address, &ram, sizeof(PicoGTABuildingSpecRAM));
         return true;
     }
 
@@ -85,15 +85,15 @@ public:
     // Allocates from the shared PSRAM arena
     static uint32_t reserve(uint32_t count)
     {
-        if (count == 0 || count > 0xFFFFFFFFu / (uint32_t)sizeof(BuildingSpecRAM))
+        if (count == 0 || count > 0xFFFFFFFFu / (uint32_t)sizeof(PicoGTABuildingSpecRAM))
             return INVALID;
-        return TrianglePSRAM::reserveBytes(count * (uint32_t)sizeof(BuildingSpecRAM));
+        return TrianglePSRAM::reserveBytes(count * (uint32_t)sizeof(PicoGTABuildingSpecRAM));
     }
 
 private:
     uint32_t address;
 };
-typedef BuildingSpecPSRAM BuildingSpec;
+typedef PicoGTABuildingSpecPSRAM PicoGTABuildingSpec;
 #else
-typedef BuildingSpecRAM BuildingSpec;
+typedef PicoGTABuildingSpecRAM PicoGTABuildingSpec;
 #endif

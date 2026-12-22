@@ -24,6 +24,7 @@ extern "C"
     {
         mp_obj_base_t base;
         bool _active;
+        bool _start_skipped;
         uint16_t _background_color;
         int _button;
         mp_obj_t _current_view; // View

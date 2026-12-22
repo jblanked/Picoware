@@ -29,6 +29,7 @@ mp_obj_t view_manager_mp_make_new(const mp_obj_type_t *type, size_t n_args, size
     view_manager_mp_obj_t *self = mp_obj_malloc_with_finaliser(view_manager_mp_obj_t, &view_manager_mp_type);
     self->base.type = &view_manager_mp_type;
     self->_active = true;
+    self->_start_skipped = false;
     self->_background_color = 0x0000;
     self->_button = -1;
     self->_foreground_color = 0xFFFF;
@@ -273,7 +274,10 @@ mp_obj_t view_manager_mp_set_current_view(mp_obj_t self_in, mp_obj_t view)
 {
     view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
     if (self)
+    {
         self->_current_view = view;
+        self->_start_skipped = false;
+    }
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(view_manager_mp_set_current_view_obj, view_manager_mp_set_current_view);
@@ -416,12 +420,15 @@ static mp_obj_t view_manager_back(mp_obj_t self_in, bool remove_current_view, bo
         if (self->_current_view != mp_const_none && remove_current_view)
             view_to_remove = self->_current_view;
 
-        // stop current view if it exists
+        // A parent skipped during Home was stopped when its child opened.
+        // A failed start, on the other hand, may still need cleanup.
         if (self->_current_view != mp_const_none)
         {
-            mp_obj_t stop_method = mp_load_attr(self->_current_view, MP_QSTR_stop);
-            mp_obj_t call_args[1] = {self->python_self != mp_const_none ? self->python_self : self_in};
-            mp_call_function_n_kw(stop_method, 1, 0, call_args);
+            if (!self->_start_skipped)
+            {
+                mp_obj_t stop_method = mp_load_attr(self->_current_view, MP_QSTR_stop);
+                mp_call_function_1(stop_method, self->python_self != mp_const_none ? self->python_self : self_in);
+            }
             if (should_clear)
                 view_manager_mp_clear(self_in);
         }
@@ -435,31 +442,19 @@ static mp_obj_t view_manager_back(mp_obj_t self_in, bool remove_current_view, bo
         self->_stack_depth--;
         self->_current_view = stack_entry_items[self->_stack_depth];
         stack_entry_items[self->_stack_depth] = mp_const_none;
+        self->_start_skipped = !should_start;
 
-        // start the previous view if requested
-        if (self->_current_view != mp_const_none && should_start)
-        {
-            mp_obj_t start_method = mp_load_attr(self->_current_view, MP_QSTR_start);
-            mp_obj_t call_args[1] = {self->python_self != mp_const_none ? self->python_self : self_in};
-            mp_obj_t is_started = mp_call_function_n_kw(start_method, 1, 0, call_args);
-            if (!mp_obj_is_true(is_started))
-            {
-                // If the previous view fails to start, try going back again
-                return view_manager_back(self_in, false, should_clear, should_start);
-            }
-        }
-
-        // remove the view if requested
-        if (view_to_remove != mp_const_none)
+        // Release the outgoing slot before a failed restart can fall back again.
+        // A repeated view may also be the destination or the root of the stack.
+        if (view_to_remove != mp_const_none && view_to_remove != self->_current_view &&
+            (self->_stack_depth == 0 || stack_entry_items[0] != view_to_remove))
         {
             // The lists have fixed capacity. Only their active prefixes hold views.
             size_t views_length;
             mp_obj_t *views;
             mp_obj_list_get(self->views, &views_length, &views);
-            // start() may have changed the stack, so fetch it again.
-            mp_obj_list_get(self->view_stack, &stack_length, &stack_entry_items);
-            if (self->_view_count > views_length || self->_stack_depth > stack_length)
-                mp_raise_msg(&mp_type_IndexError, MP_ERROR_TEXT("invalid view count or stack depth"));
+            if (self->_view_count > views_length)
+                mp_raise_msg(&mp_type_IndexError, MP_ERROR_TEXT("invalid view count"));
 
             for (size_t i = 0; i < self->_view_count; i++)
             {
@@ -479,6 +474,19 @@ static mp_obj_t view_manager_back(mp_obj_t self_in, bool remove_current_view, bo
                     views[j - 1] = views[j];
                 views[--self->_view_count] = mp_const_none;
                 break;
+            }
+        }
+
+        // start the previous view if requested
+        if (self->_current_view != mp_const_none && should_start)
+        {
+            mp_obj_t start_method = mp_load_attr(self->_current_view, MP_QSTR_start);
+            mp_obj_t call_args[1] = {self->python_self != mp_const_none ? self->python_self : self_in};
+            mp_obj_t is_started = mp_call_function_n_kw(start_method, 1, 0, call_args);
+            if (!mp_obj_is_true(is_started))
+            {
+                // If the previous view fails to start, try going back again
+                return view_manager_back(self_in, false, should_clear, should_start);
             }
         }
     }

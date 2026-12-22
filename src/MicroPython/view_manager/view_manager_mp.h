@@ -69,7 +69,7 @@ extern "C"
     mp_obj_t view_manager_mp_set_views(mp_obj_t self_in, mp_obj_t views);
     mp_obj_t view_manager_mp_set_view_stack(mp_obj_t self_in, mp_obj_t view_stack);
 
-    mp_obj_t view_manager_mp_back(size_t n_args, const mp_obj_t *args);
+    mp_obj_t view_manager_mp_back(size_t n_args, const mp_obj_t *pos_args, mp_map_t *kw_args);
     mp_obj_t view_manager_mp_clear(mp_obj_t self_in);
     mp_obj_t view_manager_mp_clear_stack(mp_obj_t self_in);
     mp_obj_t view_manager_mp_collect(mp_obj_t self_in);

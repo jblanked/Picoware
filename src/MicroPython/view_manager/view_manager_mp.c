@@ -499,9 +499,6 @@ mp_obj_t view_manager_mp_back(size_t n_args, const mp_obj_t *args)
                     break;
                 }
             }
-
-            // update stack depth after removing the view
-            self->_stack_depth = num_stack_entries;
         }
     }
     return mp_const_none;

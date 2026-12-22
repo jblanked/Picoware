@@ -192,10 +192,11 @@ void PicoGTAVehicle::collision(Entity *other, Game *game)
     (void)game;
     // Overlap crash: respawn both.
     // Perpendicular or rear-end only.
-    if (role != PICO_GTA_VEHICLE_TRAFFIC || !city)
+    if (role != PICO_GTA_VEHICLE_TRAFFIC || !city || !other ||
+        other->type != ENTITY_3D_SPRITE)
         return;
-    PicoGTAVehicle *otherCar = dynamic_cast<PicoGTAVehicle *>(other);
-    if (!otherCar || otherCar->role != PICO_GTA_VEHICLE_TRAFFIC)
+    PicoGTAVehicle *otherCar = static_cast<PicoGTAVehicle *>(other);
+    if (otherCar->role != PICO_GTA_VEHICLE_TRAFFIC)
         return;
     // Skip if already respawned.
     if (fabsf(position.x - otherCar->position.x) >= VEHICLE_LENGTH ||

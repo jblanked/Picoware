@@ -12,8 +12,6 @@
 #include "vehicle.hpp"
 #include "world.hpp"
 
-using namespace picogta;
-
 class PicoGTA
 {
 public:
@@ -31,8 +29,8 @@ public:
     Draw *getDraw() const { return draw; }
     GameEngine *getEngine() const { return engine; }
     Game *getGame() const;
-    Time *getGameTime() const { return gameTime; }
-    Player *getPlayer() const { return player; }
+    PicoGTATime *getGameTime() const { return gameTime; }
+    PicoGTAPlayer *getPlayer() const { return player; }
     bool initDraw();
     bool isActive() const { return shouldExit == false; }
     bool isRunning() const { return isGameRunning; }
@@ -41,18 +39,18 @@ public:
     void update();
     void tickWorld();
     void tickColdSpawner();
-    void updatePerson(Pedestrian *person);
+    void updatePerson(PicoGTAPedestrian *person);
     void recyclePoolEntities();
-    void updatePlayer(Player *player, Game *game);
-    void updateTraffic(Vehicle *car);
+    void updatePlayer(PicoGTAPlayer *player, Game *game);
+    void updateTraffic(PicoGTAVehicle *car);
     bool wasInputPressed(int key) const { return inputPressed && lastInput == key; }
 
 private:
-    friend class Pedestrian;
+    friend class PicoGTAPedestrian;
 
     enum
     {
-        CITY_GRID_LIMIT = Map::ROAD_GRID_LIMIT,
+        CITY_GRID_LIMIT = PicoGTAMap::ROAD_GRID_LIMIT,
         HTTP_RESPONSE_SIZE = 2048,
         MAX_LOBBIES = 4,
         MAX_LOBBY_ID_LENGTH = 100,
@@ -121,7 +119,7 @@ private:
     struct RemotePlayer
     {
         bool active;
-        Vehicle *car;
+        PicoGTAVehicle *car;
         uint16_t color;
         char id[MAX_PLAYER_ID_LENGTH + 1];
         uint32_t lastSeenFrame;
@@ -175,7 +173,7 @@ private:
     void drawOutlineRect(Draw *canvas, int x, int y, int width, int height,
                          uint16_t color) const;
     void drawText(Draw *canvas, int x, int y, const char *text, uint16_t color) const;
-    void driveCar(Player *player, Game *game);
+    void driveCar(PicoGTAPlayer *player, Game *game);
     bool ensureMultiplayerPlayerId();
     void fetchMultiplayerLobbies();
     void finishMultiplayerLeave(const char *error = nullptr);
@@ -211,13 +209,13 @@ private:
     void spawnTraffic(int index);
     bool startGame();
     void stopGame();
-    void syncPlayerCar(Player *player);
+    void syncPlayerCar(PicoGTAPlayer *player);
     int textWidth(Draw *canvas, const char *text) const;
-    void toggleCar(Player *player);
+    void toggleCar(PicoGTAPlayer *player);
     void updateCameraDistance();
     void updateMessage();
     void updateMultiplayer();
-    void walkPlayer(Player *player, Game *game);
+    void walkPlayer(PicoGTAPlayer *player, Game *game);
 
     const float cameraBaseHeight = 2.2f;
     const float cameraDistance = 7.0f;
@@ -229,13 +227,13 @@ private:
     const float carMaxReverse = -0.35f;
     const float carMaxSpeed = 1.8f;
     const float carSteer = 0.15f;
-    Map cityMap;
+    PicoGTAMap cityMap;
     const float cityPi = 3.14159265358979323846f;
     bool dayJustSwitched;
     Draw *draw;
     GameEngine *engine;
     uint32_t frameClock;
-    Time *gameTime;
+    PicoGTATime *gameTime;
     float heading;
     HttpAction httpAction;
     bool httpRequestActive;
@@ -244,7 +242,7 @@ private:
     bool isGameRunning;
     int lastInput;
     int lastWalkKey;
-    Landscape landscape;
+    PicoGTALandscape landscape;
     char message[32];
     int messageTimer;
     const float minimapRange = 44.0f;
@@ -281,21 +279,21 @@ private:
     Sprite3D *pedestrianUnitModels[2] = {};
     Sprite3D *pedestrianSharedModels[2] = {};
     Sprite3D *pedestrianOutfitTextures[7] = {};
-    const Pedestrian *pedestrianPoseOwners[2] = {};
+    const PicoGTAPedestrian *pedestrianPoseOwners[2] = {};
     int pedestrianModelUsers[2] = {};
     int pedestrianOutfitUsers[7] = {};
     const char *const multiplayerWebSocket =
         "wss://www.jblanked.com/ws/picoware/picogta/";
-    Pedestrian *people[PICO_GTA_PERSON_COUNT];
+    PicoGTAPedestrian *people[PICO_GTA_PERSON_COUNT];
     float peopleSpeeds[PICO_GTA_PERSON_COUNT];
     const uint16_t personColors[8] = {
         0x001F, 0xF800, 0x07E0, 0xFD20, 0xF81F, 0x001F, 0x07FF, 0xF800};
     const char *const personNames[8] = {
         "Person 1", "Person 2", "Person 3", "Person 4",
         "Person 5", "Person 6", "Person 7", "Person 8"};
-    Player *player;
-    Vehicle *playerCar;
-    const float recycleDistance = Landscape::CITY_FIELD_OF_VIEW + 32.0f;
+    PicoGTAPlayer *player;
+    PicoGTAVehicle *playerCar;
+    const float recycleDistance = PicoGTALandscape::CITY_FIELD_OF_VIEW + 32.0f;
     const char *const remoteCarNames[MAX_REMOTE_PLAYERS] = {
         "Online 1 Car", "Online 2 Car", "Online 3 Car"};
     int remotePlayerCount;
@@ -309,8 +307,8 @@ private:
     float walkBackHeading;
     bool walkReversing;
     uint32_t lastDownFrame;
-    Vehicle *traffic[PICO_GTA_TRAFFIC_COUNT];
-    picogta::World world;
+    PicoGTAVehicle *traffic[PICO_GTA_TRAFFIC_COUNT];
+    PicoGTAWorld world;
     uint32_t nextColdSpawnFrame = 0;
     const char *const trafficNames[6] = {
         "Traffic 1", "Traffic 2", "Traffic 3", "Traffic 4", "Traffic 5", "Traffic 6"};

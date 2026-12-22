@@ -3,57 +3,67 @@
 
 class PicoGTA;
 
-enum VehicleRole
+enum PicoGTAVehicleRole
 {
-    VEHICLE_PLAYER_CAR,
-    VEHICLE_TRAFFIC,
-    VEHICLE_REMOTE_CAR
+    PICO_GTA_VEHICLE_PLAYER_CAR,
+    PICO_GTA_VEHICLE_TRAFFIC,
+    PICO_GTA_VEHICLE_REMOTE_CAR
 };
 
-enum VehicleModel
+enum PicoGTAVehicleModel
 {
-    VEHICLE_MODEL_SEDAN,
-    VEHICLE_MODEL_SPORT,
-    VEHICLE_MODEL_PICKUP,
-    VEHICLE_MODEL_VAN,
-    VEHICLE_MODEL_COUNT
+    PICO_GTA_VEHICLE_MODEL_SEDAN,
+    PICO_GTA_VEHICLE_MODEL_SPORT,
+    PICO_GTA_VEHICLE_MODEL_PICKUP,
+    PICO_GTA_VEHICLE_MODEL_VAN,
+    PICO_GTA_VEHICLE_MODEL_COUNT
 };
 
 enum
 {
-    VEHICLE_TEXTURE_VARIANT_COUNT = 4
+    PICO_GTA_VEHICLE_TEXTURE_VARIANT_COUNT = 4
 };
 
-struct VehicleAssetPaths
+struct PicoGTAVehicleAssetPaths
 {
     const char *meshPath;
     const char *uvPath;
-    const char *texturePaths[VEHICLE_TEXTURE_VARIANT_COUNT];
+    const char *texturePaths[PICO_GTA_VEHICLE_TEXTURE_VARIANT_COUNT];
 };
 
 class Sprite3D;
 
-class Vehicle : public Entity
+class PicoGTAVehicle : public Entity
 {
 public:
     static constexpr float VEHICLE_WIDTH = 2.15f;
     static constexpr float VEHICLE_LENGTH = 4.0f;
     static constexpr float VEHICLE_HEIGHT = 2.15f;
 
-    static const VehicleAssetPaths &getAssetPaths(VehicleModel model);
+    static const PicoGTAVehicleAssetPaths &getAssetPaths(PicoGTAVehicleModel model);
 
-    Vehicle(PicoGTA *city, const char *name, Vector position, uint16_t color,
-            VehicleRole role, VehicleModel model = VEHICLE_MODEL_SEDAN,
+    PicoGTAVehicle(PicoGTA *city, const char *name, Vector position, uint16_t color,
+            PicoGTAVehicleRole role, PicoGTAVehicleModel model = PICO_GTA_VEHICLE_MODEL_SEDAN,
             int textureVariant = 0);
-    ~Vehicle() override;
+    ~PicoGTAVehicle() override;
 
-    VehicleRole getRole() const { return role; }
+    PicoGTAVehicleRole getRole() const { return role; }
     int getTrafficAxis() const { return trafficAxis; }
     int getTrafficDirection() const { return trafficDirection; }
     int getTrafficIndex() const { return trafficIndex; }
     int getTrafficLine() const { return trafficLine; }
     float getTrafficSpeed() const { return speed; }
     int getTurnCount() const { return turnCount; }
+    int getReversalCooldown() const { return reversalCooldown; }
+    void setReversalCooldown(int frames)
+    {
+        reversalCooldown = frames > 0 ? frames : 0;
+    }
+    void tickReversalCooldown()
+    {
+        if (reversalCooldown > 0)
+            --reversalCooldown;
+    }
     void render(Draw *draw, Game *game) override;
     void setFacingDirection(float directionX, float directionZ);
     void setTrafficDirection(int direction) { trafficDirection = direction; }
@@ -68,18 +78,19 @@ public:
     void update(Game *game) override;
 
 private:
-    static VehicleModel normalizeModel(VehicleModel model);
+    static PicoGTAVehicleModel normalizeModel(PicoGTAVehicleModel model);
     static int normalizeTextureVariant(int textureVariant);
     void releaseTextureSources();
 
     PicoGTA *city;
-    VehicleRole role;
-    VehicleModel assetModel;
+    PicoGTAVehicleRole role;
+    PicoGTAVehicleModel assetModel;
     int assetTextureVariant;
-    Sprite3D *textureSources[VEHICLE_TEXTURE_VARIANT_COUNT] = {};
+    Sprite3D *textureSources[PICO_GTA_VEHICLE_TEXTURE_VARIANT_COUNT] = {};
     int trafficAxis;
     int trafficDirection;
     int trafficIndex;
     int trafficLine;
     int turnCount;
+    int reversalCooldown;
 };

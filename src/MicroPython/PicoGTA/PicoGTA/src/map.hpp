@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-class Map
+class PicoGTAMap
 {
 public:
     enum class RoadSegmentType : uint8_t
@@ -27,7 +27,7 @@ public:
     static constexpr float ROAD_HILL_HEIGHT = 4.2f;
     static constexpr float ROAD_HILL_BANK_HALF_WIDTH = 18.0f;
 
-    Map();
+    PicoGTAMap();
 
     uint32_t cellHash(int col, int row, int salt) const;
     int gridIndex(float position, float spacing, int limit) const;

@@ -12,7 +12,7 @@ static constexpr float HOUSE_DOOR_HALF_RATIO = 0.20f;
 static constexpr float GARAGE_DOOR_HALF_RATIO = 0.40f;
 static constexpr uint16_t OFFICE_BODY_COLOR = 0x7BCF;
 
-Building::Building()
+PicoGTABuilding::PicoGTABuilding()
     : x(0.0f),
       z(0.0f),
       isEnterable(false),
@@ -22,96 +22,96 @@ Building::Building()
       halfWidth(0),
       height(0),
       isHouse(false),
-      type(BUILDING_TYPE_HOUSE)
+      type(PICO_GTA_BUILDING_TYPE_HOUSE)
 {
 }
 
-Building::Building(float x, float z, float width, float depth, bool isHouse)
-    : Building(x, z, width, depth, 0.0f,
-               isHouse ? BUILDING_TYPE_HOUSE : BUILDING_TYPE_OFFICE)
+PicoGTABuilding::PicoGTABuilding(float x, float z, float width, float depth, bool isHouse)
+    : PicoGTABuilding(x, z, width, depth, 0.0f,
+               isHouse ? PICO_GTA_BUILDING_TYPE_HOUSE : PICO_GTA_BUILDING_TYPE_OFFICE)
 {
 }
 
-Building::Building(float x, float z, float width, float depth, float height, BuildingType type)
+PicoGTABuilding::PicoGTABuilding(float x, float z, float width, float depth, float height, PicoGTABuildingType type)
     : x(x),
       z(z),
-      isEnterable(type == BUILDING_TYPE_HOUSE || type == BUILDING_TYPE_GARAGE),
+      isEnterable(type == PICO_GTA_BUILDING_TYPE_HOUSE || type == PICO_GTA_BUILDING_TYPE_GARAGE),
       variant(0),
       facing(0),
       halfDepth(depth * 0.5f),
       halfWidth(width * 0.5f),
       height(height),
-      isHouse(type == BUILDING_TYPE_HOUSE),
+      isHouse(type == PICO_GTA_BUILDING_TYPE_HOUSE),
       type(type)
 {
     if (height <= 0.0f)
         this->height = 3.0f;
 }
 
-const char *Building::getMeshPath(BuildingType type)
+const char *PicoGTABuilding::getMeshPath(PicoGTABuildingType type)
 {
     switch (type)
     {
-    case BUILDING_TYPE_SHOP:
+    case PICO_GTA_BUILDING_TYPE_SHOP:
         return ASSETS_FOLDER "/shop.sprite3d";
-    case BUILDING_TYPE_OFFICE:
+    case PICO_GTA_BUILDING_TYPE_OFFICE:
         return ASSETS_FOLDER "/office.sprite3d";
-    case BUILDING_TYPE_WAREHOUSE:
+    case PICO_GTA_BUILDING_TYPE_WAREHOUSE:
         return ASSETS_FOLDER "/warehouse.sprite3d";
-    case BUILDING_TYPE_GARAGE:
+    case PICO_GTA_BUILDING_TYPE_GARAGE:
         return ASSETS_FOLDER "/garage.sprite3d";
-    case BUILDING_TYPE_HOUSE:
+    case PICO_GTA_BUILDING_TYPE_HOUSE:
     default:
         return ASSETS_FOLDER "/house.sprite3d";
     }
 }
 
-const char *Building::getUVPath(BuildingType type)
+const char *PicoGTABuilding::getUVPath(PicoGTABuildingType type)
 {
     switch (type)
     {
-    case BUILDING_TYPE_SHOP:
+    case PICO_GTA_BUILDING_TYPE_SHOP:
         return ASSETS_FOLDER "/shop.uv";
-    case BUILDING_TYPE_OFFICE:
+    case PICO_GTA_BUILDING_TYPE_OFFICE:
         return ASSETS_FOLDER "/office.uv";
-    case BUILDING_TYPE_WAREHOUSE:
+    case PICO_GTA_BUILDING_TYPE_WAREHOUSE:
         return ASSETS_FOLDER "/warehouse.uv";
-    case BUILDING_TYPE_GARAGE:
+    case PICO_GTA_BUILDING_TYPE_GARAGE:
         return ASSETS_FOLDER "/garage.uv";
-    case BUILDING_TYPE_HOUSE:
+    case PICO_GTA_BUILDING_TYPE_HOUSE:
     default:
         return ASSETS_FOLDER "/house.uv";
     }
 }
 
-const char *Building::getTexturePath(BuildingType type)
+const char *PicoGTABuilding::getTexturePath(PicoGTABuildingType type)
 {
     switch (type)
     {
-    case BUILDING_TYPE_SHOP:
+    case PICO_GTA_BUILDING_TYPE_SHOP:
         return ASSETS_FOLDER "/shop.rgb565";
-    case BUILDING_TYPE_OFFICE:
+    case PICO_GTA_BUILDING_TYPE_OFFICE:
         return ASSETS_FOLDER "/office.rgb565";
-    case BUILDING_TYPE_WAREHOUSE:
+    case PICO_GTA_BUILDING_TYPE_WAREHOUSE:
         return ASSETS_FOLDER "/warehouse.rgb565";
-    case BUILDING_TYPE_GARAGE:
+    case PICO_GTA_BUILDING_TYPE_GARAGE:
         return ASSETS_FOLDER "/garage.rgb565";
-    case BUILDING_TYPE_HOUSE:
+    case PICO_GTA_BUILDING_TYPE_HOUSE:
     default:
         return ASSETS_FOLDER "/house.rgb565";
     }
 }
 
-BuildingModels::BuildingModels() : level(nullptr)
+PicoGTABuildingModels::PicoGTABuildingModels() : level(nullptr)
 {
 }
 
-BuildingModels::~BuildingModels()
+PicoGTABuildingModels::~PicoGTABuildingModels()
 {
     release();
 }
 
-void BuildingModels::release()
+void PicoGTABuildingModels::release()
 {
     for (int i = 0; i < TYPE_COUNT; ++i)
     {
@@ -124,7 +124,7 @@ void BuildingModels::release()
     level = nullptr;
 }
 
-bool BuildingModels::load(Level *level)
+bool PicoGTABuildingModels::load(Level *level)
 {
     if (!level)
         return false;
@@ -142,15 +142,15 @@ bool BuildingModels::load(Level *level)
     return true;
 }
 
-bool BuildingModels::loadModel(int index)
+bool PicoGTABuildingModels::loadModel(int index)
 {
-    const BuildingType type = static_cast<BuildingType>(index);
+    const PicoGTABuildingType type = static_cast<PicoGTABuildingType>(index);
     Model &model = models[index];
 
     model.unit = ENGINE_MEM_NEW Sprite3D();
     model.scratch = ENGINE_MEM_NEW Sprite3D();
     if (!model.unit || !model.scratch ||
-        !model.unit->fromPath(Building::getMeshPath(type), false))
+        !model.unit->fromPath(PicoGTABuilding::getMeshPath(type), false))
         return false;
 
     const uint16_t count = model.unit->getTriangleCount();
@@ -166,10 +166,10 @@ bool BuildingModels::loadModel(int index)
             return false;
     }
 
-    if (type != BUILDING_TYPE_OFFICE)
+    if (type != PICO_GTA_BUILDING_TYPE_OFFICE)
     {
-        if (!model.scratch->fromUVPath(Building::getUVPath(type)) ||
-            !model.scratch->fromTexturePath(Building::getTexturePath(type),
+        if (!model.scratch->fromUVPath(PicoGTABuilding::getUVPath(type)) ||
+            !model.scratch->fromTexturePath(PicoGTABuilding::getTexturePath(type),
                                             TEXTURE_WIDTH,
                                             TEXTURE_HEIGHT))
             return false;
@@ -181,7 +181,7 @@ bool BuildingModels::loadModel(int index)
 }
 
 // Rewrites the type's scratch sprite to this building's size and color variant
-bool BuildingModels::reshape(Model &model, const Building &building)
+bool PicoGTABuildingModels::reshape(Model &model, const PicoGTABuilding &building)
 {
     const uint8_t facing = building.facing & 3;
     // Sideways facings swap the model's frontage and depth so the world footprint is unchanged
@@ -194,7 +194,7 @@ bool BuildingModels::reshape(Model &model, const Building &building)
         model.height == height && model.variant == variant && model.facing == facing)
         return true;
 
-    const bool isOffice = building.type == BUILDING_TYPE_OFFICE;
+    const bool isOffice = building.type == PICO_GTA_BUILDING_TYPE_OFFICE;
     const uint16_t count = model.unit->getTriangleCount();
     for (uint16_t i = 0; i < count; ++i)
     {
@@ -215,11 +215,11 @@ bool BuildingModels::reshape(Model &model, const Building &building)
         if (isOffice)
         {
             if (triangle.color == OFFICE_BODY_COLOR)
-                triangle.color = BuildingModels::OFFICE_VARIANT_COLORS[variant];
+                triangle.color = PicoGTABuildingModels::OFFICE_VARIANT_COLORS[variant];
         }
         else
         {
-            triangle.color = BuildingModels::TEXTURE_VARIANT_TINTS[building.type][variant];
+            triangle.color = PicoGTABuildingModels::TEXTURE_VARIANT_TINTS[building.type][variant];
         }
         triangle.wireframe = false;
         if (!model.scratch->updateTriangle(i, triangle))
@@ -236,7 +236,7 @@ bool BuildingModels::reshape(Model &model, const Building &building)
 }
 
 // Turns the model's +z front toward +x (1), -z (2) or -x (3); a pure rotation, so winding is kept
-void BuildingModels::rotateTriangle(Triangle3D &t, uint8_t facing)
+void PicoGTABuildingModels::rotateTriangle(Triangle3D &t, uint8_t facing)
 {
     if (facing == 0)
         return;
@@ -264,7 +264,7 @@ void BuildingModels::rotateTriangle(Triangle3D &t, uint8_t facing)
     }
 }
 
-void BuildingModels::draw(const Building &building, const Camera &camera, Draw *draw,
+void PicoGTABuildingModels::draw(const PicoGTABuilding &building, const Camera &camera, Draw *draw,
                           Game *game, float groundHeight)
 {
     if (!level || !draw || !game || building.type < 0 || building.type >= TYPE_COUNT)
@@ -291,7 +291,7 @@ void BuildingModels::draw(const Building &building, const Camera &camera, Draw *
                           camera.height, false, drawShadow);
 }
 
-bool BuildingModels::boundsMayBeVisible(const Vector &minimum, const Vector &maximum,
+bool PicoGTABuildingModels::boundsMayBeVisible(const Vector &minimum, const Vector &maximum,
                                         const Vector &cameraPosition, const Vector &cameraDirection,
                                         float cameraHeight, const Vector &screen,
                                         bool drawShadow, const Vector &light)
@@ -357,19 +357,19 @@ bool BuildingModels::boundsMayBeVisible(const Vector &minimum, const Vector &max
            height * centerY + bottomExtent * cameraZ + height * halfY + bottomExtent * extentZ >= 0.0f;
 }
 
-bool Building::contains(float px, float pz, float padding) const
+bool PicoGTABuilding::contains(float px, float pz, float padding) const
 {
     return fabsf(px - x) < halfWidth + padding &&
            fabsf(pz - z) < halfDepth + padding;
 }
 
-bool Building::isInside(float pointX, float pointZ) const
+bool PicoGTABuilding::isInside(float pointX, float pointZ) const
 {
     return fabsf(pointX - x) < halfWidth &&
            fabsf(pointZ - z) < halfDepth;
 }
 
-bool Building::isDoorApproach(float pointX, float pointZ) const
+bool PicoGTABuilding::isDoorApproach(float pointX, float pointZ) const
 {
     if (!isEnterable)
         return false;
@@ -379,7 +379,7 @@ bool Building::isDoorApproach(float pointX, float pointZ) const
     const bool positive = doorFacing < 2;
     const float width = (sideways ? halfDepth : halfWidth) * 2.0f;
     const float doorHalfWidth =
-        type == BUILDING_TYPE_GARAGE
+        type == PICO_GTA_BUILDING_TYPE_GARAGE
             ? GARAGE_DOOR_HALF_RATIO * width
             : HOUSE_DOOR_HALF_RATIO * width;
     const float lateral = sideways ? pointZ - z : pointX - x;
@@ -393,14 +393,14 @@ bool Building::isDoorApproach(float pointX, float pointZ) const
     if (along >= front - 0.90f && along <= front + 0.90f)
         return true;
 
-    if (type != BUILDING_TYPE_GARAGE)
+    if (type != PICO_GTA_BUILDING_TYPE_GARAGE)
         return false;
 
     const float back = center - (positive ? halfForward : -halfForward);
     return along >= back - 0.90f && along <= back + 0.90f;
 }
 
-bool Building::doorCrossing(float aX, float aZ, float bX, float bZ) const
+bool PicoGTABuilding::doorCrossing(float aX, float aZ, float bX, float bZ) const
 {
     // Step from outside into a door approach zone
     if (!isEnterable)
@@ -411,7 +411,7 @@ bool Building::doorCrossing(float aX, float aZ, float bX, float bZ) const
     const bool positive = doorFacing < 2;
     const float width = (sideways ? halfDepth : halfWidth) * 2.0f;
     const float doorHalfWidth =
-        type == BUILDING_TYPE_GARAGE
+        type == PICO_GTA_BUILDING_TYPE_GARAGE
             ? GARAGE_DOOR_HALF_RATIO * width
             : HOUSE_DOOR_HALF_RATIO * width;
     const float lateralPoint = sideways ? aZ - z : aX - x;
@@ -427,7 +427,7 @@ bool Building::doorCrossing(float aX, float aZ, float bX, float bZ) const
     if (fabsf(alongPoint - front) <= 0.90f &&
         (positive ? alongFrom >= front : alongFrom <= front))
         return true;
-    if (type != BUILDING_TYPE_GARAGE)
+    if (type != PICO_GTA_BUILDING_TYPE_GARAGE)
         return false;
 
     const float back = center - (positive ? halfForward : -halfForward);
@@ -435,7 +435,7 @@ bool Building::doorCrossing(float aX, float aZ, float bX, float bZ) const
            (positive ? alongFrom <= back : alongFrom >= back);
 }
 
-bool Building::walkPassable(float pointX, float pointZ,
+bool PicoGTABuilding::walkPassable(float pointX, float pointZ,
                             float fromX, float fromZ) const
 {
     if (!isEnterable)
@@ -454,7 +454,7 @@ bool Building::walkPassable(float pointX, float pointZ,
     return false;
 }
 
-bool Building::intersectsSegment(float x0, float z0, float x1, float z1) const
+bool PicoGTABuilding::intersectsSegment(float x0, float z0, float x1, float z1) const
 {
     const float left = x - halfWidth;
     const float right = x + halfWidth;

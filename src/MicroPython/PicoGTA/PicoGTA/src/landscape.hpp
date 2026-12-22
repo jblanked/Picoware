@@ -7,7 +7,7 @@
 #include "pico-game-engine/engine/level.hpp"
 #include "road.hpp"
 
-class Landscape
+class PicoGTALandscape
 {
 public:
     static constexpr float BLOCK_CENTER = 42.0f;
@@ -56,18 +56,18 @@ public:
         ROAD_SCENERY_KEYS = 4,
         MAX_ROAD_SCENERY_ITEMS =
                 2 *
-            (2 * Map::ROAD_GRID_LIMIT + 1) *
-            (2 * Map::ROAD_GRID_LIMIT) * Road::HILL_PARTS *
+            (2 * PicoGTAMap::ROAD_GRID_LIMIT + 1) *
+            (2 * PicoGTAMap::ROAD_GRID_LIMIT) * PicoGTARoad::HILL_PARTS *
             ROAD_SCENERY_KEYS
     };
 
     static constexpr int BLOCK_SLOTS = 20;
-    Landscape();
-    bool mapBuilding(int col, int row, int slot, BuildingSpecRAM &spec) const;
+    PicoGTALandscape();
+    bool mapBuilding(int col, int row, int slot, PicoGTABuildingSpecRAM &spec) const;
 
     void beginRender();
     void drawFlatRoads(Draw *draw, Game *game, const Camera &camera,
-                       Road::HillShadowCallback hillShadows, void *context);
+                       PicoGTARoad::HillShadowCallback hillShadows, void *context);
     void drawSupportingHill(const Entity &actor, Draw *draw, Game *game);
     void applyRoadElevation(Entity *entity) const;
     bool blocked(float x, float z, bool isCar,
@@ -75,7 +75,7 @@ public:
     void buildAround(float centerX, float centerZ);
     bool create(Level *level);
     bool crossesBuilding(float x0, float z0, float x1, float z1) const;
-    const Building *getBuilding(int index) const;
+    const PicoGTABuilding *getBuilding(int index) const;
     int getBuildingCount() const { return buildingCount; }
     float groundHeightAt(float x, float z) const;
     bool hasGeometryError() const { return geometryError; }
@@ -83,16 +83,16 @@ public:
     float roadGradeAt(float x, float z, float directionX, float directionZ) const;
     void release();
     bool sampleRoad(int axis, int line, float along, float lateralOffset,
-                    RoadLocation &out) const;
+                    PicoGTARoadLocation &out) const;
     void update(const Entity *player);
 
 private:
-    bool makeBuildingSpec(int col, int row, int index, float x, float z, BuildingSpecRAM &spec) const;
+    bool makeBuildingSpec(int col, int row, int index, float x, float z, PicoGTABuildingSpecRAM &spec) const;
     void addBlock(int col, int row, float blockX, float blockZ,
                   float centerX, float centerZ);
     void addBlocks(float centerX, float centerZ);
     int maximumBuildingSlotsInView(float halfExtent) const;
-    void addBuilding(const BuildingSpecRAM &spec);
+    void addBuilding(const PicoGTABuildingSpecRAM &spec);
     static void buildingCallback(int index, Draw *draw, Game *game,
                                  const Camera &camera, void *context);
     static void sceneryCallback(int index, Draw *draw, Game *game,
@@ -105,8 +105,8 @@ private:
     uint8_t activeHillParts[HILL_MASK_BYTES] = {};
     uint8_t pendingHillParts[HILL_MASK_BYTES] = {};
     void fillCity(float centerX, float centerZ);
-    bool loadBuildingSpec(uint16_t index, BuildingSpecRAM &out) const;
-    bool storeBuildingSpec(uint16_t index, const BuildingSpecRAM &spec);
+    bool loadBuildingSpec(uint16_t index, PicoGTABuildingSpecRAM &out) const;
+    bool storeBuildingSpec(uint16_t index, const PicoGTABuildingSpecRAM &spec);
 
     bool flatRoadsDrawn = false;
     float anchorX;
@@ -150,16 +150,16 @@ private:
     int roadSceneryCount = 0;
     int roadSceneryCapacity = 0;
     uint16_t *roadSceneryRefs = nullptr;
-    Building *buildings = nullptr; // heap array, allocated in create
+    PicoGTABuilding *buildings = nullptr; // heap array, allocated in create
     int buildingSpecCount;
 #ifdef PICO_GTA_HAS_PSRAM
-    BuildingSpecPSRAM psramBuildingSpecs;
+    PicoGTABuildingSpecPSRAM psramBuildingSpecs;
 #else
-    BuildingSpecRAM *buildingSpecs = nullptr;
+    PicoGTABuildingSpecRAM *buildingSpecs = nullptr;
 #endif
-    BuildingModels buildingModels;
+    PicoGTABuildingModels buildingModels;
     bool geometryError;
     Level *level;
-    Map map;
-    Road road;
+    PicoGTAMap map;
+    PicoGTARoad road;
 };

@@ -31,12 +31,12 @@
 
 typedef enum
 {
-    TIME_DAY = 0,
-    TIME_NIGHT = 1,
-} TimeOfDay;
+    PICO_GTA_TIME_DAY = 0,
+    PICO_GTA_TIME_NIGHT = 1,
+} PicoGTATimeOfDay;
 
 // Blend two RGB565 colors; t = 0 keeps a, t = 1 keeps b.
-static inline uint16_t picogtaBlendRGB565(uint16_t a, uint16_t b, float t)
+static inline uint16_t PicoGTABlendRGB565(uint16_t a, uint16_t b, float t)
 {
     if (t <= 0.0f)
         return a;

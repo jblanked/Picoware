@@ -1,11 +1,11 @@
 #include "map.hpp"
 #include <math.h>
 
-Map::Map() : randomSeed(0x5A3C1D7u)
+PicoGTAMap::PicoGTAMap() : randomSeed(0x5A3C1D7u)
 {
 }
 
-uint32_t Map::cellHash(int col, int row, int salt) const
+uint32_t PicoGTAMap::cellHash(int col, int row, int salt) const
 {
     const uint32_t value =
         ((uint32_t)col * 73856093u) ^
@@ -14,7 +14,7 @@ uint32_t Map::cellHash(int col, int row, int salt) const
     return value & 0x7FFFFFFFu;
 }
 
-uint32_t Map::nextRandom(uint32_t limit)
+uint32_t PicoGTAMap::nextRandom(uint32_t limit)
 {
     if (limit == 0)
         return 0;
@@ -22,12 +22,12 @@ uint32_t Map::nextRandom(uint32_t limit)
     return randomSeed % limit;
 }
 
-void Map::seedRandom(uint32_t seed)
+void PicoGTAMap::seedRandom(uint32_t seed)
 {
     randomSeed = seed & 0x7FFFFFFFu;
 }
 
-int Map::gridIndex(float position, float spacing, int limit) const
+int PicoGTAMap::gridIndex(float position, float spacing, int limit) const
 {
     if (spacing <= 0.0f)
         return 0;
@@ -39,7 +39,7 @@ int Map::gridIndex(float position, float spacing, int limit) const
     return index;
 }
 
-bool Map::roadProfile(int axis, int line, int segment, float progress,
+bool PicoGTAMap::roadProfile(int axis, int line, int segment, float progress,
                       RoadProfile &out) const
 {
     if ((axis != 0 && axis != 1) ||

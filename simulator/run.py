@@ -350,6 +350,7 @@ def _install_view_tracking():
     try:
         import sim_runtime
         from picoware.system.input import Input
+        from picoware.system.view import View
         from picoware.system.view_manager import ViewManager
     except Exception:
         return
@@ -377,7 +378,7 @@ def _install_view_tracking():
             pass
 
     original_switch_to = ViewManager.switch_to
-    original_back = ViewManager.back
+    original_start = View.__start
     original_remove = ViewManager.remove
 
     def tracked_switch_to(self, *args, **kwargs):
@@ -388,9 +389,15 @@ def _install_view_tracking():
         return result
 
     def tracked_back(self, *args, **kwargs):
-        result = original_back(self, *args, **kwargs)
+        # MicroPython binds the native method to the C base of the Python instance.
+        result = super(ViewManager, self).back(*args, **kwargs)
         note(self)
         return result
+
+    def tracked_start(self, manager):
+        # Home unwinds the stack entirely in C, bypassing tracked_back.
+        note(manager)
+        return original_start(self, manager)
 
     def tracked_remove(self, *args, **kwargs):
         result = original_remove(self, *args, **kwargs)
@@ -406,6 +413,7 @@ def _install_view_tracking():
     ViewManager.switch_to = tracked_switch_to
     ViewManager.back = tracked_back
     ViewManager.remove = tracked_remove
+    View.__start = tracked_start
     Input.button = property(tracked_input_button)
     ViewManager._sim_view_tracking_installed = True
 
@@ -848,6 +856,7 @@ def _run_view_manager_input_check(opts):
         BUTTON_DOWN,
         BUTTON_CENTER,
         BUTTON_BACK,
+        BUTTON_HOME,
     )
 
     sim_runtime.configure(
@@ -865,6 +874,8 @@ def _run_view_manager_input_check(opts):
         _network_mode="offline",
         _audio_mode="silent",
     )
+
+    _install_view_tracking()
 
     class CheckedManager(ViewManager):
         def alert(self, message, back=False):
@@ -915,11 +926,30 @@ def _run_view_manager_input_check(opts):
         sim_runtime.push_key(13)
         frame("parent", BUTTON_CENTER)
         assert manager._current_view.name == "input_child"
+        assert sim_runtime._current_view_name == "input_child"
         frame("child", -1)
         sim_runtime.push_key(8)
         frame("child", BUTTON_BACK)
         assert manager._current_view.name == "input_parent"
+        assert sim_runtime._current_view_name == "input_parent"
+        assert manager._stack_depth == 0 and manager._view_count == 1
+        assert manager.views[1] is None and manager.view_stack[0] is None
         frame("parent", -1)
+
+        # Reuse the freed slot and retain the child when requested by an app.
+        assert manager.add(View("input_child", child_run, lambda vm: True, None), True)
+        manager.back(remove_current_view=False, should_clear=False, should_start=True)
+        assert manager._stack_depth == 0 and manager._view_count == 2
+        manager.switch_to("input_child")
+        assert manager.add(View("input_leaf", child_run, lambda vm: True, None), True)
+        assert sim_runtime._current_view_name == "input_leaf"
+        sim_runtime.push_key(0xD2)  # Home
+        frame("parent", BUTTON_HOME)
+        assert manager._current_view.name == "input_parent"
+        assert sim_runtime._current_view_name == "input_parent"
+        assert manager._stack_depth == 0 and manager._view_count == 1
+        assert all(view is None for view in manager.view_stack)
+        assert all(view is None for view in manager.views[1:])
 
         from picoware.gui.text_editor import TextEditor
 
@@ -945,7 +975,7 @@ def _run_view_manager_input_check(opts):
         manager.__cleanup()
         gc.collect()
     print(
-        "[sim-check:ok] ViewManager cached input, queued/repeated events, idle reset, and view transitions"
+        "[sim-check:ok] ViewManager cached input, queued/repeated events, idle reset, tracked Back and Home"
     )
 
 

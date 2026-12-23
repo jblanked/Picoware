@@ -371,6 +371,9 @@ typedef struct
 {
     FILE *file;
     mp3dec_t decoder;
+#if defined(CARDPUTER)
+    mp3dec_scratch_t *scratch;
+#endif
     uint8_t ring[MP3_RING_BYTES];
     uint8_t input[MP3_INPUT_BYTES];
     mp3d_sample_t pcm[MINIMP3_MAX_SAMPLES_PER_FRAME];
@@ -398,6 +401,10 @@ void audio_mp3_esp32_close(void)
     s->file = NULL;
     if (file)
         fclose(file);
+#if defined(CARDPUTER)
+    if (s->scratch)
+        m_free(s->scratch);
+#endif
     MP_STATE_PORT(audio_mp3_esp32_state) = NULL;
     m_free(s);
 }
@@ -453,6 +460,16 @@ bool audio_mp3_esp32_open(const char *filename)
         return false;
     memset(s, 0, sizeof(*s));
     MP_STATE_PORT(audio_mp3_esp32_state) = s;
+#if defined(CARDPUTER)
+    // Keep the frame workspace off the task stack. Allocate separately so
+    // the decoder does not require one contiguous 50+ KiB GC allocation.
+    s->scratch = m_malloc_maybe(sizeof(*s->scratch));
+    if (!s->scratch)
+    {
+        audio_mp3_esp32_close();
+        return false;
+    }
+#endif
     memcpy(s->path, path, strlen(path) + 1);
     s->file = fopen(path, "rb");
     if (!s->file)
@@ -642,7 +659,11 @@ static bool decode_frame(audio_mp3_state_t *s)
         if (!s->buffered)
             break;
         mp3dec_frame_info_t info = {0};
+#if defined(CARDPUTER)
+        int frames = mp3dec_decode_frame_scratch(&s->decoder, s->input, s->buffered, s->pcm, &info, s->scratch);
+#else
         int frames = mp3dec_decode_frame(&s->decoder, s->input, s->buffered, s->pcm, &info);
+#endif
         uint32_t used = info.frame_bytes;
         if (!used || used > s->buffered)
             break;
@@ -779,6 +800,7 @@ typedef struct
     // Only MicroPython context may access the SD VFS. The audio task consumes the ring.
     int fd;                         // -1 when closed
     uint8_t *ring;                  // raw PCM read ahead from the file
+    uint32_t ring_capacity;          // allocated bytes, retained between clips
     volatile uint32_t ring_head;    // bytes written (MicroPython context)
     volatile uint32_t ring_tail;    // bytes consumed (audio task)
     volatile bool eof;              // the whole data chunk is in the ring
@@ -805,17 +827,14 @@ static uint32_t wav_active_sample_rate = 0;
 #endif
 #define AUDIO_TONE_AMPLITUDE 6000 // square wave peak, about -15 dBFS
 #define AUDIO_TASK_PRIORITY 3 // above the MicroPython task
-// Cardputer has no PSRAM. Leave room for two WAV rings on the Python heap
-// and keep enough stack for minimp3's frame scratch space.
+// Cardputer has no PSRAM. Only MP3 playback needs the decoder workspace.
 #if defined(CARDPUTER)
-#define AUDIO_TASK_STACK (24 * 1024)
+#define AUDIO_TASK_STACK (8 * 1024)
 #define WAV_RING_BYTES (16 * 1024)
 #else
 #define AUDIO_TASK_STACK (32 * 1024)
 #define WAV_RING_BYTES (32 * 1024)
 #endif
-#define WAV_REFILL_BYTES (WAV_RING_BYTES / 2)
-#define WAV_RING_MASK (WAV_RING_BYTES - 1)
 
 // Keeps the WAV rings (on the MicroPython heap) alive across GC.
 // The size must match MAX_WAV_STREAMS.
@@ -1130,7 +1149,7 @@ static int audio_wav_decode(wav_stream_t *w)
     {
         uint8_t p[6];
         for (uint32_t k = 0; k < used_bytes; k++)
-            p[k] = w->ring[(tail + k) & WAV_RING_MASK];
+            p[k] = w->ring[(tail + k) & (w->ring_capacity - 1)];
         tail += bytes_per_frame;
         int16_t l, r;
         if (w->bits_per_sample == 8)
@@ -1155,7 +1174,7 @@ static int audio_wav_decode(wav_stream_t *w)
     }
     w->ring_tail = tail;
     w->buf_frames = frames;
-    if (!w->eof && (w->ring_head - tail) <= WAV_RING_BYTES - WAV_REFILL_BYTES)
+    if (!w->eof && (w->ring_head - tail) <= w->ring_capacity / 2)
         audio_wav_request_refill();
     return (int)frames;
 }
@@ -1284,6 +1303,10 @@ static bool audio_mix(uint32_t frames)
 static void audio_task_entry(void *arg)
 {
     (void)arg;
+#if defined(CARDPUTER)
+    // Wait for either successful I2S setup or audio_hw_stop() on setup failure.
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+#endif
     while (!audio_stop_requested)
     {
         xSemaphoreTake(audio_lock, portMAX_DELAY);
@@ -1370,6 +1393,18 @@ static void audio_hw_stop(void)
     }
 }
 
+static bool audio_task_start(void)
+{
+    if (xTaskCreate(audio_task_entry, "audio", AUDIO_TASK_STACK, NULL, AUDIO_TASK_PRIORITY, &audio_task) != pdPASS)
+    {
+        PRINT("Audio: could not start the audio task\n");
+        audio_task = NULL;
+        audio_hw_stop();
+        return false;
+    }
+    return true;
+}
+
 // Starts the codec, I2S and the mixer task.
 static bool audio_hw_start(void)
 {
@@ -1387,6 +1422,11 @@ static bool audio_hw_start(void)
         return false;
     }
     audio_stop_requested = false;
+#if defined(CARDPUTER)
+    // Reserve the largest contiguous allocation before I2S creates its DMA buffers.
+    if (!audio_task_start())
+        return false;
+#endif
 #if defined(AUDIO_AMP_ENABLE_PIN)
     gpio_config_t amp_cfg = {
         .pin_bit_mask = 1ULL << AUDIO_AMP_ENABLE_PIN,
@@ -1453,14 +1493,12 @@ static bool audio_hw_start(void)
     stream_ring_read = stream_ring_write = 0;
     wav_refill_pending = false;
     is_playing = false;
-    if (xTaskCreate(audio_task_entry, "audio", AUDIO_TASK_STACK, NULL, AUDIO_TASK_PRIORITY, &audio_task) != pdPASS)
-    {
-        PRINT("Audio: could not start the audio task\n");
-        audio_task = NULL;
-        audio_hw_stop();
-        return false;
-    }
+#if defined(CARDPUTER)
+    audio_wake();
     return true;
+#else
+    return audio_task_start();
+#endif
 }
 #else
 // Forward declarations
@@ -1780,6 +1818,7 @@ bool audio_init(void)
     mutex_init(&wav_sd_mutex);
 #endif
 
+#if !defined(CARDPUTER)
     stream_ring = (uint32_t *)AUDIO_MEMORY_MALLOC(AUDIO_STREAM_RING_SIZE * sizeof(*stream_ring));
 #if SD_AVAILABLE
     mp3_io_buf_root_ptr = (uint8_t *)AUDIO_MEMORY_MALLOC(MINIMP3_IO_SIZE);
@@ -1798,11 +1837,13 @@ bool audio_init(void)
 #endif
         return false; // Failed to allocate memory
     }
+#endif
 
 #if defined(AUDIO_ESP32_I2S)
     if (!audio_hw_start())
     {
-        AUDIO_MEMORY_FREE(stream_ring);
+        if (stream_ring)
+            AUDIO_MEMORY_FREE(stream_ring);
         stream_ring = NULL;
         return false;
     }
@@ -2562,16 +2603,17 @@ static void audio_wav_fill(wav_stream_t *w)
         return;
 
     uint32_t head = w->ring_head;
-    uint32_t space = WAV_RING_BYTES - (head - w->ring_tail);
-    if (space < WAV_REFILL_BYTES)
+    uint32_t refill = w->ring_capacity / 2;
+    uint32_t space = w->ring_capacity - (head - w->ring_tail);
+    if (space < refill)
         return;
 
     // Full reads alternate between the two halves. Stay within the ring
     // even if the VFS returned a short read on the preceding call.
-    uint32_t idx = head & WAV_RING_MASK;
-    uint32_t chunk = WAV_RING_BYTES - idx;
-    if (chunk > WAV_REFILL_BYTES)
-        chunk = WAV_REFILL_BYTES;
+    uint32_t idx = head & (w->ring_capacity - 1);
+    uint32_t chunk = w->ring_capacity - idx;
+    if (chunk > refill)
+        chunk = refill;
     if (chunk > w->data_remaining)
         chunk = w->data_remaining;
     ssize_t got = chunk ? read(w->fd, w->ring + idx, chunk) : 0;
@@ -2686,16 +2728,6 @@ bool audio_play_wav(const char *filename)
     }
 
 #if defined(AUDIO_ESP32_I2S)
-    // The ring lives on the MicroPython heap and is kept for the next file.
-    if (!MP_STATE_VM(audio_wav_ring)[slot])
-        MP_STATE_VM(audio_wav_ring)
-        [slot] = m_malloc_maybe(WAV_RING_BYTES);
-    if (!MP_STATE_VM(audio_wav_ring)[slot])
-    {
-        PRINT("Audio: out of memory for WAV playback\n");
-        return false;
-    }
-
     // Paths from Python are relative to the SD card root.
     char path[256];
     size_t root_len = strlen(AUDIO_SD_ROOT);
@@ -2750,6 +2782,41 @@ bool audio_play_wav(const char *filename)
 #if defined(AUDIO_ESP32_I2S)
     // The slot is idle, so the audio task does not touch it yet.
     wav_stream_t *w = &wav_streams[slot];
+    // Rings must be powers of two for the mixer and reader wrap masks.
+    uint32_t needed = WAV_RING_BYTES;
+#if defined(CARDPUTER)
+    // Low-rate game audio can stream in small chunks even on a fragmented
+    // heap. At 11025 Hz a half-ring covers 93 ms (effects) or 186 ms (music).
+    bool low_rate = num_channels == 1 && bits_per_sample == 8 && sample_rate <= 11025;
+    if (low_rate)
+        needed = data_size <= 8192 ? 2048 : 4096;
+    while (needed > 1024 && data_size <= needed / 2)
+        needed /= 2;
+#endif
+    uint8_t **ring = &MP_STATE_VM(audio_wav_ring)[slot];
+    if (*ring && w->ring_capacity < needed)
+    {
+        m_free(*ring);
+        *ring = w->ring = NULL;
+    }
+    if (!*ring)
+    {
+        *ring = m_malloc_maybe(needed);
+#if defined(CARDPUTER)
+        while (!*ring && low_rate && needed > 1024)
+        {
+            needed /= 2;
+            *ring = m_malloc_maybe(needed);
+        }
+#endif
+        if (!*ring)
+        {
+            close(f);
+            PRINT("Audio: out of memory for WAV playback\n");
+            return false;
+        }
+        w->ring_capacity = needed;
+    }
     w->fd = f;
     w->underruns = 0;
     w->ring = MP_STATE_VM(audio_wav_ring)[slot];
@@ -2873,6 +2940,11 @@ void audio_set_volume(uint8_t volume)
 
 bool audio_start_stream(uint32_t sample_rate)
 {
+#if defined(CARDPUTER)
+    // WAV and MP3 playback never use the raw stereo PCM ring.
+    if (audio_initialised && sample_rate && !stream_ring)
+        stream_ring = (uint32_t *)AUDIO_MEMORY_MALLOC(AUDIO_STREAM_RING_SIZE * sizeof(*stream_ring));
+#endif
     if (!stream_ring)
     {
         PRINT("Audio stream buffers are not initialized\n");

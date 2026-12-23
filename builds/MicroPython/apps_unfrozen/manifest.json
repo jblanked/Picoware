@@ -905,6 +905,7 @@
             "picoware/apps_unfrozen/games/gorillas_game/__init__.py",
             "picoware/apps_unfrozen/games/gorillas_game/assets.py",
             "picoware/apps_unfrozen/games/gorillas_game/game.py",
+            "picoware/apps_unfrozen/games/gorillas_game/palette.py",
             "picoware/apps_unfrozen/games/gorillas_game/sound.py",
             "picoware/apps_unfrozen/games/gorillas_game/sprites.py",
             "picoware/apps_unfrozen/games/gorillas_game/art.bin",

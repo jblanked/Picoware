@@ -17,7 +17,7 @@ REGION_LIMIT = 4
 
 
 class SpriteCache:
-    def __init__(self, draw):
+    def __init__(self, draw, small_art=False):
         self.draw = draw
         self.width, self.height = int(draw.size.x), int(draw.size.y)
         compact = self.width < 180 or self.height < 120
@@ -47,11 +47,15 @@ class SpriteCache:
         if not 0 < count <= 1024:
             raise ValueError('Invalid art count')
         self.art_count = count
-        self.art_directory = None if compact else self.art_source.read(count * 8)
+        # Short color layouts use scale-1 characters and a scale-2 title.
+        # Their largest sprite record is 954 bytes. Stream the index on
+        # small heaps to leave room for the taller skyline's terrain cells.
+        small_art = compact or (small_art and self.immediate)
+        self.art_directory = None if small_art else self.art_source.read(count * 8)
         self.art_index_buffer = memoryview(bytearray(8))
         if self.art_directory is not None and len(self.art_directory) != count * 8:
             raise ValueError('Truncated art directory')
-        self.art_buffer = memoryview(bytearray(1127 if compact else 4645))
+        self.art_buffer = memoryview(bytearray(1127 if small_art else 4645))
         page_bytes = 512 if compact else CACHE_PAGE_BYTES
         cache_bytes = page_bytes if compact else min(CACHE_BYTES, max(CACHE_PAGE_BYTES,
                               (mem_free() // 16 // CACHE_PAGE_BYTES) * CACHE_PAGE_BYTES))

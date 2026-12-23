@@ -1,5 +1,7 @@
 """WiFi SSID - Enter a WiFi network name."""
 
+from picoware.system.decorator import storage_required
+
 _ssid_is_running = False
 _ssid_save_requested = False
 _back_hit = False
@@ -22,6 +24,7 @@ def __callback_save(result: str) -> None:
     _ssid_save_requested = True
 
 
+@storage_required
 def start(view_manager) -> bool:
     """Start the app and open the SSID keyboard.
 

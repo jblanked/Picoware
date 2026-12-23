@@ -1,6 +1,7 @@
 """WiFi Connect - Connect to a WiFi network."""
 
 from utime import ticks_ms
+from picoware.system.decorator import storage_required
 
 _connect = None
 _status_message: str = ""
@@ -52,15 +53,14 @@ def _get_status_text(view_manager) -> str:
         text = "WiFi Setup%s" % extension
         text += "Network: %s\n" % _ssid
 
-
     if wifi.is_connected():
         _status_message = "Connected successfully!"
         text += "MAC Address: " + wifi.mac_address + "\n"
         text += "IP Address: " + wifi.device_ip + extension
         text += "Status: " + _status_message + extension
-        
+
     else:
-        
+
         text += "MAC Address: " + wifi.mac_address + extension
         text += "Status: " + _status_message + extension
         from picoware.system.wifi import (
@@ -94,6 +94,7 @@ def _get_status_text(view_manager) -> str:
     return text
 
 
+@storage_required
 def start(view_manager) -> bool:
     """Start the app and load the saved WiFi credentials.
 
@@ -107,7 +108,11 @@ def start(view_manager) -> bool:
     from picoware.system.boards import BOARD_FLIPPER_ZERO, BOARD_CARDPUTER, BOARD_POOM
 
     global _connect, _ssid, _password, _is_flipper
-    _is_flipper = view_manager.board_id in (BOARD_FLIPPER_ZERO, BOARD_CARDPUTER, BOARD_POOM)
+    _is_flipper = view_manager.board_id in (
+        BOARD_FLIPPER_ZERO,
+        BOARD_CARDPUTER,
+        BOARD_POOM,
+    )
 
     _ssid = load_wifi_ssid(view_manager)
     _password = load_wifi_password(view_manager)

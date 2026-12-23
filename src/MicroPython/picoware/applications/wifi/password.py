@@ -1,5 +1,7 @@
 """WiFi Password - Enter a WiFi password."""
 
+from picoware.system.decorator import storage_required
+
 _password_is_running = False
 _password_save_requested = False
 _back_hit = False
@@ -22,6 +24,7 @@ def __callback_save(result: str) -> None:
     _password_save_requested = True
 
 
+@storage_required
 def start(view_manager) -> bool:
     """Start the app and open the password keyboard.
 

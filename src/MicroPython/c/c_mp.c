@@ -175,6 +175,7 @@ mp_obj_t c_mp_exec(mp_obj_t self_in, mp_obj_t path)
             m_free(combined_source);
             return mp_obj_new_int(result);
         }
+        mp_raise_TypeError(MP_ERROR_TEXT("expected a file path or list of file paths"));
     }
     else
     {

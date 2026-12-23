@@ -24,6 +24,10 @@ typedef struct qentry_s
     char data[0];
 } qentry_t;
 
+#ifdef UDATA
+#undef UDATA
+#endif
+
 #ifdef PSHELL_MICROPYTHON
 #ifdef DESKTOP
 #define UDATA

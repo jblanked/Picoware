@@ -751,11 +751,12 @@ typedef struct
 #define Enter_entry(a) (*((Enter_entry_t *)a))
 #define Enter_words (sizeof(Enter_entry_t) / sizeof(int))
 
-static uint16_t *ast_Enter(int val)
+static int *ast_Enter(int val)
 {
     push_ast(Enter_words);
     Enter_entry(n).tk = Enter;
     Enter_entry(n).val = val;
+    return n;
 }
 
 // two word entries
@@ -789,6 +790,20 @@ typedef struct
 } Num_entry_t;
 #define Num_entry(a) (*((Num_entry_t *)a))
 #define Num_words (sizeof(Num_entry_t) / sizeof(int))
+
+// Read/write a float stored in the int slot of a Num entry. memcpy
+// avoids strict-aliasing violations from type-punning pointer casts.
+static float num_entry_float(int *a)
+{
+    float f;
+    memcpy(&f, &Num_entry(a).val, sizeof(f));
+    return f;
+}
+
+static void num_entry_set_float(int *a, float f)
+{
+    memcpy(&Num_entry(a).val, &f, sizeof(f));
+}
 
 static void ast_Num(int val)
 {
@@ -902,7 +917,7 @@ static void expr(int lev);
  */
 static void next()
 {
-    char *pp, *tp, tc;
+    char *pp, *tp;
     int t, t2;
     struct ident_s *i2;
 
@@ -1141,7 +1156,7 @@ static void next()
                     case '7':
                         t = tkv.i - '0';
                         t2 = 1;
-                        while (*p >= '0' & *p <= '7')
+                        while (*p >= '0' && *p <= '7')
                         {
                             if (++t2 > 3)
                                 break;
@@ -1154,13 +1169,13 @@ static void next()
                     case 'x':
                     case 'X':
                         t = 0;
-                        while ((*p >= '0' & *p <= '9') ||
-                               (*p >= 'a' & *p <= 'f') ||
-                               (*p >= 'A' & *p <= 'F'))
+                        while ((*p >= '0' && *p <= '9') ||
+                               (*p >= 'a' && *p <= 'f') ||
+                               (*p >= 'A' && *p <= 'F'))
                         {
-                            if (*p >= '0' & *p <= '9')
+                            if (*p >= '0' && *p <= '9')
                                 t = (t << 4) + *p++ - '0';
-                            else if (*p >= 'A' & *p <= 'F')
+                            else if (*p >= 'A' && *p <= 'F')
                                 t = (t << 4) + *p++ - 'A' + 10;
                             else
                                 t = (t << 4) + *p++ - 'a' + 10;
@@ -1477,7 +1492,7 @@ static void expr(int lev)
             }
             if (src_opt && !d->inserted)
             {
-                d->inserted;
+                d->inserted = 1;
                 int namelen = d->hash & 0x3f;
                 char ch = d->name[namelen];
                 d->name[namelen] = 0;
@@ -1719,7 +1734,7 @@ static void expr(int lev)
                     if (ast_Tk(n) == Num)
                     {
                         ast_Tk(n) = NumF;
-                        *((float *)&Num_entry(n).val) = Num_entry(n).val;
+                        num_entry_set_float(n, (float)Num_entry(n).val);
                     }
                     else
                     {
@@ -1732,7 +1747,7 @@ static void expr(int lev)
                     if (ast_Tk(n) == NumF)
                     {
                         ast_Tk(n) = Num;
-                        Num_entry(n).val = *((float *)&Num_entry(n).val);
+                        Num_entry(n).val = (int)num_entry_float(n);
                     }
                     else
                     {
@@ -2070,8 +2085,8 @@ static void expr(int lev)
             {
                 if (ast_Tk(n) == NumF && ast_Tk(b) == NumF)
                 {
-                    Num_entry(b).val = (*((float *)&Num_entry(b).val) >=
-                                        *((float *)&Num_entry(n).val));
+                    Num_entry(b).val =
+                        num_entry_float(b) >= num_entry_float(n);
                     ast_Tk(b) = Num;
                     n = b;
                 }
@@ -2100,8 +2115,8 @@ static void expr(int lev)
             {
                 if (ast_Tk(n) == NumF && ast_Tk(b) == NumF)
                 {
-                    Num_entry(b).val = (*((float *)&Num_entry(b).val) <
-                                        *((float *)&Num_entry(n).val));
+                    Num_entry(b).val =
+                        num_entry_float(b) < num_entry_float(n);
                     ast_Tk(b) = Num;
                     n = b;
                 }
@@ -2128,8 +2143,8 @@ static void expr(int lev)
             {
                 if (ast_Tk(n) == NumF && ast_Tk(b) == NumF)
                 {
-                    Num_entry(b).val = (*((float *)&Num_entry(b).val) >
-                                        *((float *)&Num_entry(n).val));
+                    Num_entry(b).val =
+                        num_entry_float(b) > num_entry_float(n);
                     ast_Tk(b) = Num;
                     n = b;
                 }
@@ -2156,8 +2171,8 @@ static void expr(int lev)
             {
                 if (ast_Tk(n) == NumF && ast_Tk(b) == NumF)
                 {
-                    Num_entry(b).val = (*((float *)&Num_entry(b).val) <=
-                                        *((float *)&Num_entry(n).val));
+                    Num_entry(b).val =
+                        num_entry_float(b) <= num_entry_float(n);
                     ast_Tk(b) = Num;
                     n = b;
                 }
@@ -2232,9 +2247,9 @@ static void expr(int lev)
             {
                 if (ast_Tk(n) == NumF && ast_Tk(b) == NumF)
                 {
-                    *((float *)&Num_entry(b).val) =
-                        (*((float *)&Num_entry(b).val) +
-                         *((float *)&Num_entry(n).val));
+                    num_entry_set_float(b,
+                                        num_entry_float(b) +
+                                            num_entry_float(n));
                     n = b;
                 }
                 else
@@ -2287,9 +2302,9 @@ static void expr(int lev)
             {
                 if (ast_Tk(n) == NumF && ast_Tk(b) == NumF)
                 {
-                    *((float *)&Num_entry(b).val) =
-                        (*((float *)&Num_entry(b).val) -
-                         *((float *)&Num_entry(n).val));
+                    num_entry_set_float(b,
+                                        num_entry_float(b) -
+                                            num_entry_float(n));
                     n = b;
                 }
                 else
@@ -2390,8 +2405,9 @@ static void expr(int lev)
             {
                 if (ast_Tk(n) == NumF && ast_Tk(b) == NumF)
                 {
-                    *((float *)&Num_entry(b).val) *=
-                        *((float *)&Num_entry(n).val);
+                    num_entry_set_float(b,
+                                        num_entry_float(b) *
+                                            num_entry_float(n));
                     n = b;
                 }
                 else
@@ -2448,9 +2464,9 @@ static void expr(int lev)
             {
                 if (ast_Tk(n) == NumF && ast_Tk(b) == NumF)
                 {
-                    *((float *)&Num_entry(b).val) =
-                        (*((float *)&Num_entry(b).val) /
-                         *((float *)&Num_entry(n).val));
+                    num_entry_set_float(b,
+                                        num_entry_float(b) /
+                                            num_entry_float(n));
                     n = b;
                 }
                 else
@@ -2651,7 +2667,7 @@ static void expr(int lev)
 // global array initialization
 static void init_array(struct ident_s *tn, int extent[], int dim)
 {
-    int i, cursor, match, coff = 0, off, empty, *vi;
+    int i, cursor, match, coff = 0, off, empty = 0, *vi;
     int inc[3];
 
     inc[0] = extent[dim - 1];
@@ -2744,7 +2760,7 @@ static void init_array(struct ident_s *tn, int extent[], int dim)
                 }
                 else
                 {
-                    *((float *)&Num_entry(n).val) = (float)Num_entry(n).val;
+                    num_entry_set_float(n, (float)Num_entry(n).val);
                     vi[i++] = Num_entry(n).val;
                 }
             }
@@ -2752,7 +2768,7 @@ static void init_array(struct ident_s *tn, int extent[], int dim)
             {
                 if (match == INT)
                 {
-                    vi[i++] = (int)*((float *)(&Num_entry(n).val));
+                    vi[i++] = (int)num_entry_float(n);
                 }
                 else
                     fatal("illegal char/string initializer");
@@ -3835,11 +3851,9 @@ static void gen(int *n)
         c = (uint16_t *)cnts;
         cnts = 0;
         gen((int *)For_entry(n).body); // loop body
-        uint16_t *t2;
         while (cnts)
         {
             t = (uint16_t *)cnts->next;
-            t2 = e;
             patch_branch(cnts->addr, e + 1);
             cc_free(cnts, 0);
             cnts = (struct patch_s *)t;
@@ -4747,7 +4761,9 @@ static int printf_sprintf(int etype, int prntf, int *sp)
                 double d;
                 int ii[2];
             } u;
-            u.d = *((float *)&sp[j]);
+            float f;
+            memcpy(&f, &sp[j], sizeof(f));
+            u.d = f;
             stack[stkp++] = u.ii[0];
             stack[stkp++] = u.ii[1];
         }

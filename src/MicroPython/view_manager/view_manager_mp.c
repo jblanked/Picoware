@@ -788,8 +788,17 @@ mp_obj_t view_manager_mp_switch_to(size_t n_args, const mp_obj_t *args)
     if (!self || n_args < 2 || n_args > 4)
         return mp_const_none;
 
-    mp_obj_t view = get_view_mp(args[1]);
-    if (view == mp_const_none)
+    const char *view_name = mp_obj_str_get_str(args[1]);
+    view_mp_obj_t *view = NULL;
+    for (size_t i = 0; i < VIEW_MANAGER_MAX_VIEWS; i++)
+    {
+        if (self->views[i] != NULL && strcmp(view_name, self->views[i]->name) == 0)
+        {
+            view = self->views[i];
+            break;
+        }
+    }
+    if (view == NULL)
     {
         char *message = (char *)m_malloc_maybe(128);
         if (message)
@@ -817,7 +826,7 @@ mp_obj_t view_manager_mp_switch_to(size_t n_args, const mp_obj_t *args)
         {
             self->view_stack[self->_stack_depth++] = self->_current_view;
         }
-        if (is_valid_func(self->_current_view->run))
+        if (is_valid_func(self->_current_view->stop))
             mp_call_function_n_kw(self->_current_view->stop, 1, 0, (mp_obj_t[]){self->python_self});
         view_manager_mp_clear(args[0]);
     }

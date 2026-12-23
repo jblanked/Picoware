@@ -103,11 +103,13 @@ def run(view_manager) -> None:
             d = view_manager.draw
             d.erase()
             d.swap()
+            view_manager.__cleanup()
             system.bootloader_mode()
         elif _system_index == 4:
             from picoware.system.system import System
 
             system = System()
+            view_manager.__cleanup()
             system.hard_reset()
         elif _system_index == 5:
             from picoware.gui.choice import Choice

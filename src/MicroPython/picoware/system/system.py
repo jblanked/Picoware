@@ -1,5 +1,6 @@
 """System - Basic system operations."""
 
+
 class System:
     """Handle basic system operations."""
 
@@ -127,6 +128,7 @@ class System:
         """Return the total flash memory size."""
         try:
             from esp import flash_size
+
             return flash_size()
         except ImportError:
             from os import statvfs
@@ -217,17 +219,31 @@ class System:
             view_manager (ViewManager): Optional manager to show a shutdown alert. Defaults to None.
         """
         from picoware_boards import (
-            BOARD_HAS_PSRAM, BOARD_ID, BOARD_FLIPPER_ZERO, BOARD_WAVESHARE_C6_2_06, BOARD_WAVESHARE_2_06, BOARD_CROWPANEL_WATCH_2_01
+            BOARD_HAS_PSRAM,
+            BOARD_ID,
+            BOARD_FLIPPER_ZERO,
+            BOARD_WAVESHARE_C6_2_06,
+            BOARD_WAVESHARE_2_06,
+            BOARD_CROWPANEL_WATCH_2_01,
         )
 
-        if BOARD_ID in (BOARD_WAVESHARE_C6_2_06, BOARD_WAVESHARE_2_06, BOARD_CROWPANEL_WATCH_2_01):
+        if BOARD_ID in (
+            BOARD_WAVESHARE_C6_2_06,
+            BOARD_WAVESHARE_2_06,
+            BOARD_CROWPANEL_WATCH_2_01,
+        ):
             from cardputer_battery import shutdown
 
+            if view_manager:
+                view_manager.__cleanup()
             shutdown()
             return
 
         if BOARD_ID == BOARD_FLIPPER_ZERO:
             from flipper_battery import shutdown
+
+            if view_manager:
+                view_manager.__cleanup()
             shutdown()
             return
 
@@ -241,6 +257,7 @@ class System:
                 view_manager.alert(
                     "Click 'BACK', the device will turn off in 5 seconds"
                 )
+                view_manager.__cleanup()
                 write_power_off_delay(0)
 
     def soft_reset(self):

@@ -1281,6 +1281,7 @@ def run(view_manager) -> None:
                 from picoware.system.system import System
 
                 s = System()
+                view_manager.__cleanup()
                 s.hard_reset()
             elif _current_setting == STATE_SCREEN_BRIGHTNESS:
                 selected_value = int(_choice.options[_choice.state])
@@ -1291,6 +1292,7 @@ def run(view_manager) -> None:
                 from picoware.system.system import System
 
                 s = System()
+                view_manager.__cleanup()
                 s.hard_reset()
             __back_to_menu()
 
@@ -1336,6 +1338,7 @@ def stop(view_manager) -> None:
             from picoware.system.system import System
 
             sys = System()
+            view_manager.__cleanup()
             sys.hard_reset()
     else:
         if view_manager._wifi is None:
@@ -1346,6 +1349,7 @@ def stop(view_manager) -> None:
                 # wifi was disabled before so just restart...
                 # we probably could just deinit lvgl and continue
                 # but maybe thats something we'll try later...
+                view_manager.__cleanup()
                 sys.hard_reset()
 
     view_manager.keyboard.reset()

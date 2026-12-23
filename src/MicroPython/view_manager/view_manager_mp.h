@@ -7,6 +7,10 @@ Source: https://github.com/jblanked/Picoware
 #pragma once
 #define VIEW_MANAGER_MAX_VIEWS 10
 #define VIEW_MANAGER_MAX_STACK 10
+#define VIEW_MANAGER_FREQ_DEFAULT 200000000
+#define VIEW_MANAGER_FREQ_RP2040 200000000 // was 210 but users had issues
+#define VIEW_MANAGER_FREQ_RP2350 240000000
+#define VIEW_MANAGER_FREQ_PIMORONI 210000000
 
 #ifdef __cplusplus
 extern "C"
@@ -69,13 +73,17 @@ extern "C"
     mp_obj_t view_manager_mp_set_views(mp_obj_t self_in, mp_obj_t views);
     mp_obj_t view_manager_mp_set_view_stack(mp_obj_t self_in, mp_obj_t view_stack);
 
+    mp_obj_t view_manager_mp_add(size_t n_args, const mp_obj_t *args);
     mp_obj_t view_manager_mp_back(size_t n_args, const mp_obj_t *args);
     mp_obj_t view_manager_mp_clear(mp_obj_t self_in);
     mp_obj_t view_manager_mp_clear_stack(mp_obj_t self_in);
     mp_obj_t view_manager_mp_collect(mp_obj_t self_in);
     mp_obj_t view_manager_mp_get_view(mp_obj_t self_in, mp_obj_t view_name);
     mp_obj_t view_manager_mp_log(size_t n_args, const mp_obj_t *args);
+    mp_obj_t view_manager_mp_remove(mp_obj_t self_in, mp_obj_t view_name);
+    mp_obj_t view_manager_mp_reset_input(mp_obj_t self_in);
     mp_obj_t view_manager_mp_run(mp_obj_t self_in);
+    mp_obj_t view_manager_mp_switch_to(size_t n_args, const mp_obj_t *args);
 
 #ifdef __cplusplus
 }

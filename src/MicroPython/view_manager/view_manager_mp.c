@@ -8,6 +8,15 @@
 mp_obj_t view_manager_global = MP_OBJ_NULL;
 static bool view_manager_constructing = false;
 
+static void view_manager_mp_view_stack_update(view_manager_mp_obj_t *self, mp_obj_t view, size_t i)
+{
+    size_t num_stack_entries;
+    mp_obj_t *stack_entry_items;
+    mp_obj_list_get(self->view_stack, &num_stack_entries, &stack_entry_items);
+    if (i < num_stack_entries)
+        stack_entry_items[i] = view;
+}
+
 void view_manager_mp_print(const mp_print_t *print, mp_obj_t self_in, mp_print_kind_t kind)
 {
     view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
@@ -126,6 +135,9 @@ void view_manager_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destinatio
         case MP_QSTR__log:
         case MP_QSTR_log:
             destination[0] = self->_log;
+            break;
+        case MP_QSTR_logs:
+            destination[0] = self->_log != mp_const_none ? mp_load_attr(self->_log, MP_QSTR_logs) : mp_const_none;
             break;
         case MP_QSTR__selected_color:
         case MP_QSTR_selected_color:
@@ -405,6 +417,28 @@ mp_obj_t view_manager_mp_set_view_stack(mp_obj_t self_in, mp_obj_t view_stack)
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(view_manager_mp_set_view_stack_obj, view_manager_mp_set_view_stack);
 
+mp_obj_t view_manager_mp_add(size_t n_args, const mp_obj_t *args)
+{
+    // arguments: self, view, switch_to (bool - optional)
+    view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self || n_args < 2 || n_args > 3 || self->_view_count >= VIEW_MANAGER_MAX_VIEWS)
+        return mp_const_false;
+    mp_obj_t view_to_add = args[1];
+    size_t num_views;
+    mp_obj_t *view_items;
+    mp_obj_list_get(self->views, &num_views, &view_items);
+    view_items[self->_view_count] = view_to_add;
+    self->_view_count++;
+    if (n_args == 3 && mp_obj_is_true(args[2]))
+    {
+        // call switch_to method with the view's name
+        mp_obj_t switch_to_args[2] = {args[0], mp_load_attr(view_to_add, MP_QSTR_name)};
+        view_manager_mp_switch_to(2, switch_to_args);
+    }
+    return mp_const_true;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(view_manager_mp_add_obj, 2, 3, view_manager_mp_add);
+
 mp_obj_t view_manager_mp_back(size_t n_args, const mp_obj_t *args)
 {
     // Arguments: self, remove_current_view (bool, optional), should_clear (bool, optional), should_start (bool, optional)
@@ -485,6 +519,7 @@ mp_obj_t view_manager_mp_back(size_t n_args, const mp_obj_t *args)
                                 stack_entry_items[k] = stack_entry_items[k + 1];
                             }
                             num_stack_entries--;
+                            self->_stack_depth--;
                             j--; // check this index again after shifting
                         }
                     }
@@ -496,6 +531,7 @@ mp_obj_t view_manager_mp_back(size_t n_args, const mp_obj_t *args)
                     }
                     view_entry_items[num_view_entries - 1] = mp_const_none;
                     num_view_entries--;
+                    self->_view_count--;
                     break;
                 }
             }
@@ -580,6 +616,82 @@ mp_obj_t view_manager_mp_log(size_t n_args, const mp_obj_t *args)
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(view_manager_mp_log_obj, 2, 3, view_manager_mp_log);
 
+mp_obj_t view_manager_mp_remove(mp_obj_t self_in, mp_obj_t view_name)
+{
+    view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    if (!self)
+        return mp_const_none;
+    size_t num_views;
+    mp_obj_t *view_items;
+    mp_obj_list_get(self->views, &num_views, &view_items);
+    for (size_t i = 0; i < num_views; i++)
+    {
+        if (view_items[i] == mp_const_none)
+            continue;
+        mp_obj_t name = mp_load_attr(view_items[i], MP_QSTR_name);
+        if (strcmp(mp_obj_str_get_str(name), mp_obj_str_get_str(view_name)) == 0)
+        {
+            mp_obj_t removed_view = view_items[i];
+
+            // check if this view is in the stack and remove all instances
+            size_t stack_size;
+            mp_obj_t *stack_items;
+            mp_obj_list_get(self->view_stack, &stack_size, &stack_items);
+            for (size_t j = 0; j < stack_size; j++)
+            {
+                if (stack_items[j] == removed_view)
+                {
+                    // shift remaining items in the stack down
+                    for (size_t k = j; k < stack_size - 1; k++)
+                    {
+                        stack_items[k] = stack_items[k + 1];
+                    }
+                    stack_items[stack_size - 1] = mp_const_none;
+                    stack_size--;
+                    self->_stack_depth--;
+                    j--; // recheck this index as it now has a new item
+                }
+            }
+
+            // if this is the current view, clear it
+            if (self->_current_view == removed_view)
+            {
+                mp_obj_t stop_method = mp_load_attr(removed_view, MP_QSTR_stop);
+                mp_call_function_n_kw(stop_method, 1, 0, (mp_obj_t[]){self->python_self});
+                self->_current_view = mp_const_none;
+                view_manager_mp_clear(self_in);
+            }
+
+            // delete the view and shift array
+            for (size_t j = i; j < num_views - 1; j++)
+            {
+                view_items[j] = view_items[j + 1];
+            }
+            view_items[num_views - 1] = mp_const_none;
+            self->_view_count--;
+            break;
+        }
+    }
+    return mp_const_none;
+}
+
+static MP_DEFINE_CONST_FUN_OBJ_2(view_manager_mp_remove_obj, view_manager_mp_remove);
+
+mp_obj_t view_manager_mp_reset_input(mp_obj_t self_in)
+{
+    view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    if (!self)
+        return mp_const_none;
+    if (self->_input_manager != mp_const_none)
+    {
+        mp_obj_t reset_method = mp_load_attr(self->_input_manager, MP_QSTR_reset);
+        mp_call_function_n_kw(reset_method, 0, 0, NULL);
+    }
+    self->_button = -1;
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(view_manager_mp_reset_input_obj, view_manager_mp_reset_input);
+
 mp_obj_t view_manager_mp_run(mp_obj_t self_in)
 {
     view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
@@ -647,6 +759,50 @@ mp_obj_t view_manager_mp_run(mp_obj_t self_in)
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(view_manager_mp_run_obj, view_manager_mp_run);
 
+mp_obj_t view_manager_mp_switch_to(size_t n_args, const mp_obj_t *args)
+{
+    // arguments: self, view_name (str), clear_stack (bool - optional), push_view (bool - optional)
+    view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (!self || n_args < 2 || n_args > 4)
+        return mp_const_none;
+
+    mp_obj_t view = view_manager_mp_get_view(args[0], args[1]);
+    if (view == mp_const_none)
+    {
+        //  self.log("ViewManager: View '%s' not found or is None." % view_name, 2)
+        return mp_const_none;
+    }
+
+    bool clear_stack = false;
+    bool push_view = true;
+    if (n_args >= 3)
+        clear_stack = mp_obj_is_true(args[2]);
+    if (n_args == 4)
+        push_view = mp_obj_is_true(args[3]);
+
+    // push current view to stack before switching
+    if (self->_current_view != mp_const_none)
+    {
+        if (clear_stack)
+            view_manager_mp_clear_stack(args[0]);
+        if (push_view && self->_current_view != mp_const_none && self->_stack_depth < VIEW_MANAGER_MAX_STACK)
+        {
+            view_manager_mp_view_stack_update(self, self->_current_view, self->_stack_depth++);
+        }
+        mp_obj_t stop_method = mp_load_attr(self->_current_view, MP_QSTR_stop);
+        mp_call_function_n_kw(stop_method, 1, 0, (mp_obj_t[]){self->python_self});
+        view_manager_mp_clear(args[0]);
+    }
+
+    self->_current_view = view;
+    mp_obj_t start_method = mp_load_attr(self->_current_view, MP_QSTR_start);
+    mp_obj_t did_start = mp_call_function_n_kw(start_method, 1, 0, (mp_obj_t[]){self->python_self});
+    if (!mp_obj_is_true(did_start))
+        view_manager_mp_back(1, (mp_obj_t[]){args[0]});
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(view_manager_mp_switch_to_obj, 2, 4, view_manager_mp_switch_to);
+
 static const mp_rom_map_elem_t view_manager_mp_locals_dict_table[] = {
     {MP_ROM_QSTR(MP_QSTR_set_active), MP_ROM_PTR(&view_manager_mp_set_active_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_background_color), MP_ROM_PTR(&view_manager_mp_set_background_color_obj)},
@@ -666,13 +822,23 @@ static const mp_rom_map_elem_t view_manager_mp_locals_dict_table[] = {
     {MP_ROM_QSTR(MP_QSTR_set_views), MP_ROM_PTR(&view_manager_mp_set_views_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_view_stack), MP_ROM_PTR(&view_manager_mp_set_view_stack_obj)},
     //
+    {MP_ROM_QSTR(MP_QSTR_add), MP_ROM_PTR(&view_manager_mp_add_obj)},
     {MP_ROM_QSTR(MP_QSTR_back), MP_ROM_PTR(&view_manager_mp_back_obj)},
     {MP_ROM_QSTR(MP_QSTR_clear), MP_ROM_PTR(&view_manager_mp_clear_obj)},
     {MP_ROM_QSTR(MP_QSTR_clear_stack), MP_ROM_PTR(&view_manager_mp_clear_stack_obj)},
     {MP_ROM_QSTR(MP_QSTR_collect), MP_ROM_PTR(&view_manager_mp_collect_obj)},
     {MP_ROM_QSTR(MP_QSTR_log), MP_ROM_PTR(&view_manager_mp_log_obj)},
     {MP_ROM_QSTR(MP_QSTR_get_view), MP_ROM_PTR(&view_manager_mp_get_view_obj)},
+    {MP_ROM_QSTR(MP_QSTR_reset_input), MP_ROM_PTR(&view_manager_mp_reset_input_obj)},
     {MP_ROM_QSTR(MP_QSTR_run), MP_ROM_PTR(&view_manager_mp_run_obj)},
+    {MP_ROM_QSTR(MP_QSTR_switch_to), MP_ROM_PTR(&view_manager_mp_switch_to_obj)},
+    //
+    {MP_ROM_QSTR(MP_QSTR_MAX_VIEWS), MP_ROM_INT(VIEW_MANAGER_MAX_VIEWS)},
+    {MP_ROM_QSTR(MP_QSTR_MAX_STACK_SIZE), MP_ROM_INT(VIEW_MANAGER_MAX_STACK)},
+    {MP_ROM_QSTR(MP_QSTR_FREQ_DEFAULT), MP_ROM_INT(VIEW_MANAGER_FREQ_DEFAULT)},
+    {MP_ROM_QSTR(MP_QSTR_FREQ_RP2040), MP_ROM_INT(VIEW_MANAGER_FREQ_RP2040)},
+    {MP_ROM_QSTR(MP_QSTR_FREQ_RP2350), MP_ROM_INT(VIEW_MANAGER_FREQ_RP2350)},
+    {MP_ROM_QSTR(MP_QSTR_FREQ_PIMORONI), MP_ROM_INT(VIEW_MANAGER_FREQ_PIMORONI)},
 };
 static MP_DEFINE_CONST_DICT(view_manager_mp_locals_dict, view_manager_mp_locals_dict_table);
 

@@ -6,28 +6,6 @@ import view_manager
 class ViewManager(view_manager.ViewManager):
     """Manage multiple views and provide navigation capabilities."""
 
-    MAX_VIEWS = 10
-    MAX_STACK_SIZE = 10
-    FREQ_DEFAULT = 200000000
-    FREQ_RP2040 = 200000000  # was 210 but users had issues
-    FREQ_RP2350 = 240000000
-    FREQ_PIMORONI = 210000000
-
-    __slots__ = (
-        "_battery",
-        "_current_board_id",
-        "_wifi",
-        "_storage",
-        "_gmt_offset",
-        "_back_button",
-        "_audio",
-        "_app_loader",
-        "_usb_video_stream",
-        "_uart",
-        "_bluetooth",
-        "_timer",
-    )
-
     def __init__(self):
         """Initialize the ViewManager with default settings."""
         super().__init__()
@@ -72,8 +50,12 @@ class ViewManager(view_manager.ViewManager):
             self._foreground_color = TFT_BLACK
 
         # Initialize drawing system
-        self._draw = Draw(
-            self._foreground_color, self._background_color, lcd_mode=settings.lcd_mode
+        self.set_draw(
+            Draw(
+                self._foreground_color,
+                self._background_color,
+                lcd_mode=settings.lcd_mode,
+            )
         )
 
         # LVGL mode
@@ -94,16 +76,13 @@ class ViewManager(view_manager.ViewManager):
             self._back_button = BUTTON_ESCAPE
 
         # Initialize input manager
-        self._input_manager = Input(self._back_button)
+        self.set_input_manager(Input(self._back_button))
         self._button = -1
 
         # Initialize battery
         _interval = 5 * 60 * 1000  # 5 minutes in milliseconds
         self._battery = Battery(_interval)
         self._battery.sample()
-
-        # Initialize keyboard
-        self._keyboard = None
 
         # Initialize time
         self._time = Time(self._thread_manager)
@@ -315,7 +294,7 @@ class ViewManager(view_manager.ViewManager):
         if self._input_manager is None:
             from picoware.system.input import Input
 
-            self._input_manager = Input(self._back_button)
+            self.set_input_manager(Input(self._back_button))
         return self._input_manager
 
     @property
@@ -326,22 +305,19 @@ class ViewManager(view_manager.ViewManager):
             from picoware.system.settings import Settings
             from picoware.system.boards import BOARD_HAS_KEYBOARD
 
-            self._keyboard = Keyboard(
-                self._draw,
-                self,
-                self._foreground_color,
-                self._background_color,
-                self._selected_color,
+            self.set_keyboard(
+                Keyboard(
+                    self._draw,
+                    self,
+                    self._foreground_color,
+                    self._background_color,
+                    self._selected_color,
+                )
             )
             self._keyboard.show_keyboard = Settings.get(
                 self._storage, "onscreen_keyboard", BOARD_HAS_KEYBOARD == 0
             )
         return self._keyboard
-
-    @property
-    def logs(self) -> list:
-        """Return the stored logs as a list of strings."""
-        return self._log.logs
 
     @property
     def screen_size(self):
@@ -449,25 +425,6 @@ class ViewManager(view_manager.ViewManager):
             self._bluetooth = None
 
         collect()
-
-    def add(self, view, switch_to: bool = False) -> bool:
-        """Add a view to the manager.
-
-        Args:
-            view (View): The View object to add.
-            switch_to (bool): Whether to switch to the added view immediately. Defaults to False.
-
-        Returns:
-            bool: True if successfully added, False if max views reached.
-        """
-        if self._view_count >= self.MAX_VIEWS:
-            return False
-
-        self.views[self._view_count] = view
-        self._view_count += 1
-        if switch_to:
-            self.switch_to(view.name)
-        return True
 
     def alert(self, message: str, back: bool = False) -> bool:
         """Show an alert and wait for the user to acknowledge it.
@@ -667,74 +624,3 @@ class ViewManager(view_manager.ViewManager):
             self._draw.set_brightness(_settings.screen_brightness)
             self.freq(False)
         collect()
-
-    def remove(self, view_name: str):
-        """Remove a view by name.
-
-        Args:
-            view_name (str): The name of the view to remove.
-        """
-        for i in range(self._view_count):
-            if self.views[i] and self.views[i].name == view_name:
-                removed_view = self.views[i]
-
-                # Check if this view is in the stack and remove all instances
-                j = 0
-                while j < self._stack_depth:
-                    if self.view_stack[j] == removed_view:
-                        # Shift remaining stack elements down
-                        for k in range(j, self._stack_depth - 1):
-                            self.view_stack[k] = self.view_stack[k + 1]
-                        self._stack_depth -= 1
-                        self.view_stack[self._stack_depth] = None
-                        j -= 1  # Check this index again after shifting
-                    j += 1
-
-                # If this is the current view, clear it
-                if self._current_view == removed_view:
-                    self._current_view.stop(self)
-                    self._current_view = None
-                    self.clear()
-
-                # Delete the view and shift array
-                del self.views[i]
-                for j in range(i, self._view_count - 1):
-                    self.views[j] = self.views[j + 1]
-                self._view_count -= 1
-                break
-
-    def reset_input(self):
-        """Reset the input manager and button state."""
-        self.input_manager.reset()
-        self._button = -1
-
-    def switch_to(self, view_name: str, clear_stack=False, push_view=True):
-        """Switch to a view by name with options for stack management.
-
-        Args:
-            view_name (str): The name of the view to switch to.
-            clear_stack (bool): Whether to clear the navigation stack. Defaults to False.
-            push_view (bool): Whether to push the current view to the stack. Defaults to True.
-        """
-        view = self.get_view(view_name)
-        if view is None:
-            self.log("ViewManager: View '%s' not found or is None." % view_name, 2)
-            return
-
-        # Push current view to stack before switching
-        if self._current_view is not None:
-            if clear_stack:
-                self.clear_stack()
-            if push_view:
-                if (
-                    self._stack_depth < self.MAX_STACK_SIZE
-                    and self._current_view is not None
-                ):
-                    self.view_stack[self._stack_depth] = self._current_view
-                    self._stack_depth += 1
-            self._current_view.stop(self)
-            self.clear()
-
-        self._current_view = view
-        if not self._current_view.start(self):
-            self.back()

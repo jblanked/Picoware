@@ -118,6 +118,7 @@ class Bluetooth:
         self._storage = storage
         self._secrets = {}
         self._secrets_dirty = False
+        self._save_failed_at = None
         self._paired_devices = None  # Cached paired-device dict
         self._load_secrets()
 
@@ -127,6 +128,7 @@ class Bluetooth:
         self._central_connections = set()  # Connected centrals (peripheral mode)
         self._write_callback = None  # Callback when data received from central
         self._peripheral_registered = False
+        self._adv_interval_us = None
 
         # Central mode handles (GATT client)
         self._peripheral_tx_handle = (
@@ -230,6 +232,7 @@ class Bluetooth:
 
     def __deinit(self):
         """Clean up Bluetooth resources."""
+        self._adv_interval_us = None
         if self._ble is not None:
             if self._connected and self._conn_handle is not None:
                 try:
@@ -302,8 +305,8 @@ class Bluetooth:
             self._central_connections.discard(conn_handle)
             self._clear_pairing_state(conn_handle)
             # Restart advertising to allow new connections
-            if self._peripheral_registered:
-                self._start_advertising()
+            if self._adv_interval_us is not None:
+                self._start_advertising(self._adv_interval_us)
             _data = (conn_handle, addr_type, addr)
 
         elif event == _IRQ_GATTS_WRITE:
@@ -560,6 +563,12 @@ class Bluetooth:
             self._secrets_dirty = False
             return True
 
+        from time import ticks_diff, ticks_ms
+
+        if self._save_failed_at is not None and ticks_diff(ticks_ms(), self._save_failed_at) < 2000:
+            return False
+        # A new IRQ during the write must leave another flush pending.
+        self._secrets_dirty = False
         try:
             import binascii
 
@@ -572,17 +581,15 @@ class Bluetooth:
                         binascii.hexlify(value).decode("ascii"),
                     )
                 )
-            if not self._storage.serialize(entries, _SECRETS_FILE):
-                print("[Bluetooth] Save BLE secrets error")
-                self._secrets_dirty = False
-                return False
+            if self._storage.serialize(entries, _SECRETS_FILE):
+                self._save_failed_at = None
+                return True
         except Exception as e:
             print("[Bluetooth] Save BLE secrets error: %s" % e)
-            self._secrets_dirty = False
-            return False
 
-        self._secrets_dirty = False
-        return True
+        self._secrets_dirty = True
+        self._save_failed_at = ticks_ms()
+        return False
 
     def _configure_bonding(self):
         """Enable BLE bonding when the current port supports it."""
@@ -626,21 +633,6 @@ class Bluetooth:
             # Flags: general discoverable, BR/EDR not supported
             _append(_ADV_TYPE_FLAGS, struct.pack("B", 0x06))
 
-        if name:
-            name_bytes = name.encode("utf-8") if isinstance(name, str) else bytes(name)
-            max_name_length = _ADV_MAX_PAYLOAD - len(payload) - 2
-            name_type = _ADV_TYPE_NAME
-            if len(name_bytes) > max_name_length:
-                name_bytes = name_bytes[:max_name_length]
-                while name_bytes:
-                    try:
-                        name_bytes.decode("utf-8")
-                        break
-                    except UnicodeError:
-                        name_bytes = name_bytes[:-1]
-                name_type = _ADV_TYPE_SHORT_NAME
-            _append(name_type, name_bytes)
-
         if services:
             for uuid in services:
                 if isinstance(uuid, str):
@@ -656,20 +648,32 @@ class Bluetooth:
         if appearance:
             _append(_ADV_TYPE_APPEARANCE, struct.pack("<H", appearance))
 
+        if name:
+            name_bytes = name.encode("utf-8") if isinstance(name, str) else bytes(name)
+            max_name_length = _ADV_MAX_PAYLOAD - len(payload) - 2
+            name_type = _ADV_TYPE_NAME
+            if len(name_bytes) > max_name_length:
+                name_bytes = name_bytes[:max_name_length]
+                while name_bytes:
+                    try:
+                        name_bytes.decode("utf-8")
+                        break
+                    except UnicodeError:
+                        name_bytes = name_bytes[:-1]
+                name_type = _ADV_TYPE_SHORT_NAME
+            _append(name_type, name_bytes)
+
         return payload
 
-    def _start_advertising(self, interval_us=500000):
-        """Start advertising with the registered payload.
-
-        Args:
-            interval_us (int): Advertising interval in microseconds. Defaults to 500000.
-        """
-        if hasattr(self, "_adv_payload") and self._adv_payload:
-            self._ble.gap_advertise(
-                interval_us,
-                adv_data=self._adv_payload,
-                resp_data=getattr(self, "_scan_response", None),
-            )
+    def _start_advertising(self, interval_us):
+        """Start or resume the same connectable UART advertisement."""
+        self._ble.gap_advertise(
+            interval_us,
+            adv_data=self._adv_payload,
+            resp_data=self._scan_response,
+            connectable=True,
+        )
+        self._adv_interval_us = interval_us
 
     def advertise(self, interval_us=None, name="Picoware"):
         """Start or stop BLE advertising to make this device discoverable.
@@ -684,7 +688,8 @@ class Bluetooth:
 
         try:
             if interval_us is None:
-                # Stop advertising
+                # A pending disconnect must not restart a stopped peripheral.
+                self._adv_interval_us = None
                 self._ble.gap_advertise(None)
                 return True
             if not self.register():
@@ -696,15 +701,17 @@ class Bluetooth:
             except Exception as e:
                 print("[Bluetooth] GAP name configuration error: %s" % e)
             self._configure_bonding()
-            self._adv_payload = self._advertising_payload(name=name)
-            self._scan_response = self._advertising_payload(
-                services=[_UART_SERVICE_UUID], include_flags=False
+            # Passive scanners never see the scan response. Keep the UART
+            # UUID and as much of the name as fits in the primary packet.
+            self._adv_payload = self._advertising_payload(
+                name=name, services=[_UART_SERVICE_UUID]
             )
-            self._ble.gap_advertise(
-                interval_us,
-                adv_data=self._adv_payload,
-                resp_data=self._scan_response,
-            )
+            self._scan_response = bytearray()
+            if self.decode_name(self._adv_payload) != gap_name:
+                self._scan_response = self._advertising_payload(
+                    name=name, include_flags=False
+                )
+            self._start_advertising(interval_us)
             return True
         except Exception as e:
             print("[Bluetooth] Advertise error: %s" % e)
@@ -751,20 +758,24 @@ class Bluetooth:
         Returns:
             str: The device name or empty string if not found.
         """
+        name = ""
         i = 0
         while i + 1 < len(adv_data):
             length = adv_data[i]
-            if length == 0:
+            if length == 0 or i + 1 + length > len(adv_data):
                 break
             ad_type = adv_data[i + 1]
-            # 0x08 = Shortened Local Name, 0x09 = Complete Local Name
-            if ad_type in (0x08, 0x09):
+            if ad_type in (_ADV_TYPE_SHORT_NAME, _ADV_TYPE_NAME):
                 try:
-                    return adv_data[i + 2 : i + 1 + length].decode("utf-8")
-                except Exception:
+                    value = bytes(adv_data[i + 2 : i + 1 + length]).decode("utf-8")
+                    if ad_type == _ADV_TYPE_NAME:
+                        return value
+                    if len(value) > len(name):
+                        name = value
+                except UnicodeError:
                     pass
             i += 1 + length
-        return ""
+        return name
 
     def disconnect(self, conn_handle=None):
         """Disconnect from a device.
@@ -920,7 +931,7 @@ class Bluetooth:
             if passkey is None:
                 return False
             reply_passkey = int(passkey)
-        elif action == _PASSKEY_ACTION_NUMERIC_COMPARISON:
+        elif action in (_PASSKEY_ACTION_NONE, _PASSKEY_ACTION_NUMERIC_COMPARISON):
             reply_passkey = 1 if accept else 0
         elif action == _PASSKEY_ACTION_DISPLAY:
             if not accept:
@@ -1092,7 +1103,7 @@ class Bluetooth:
             print("[Bluetooth] Register error: %s" % e)
             return False
 
-    def start_peripheral(self, name="Picoware", interval_us=500000):
+    def start_peripheral(self, name="Picoware", interval_us=100000):
         """Start as a BLE peripheral (GATT server) with UART service.
 
         Registers the UART service and starts advertising so central devices
@@ -1100,7 +1111,7 @@ class Bluetooth:
 
         Args:
             name (str): Device name to advertise. Defaults to "Picoware".
-            interval_us (int): Advertising interval in microseconds. Defaults to 500000.
+            interval_us (int): Advertising interval in microseconds. Defaults to 100000.
 
         Returns:
             bool: True if started successfully.

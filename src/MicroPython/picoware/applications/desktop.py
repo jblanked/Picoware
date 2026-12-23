@@ -1,5 +1,7 @@
 """Desktop - Animated desktop home screen."""
+
 from utime import ticks_ms
+
 
 class PicowareAnimation:
     """Class to draw "Picoware" animation"""
@@ -11,6 +13,7 @@ class PicowareAnimation:
             draw (Draw): The drawing context.
         """
         from picoware.system.boards import BOARD_FLIPPER_ZERO, BOARD_ID, BOARD_POOM
+
         self.display = draw
         self.letter_states = []
         self.animation_complete = False
@@ -83,7 +86,11 @@ class PicowareAnimation:
                 "delay": i * 3,  # Staggered start times
                 "frame": 0,
                 "opacity": 0,  # Start invisible (0-100 scale)
-                "color": 0xFFFF if BOARD_ID in (BOARD_FLIPPER_ZERO, BOARD_POOM) else choice(colors),  # Random color for each letter (white for Flipper Zero/Poom)
+                "color": (
+                    0xFFFF
+                    if BOARD_ID in (BOARD_FLIPPER_ZERO, BOARD_POOM)
+                    else choice(colors)
+                ),  # Random color for each letter (white for Flipper Zero/Poom)
             }
             self.letter_states.append(letter_state)
 
@@ -165,8 +172,9 @@ _desktop_update_parsed = False
 _desktop_http = None
 _desktop_request_cancelled = False
 _desktop_update_available = False
-_desktop_start_time = None
+_desktop_time = None
 _desktop_low_power_mode = False
+
 
 def start(view_manager) -> bool:
     """Start the loading animation.
@@ -179,11 +187,10 @@ def start(view_manager) -> bool:
     """
     from picoware.gui.desktop import Desktop
 
-    global _desktop, _desktop_picoware, _has_wifi, _desktop_request_cancelled, _desktop_update_fetched, _desktop_update_parsed, _desktop_update_available, _desktop_start_time, _desktop_low_power_mode
-    global _desktop_time_updated
+    global _desktop, _desktop_picoware, _has_wifi, _desktop_request_cancelled, _desktop_update_fetched, _desktop_update_parsed, _desktop_update_available, _desktop_time
+    global _desktop_time_updated, _desktop_low_power_mode
 
-    _desktop_start_time = ticks_ms()
-    _desktop_low_power_mode = False
+    _desktop_time = ticks_ms()
 
     if _desktop is None:
         _desktop = Desktop(
@@ -207,7 +214,9 @@ def start(view_manager) -> bool:
 
     _time = view_manager.time
 
-    if view_manager.wifi.is_connected() and _time.is_set:
+    wifi = view_manager.wifi
+
+    if wifi.is_connected() and _time.is_set:
         _time.fetch()
 
     if _desktop_request_cancelled:
@@ -217,6 +226,9 @@ def start(view_manager) -> bool:
         _desktop_request_cancelled = False
 
     _desktop_update_available = False
+    _desktop_low_power_mode = False
+
+    view_manager.low_power_mode_allowed = False
 
     return _desktop is not None
 
@@ -241,19 +253,22 @@ def run(view_manager) -> None:
     """
     from picoware.system.buttons import BUTTON_LEFT, BUTTON_CENTER, BUTTON_UP
 
-    global _desktop_time_updated, _desktop_update_fetched, _desktop_update_parsed, _desktop_http, _desktop_update_available, _desktop_low_power_mode
+    global _desktop_time_updated, _desktop_update_fetched, _desktop_update_parsed, _desktop_http, _desktop_update_available, _desktop_low_power_mode, _desktop_time
 
     button: int = view_manager.button
+
+    if _desktop_low_power_mode and not view_manager.in_low_power_mode:
+        _desktop_time = ticks_ms()
 
     # Keep networking alive until the update result has been handled, even if
     # the HTTP request has already completed or the confirmation took a while.
     if (
-        _desktop_start_time is not None
-        and not _desktop_low_power_mode
+        _desktop_time is not None
+        and not view_manager.in_low_power_mode
         and _desktop_http is None
-        and ticks_ms() - _desktop_start_time > 30 * 1000
+        and ticks_ms() - _desktop_time > 30 * 1000
     ):
-        view_manager.low_power_mode(True)
+        view_manager.low_power_mode_allowed = True
         _desktop_low_power_mode = True
         return
 
@@ -277,14 +292,21 @@ def run(view_manager) -> None:
         from picoware.applications import notifications
         from picoware.system.view import View
 
-        view_manager.add(View("notifications", notifications.run, notifications.start, notifications.stop))
+        view_manager.add(
+            View(
+                "notifications",
+                notifications.run,
+                notifications.start,
+                notifications.stop,
+            )
+        )
         view_manager.switch_to("notifications")
         return
 
     battery_level: int = view_manager.battery.percentage
     _desktop.set_battery(battery_level)
 
-    if _desktop_low_power_mode:
+    if view_manager.in_low_power_mode:
         view_manager.draw.erase()
         _desktop.draw_header(False, view_manager._bluetooth is not None)
         _desktop.set_time(view_manager.time.time)
@@ -295,7 +317,9 @@ def run(view_manager) -> None:
     # Clear and draw header
     view_manager.draw.erase()
     wifi = view_manager.wifi
-    _desktop.draw_header(wifi is not None and wifi.is_connected(), view_manager._bluetooth is not None)
+    _desktop.draw_header(
+        wifi is not None and wifi.is_connected(), view_manager._bluetooth is not None
+    )
 
     # Draw animated picoware text every frame
     _desktop_picoware.draw()
@@ -307,14 +331,14 @@ def run(view_manager) -> None:
         return
 
     wifi = view_manager.wifi
-    is_connected = wifi.is_connected()
+    is_connected = False if wifi is None else wifi.is_connected()
     _time = view_manager.time
     if not is_connected:
         if wifi.state in (0, 4):  # WIFI_STATE_IDLE, WIFI_STATE_TIMEOUT
             from picoware.applications.wifi.utils import connect_to_saved_wifi
 
             connect_to_saved_wifi(view_manager)
-    else:
+    elif _time is not None:
         if _desktop_time_updated:
             # time is RTC, so no need to fetch, just pass the updated time
             _desktop.set_time(_time.time)
@@ -403,18 +427,13 @@ def stop(view_manager) -> None:
     Args:
         view_manager (ViewManager): The view manager context.
     """
-    from gc import collect
-
     global _desktop
     global _desktop_picoware
     global _desktop_time_updated
     global _has_wifi
     global _desktop_request_cancelled
     global _desktop_low_power_mode
-
-    if _desktop_low_power_mode:
-        view_manager.low_power_mode(False)
-        _desktop_low_power_mode = False
+    global _desktop_time
 
     if _desktop:
         del _desktop
@@ -428,4 +447,7 @@ def stop(view_manager) -> None:
     if _desktop_http is not None:
         _finish_update()
 
-    collect()
+    _desktop_low_power_mode = False
+    _desktop_time = 0
+    view_manager.low_power_mode_allowed = True
+    view_manager.collect()

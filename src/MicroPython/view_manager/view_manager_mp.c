@@ -51,6 +51,8 @@ mp_obj_t view_manager_mp_make_new(const mp_obj_type_t *type, size_t n_args, size
     self->_input_time = 0;
     self->_keyboard = mp_const_none;
     self->_log = mp_const_none;
+    self->_low_power_mode = false;
+    self->low_power_mode_allowed = true;
     self->_selected_color = 0x001F;
     self->_stack_depth = 0;
     self->_time = mp_const_none;
@@ -132,6 +134,9 @@ void view_manager_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destinatio
         case MP_QSTR__input_manager:
         case MP_QSTR_input_manager:
             destination[0] = self->_input_manager;
+            break;
+        case MP_QSTR_in_low_power_mode:
+            destination[0] = mp_obj_new_bool(self->_low_power_mode);
             break;
         case MP_QSTR__keyboard:
         case MP_QSTR_keyboard:
@@ -232,6 +237,10 @@ void view_manager_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destinatio
         case MP_QSTR__log:
         case MP_QSTR_log:
             view_manager_mp_set_log(self_in, destination[1]);
+            break;
+        case MP_QSTR__low_power_mode_allowed:
+        case MP_QSTR_low_power_mode_allowed:
+            view_manager_mp_set_low_power_mode_allowed(self_in, destination[1]);
             break;
         case MP_QSTR__selected_color:
         case MP_QSTR_selected_color:
@@ -360,6 +369,15 @@ mp_obj_t view_manager_mp_set_log(mp_obj_t self_in, mp_obj_t log)
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(view_manager_mp_set_log_obj, view_manager_mp_set_log);
+
+mp_obj_t view_manager_mp_set_low_power_mode_allowed(mp_obj_t self_in, mp_obj_t allowed)
+{
+    view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    if (self)
+        self->low_power_mode_allowed = mp_obj_is_true(allowed);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(view_manager_mp_set_low_power_mode_allowed_obj, view_manager_mp_set_low_power_mode_allowed);
 
 mp_obj_t view_manager_mp_set_selected_color(mp_obj_t self_in, mp_obj_t color)
 {
@@ -725,6 +743,12 @@ mp_obj_t view_manager_mp_run(mp_obj_t self_in)
     if (touched)
     {
         self->_input_time = (uint32_t)mp_hal_ticks_ms(); // returns mp_uint_t
+        if (self->_low_power_mode)
+        {
+            mp_obj_t low_power_method = mp_load_attr(self->python_self, MP_QSTR_low_power_mode);
+            mp_call_function_n_kw(low_power_method, 1, 0, (mp_obj_t[]){mp_const_false});
+            self->_low_power_mode = false;
+        }
     }
     if (self->_button == 80)
     {
@@ -777,6 +801,12 @@ mp_obj_t view_manager_mp_run(mp_obj_t self_in)
         self->_button = -1;
         input_mp_was_capitalized = false;
     }
+    else if (self->low_power_mode_allowed && !self->_low_power_mode && self->_input_time != 0 && mp_hal_ticks_ms() - self->_input_time > 30000)
+    {
+        mp_obj_t low_power_method = mp_load_attr(self->python_self, MP_QSTR_low_power_mode);
+        mp_call_function_n_kw(low_power_method, 1, 0, (mp_obj_t[]){mp_const_true});
+        self->_low_power_mode = true;
+    }
     return self->_active ? mp_const_true : mp_const_false;
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(view_manager_mp_run_obj, view_manager_mp_run);
@@ -827,14 +857,14 @@ mp_obj_t view_manager_mp_switch_to(size_t n_args, const mp_obj_t *args)
             self->view_stack[self->_stack_depth++] = self->_current_view;
         }
         if (is_valid_func(self->_current_view->stop))
-            mp_call_function_n_kw(self->_current_view->stop, 1, 0, (mp_obj_t[]){self->python_self});
+            mp_call_function_n_kw(self->_current_view->stop, 1, 0, (mp_obj_t[]){self->python_self != mp_const_none ? self->python_self : args[0]});
         view_manager_mp_clear(args[0]);
     }
 
     self->_current_view = view;
     if (is_valid_func(self->_current_view->start))
     {
-        mp_obj_t did_start = mp_call_function_n_kw(self->_current_view->start, 1, 0, (mp_obj_t[]){self->python_self});
+        mp_obj_t did_start = mp_call_function_n_kw(self->_current_view->start, 1, 0, (mp_obj_t[]){self->python_self != mp_const_none ? self->python_self : args[0]});
         if (!mp_obj_is_true(did_start))
             view_manager_mp_back(1, (mp_obj_t[]){args[0]});
     }
@@ -852,6 +882,7 @@ static const mp_rom_map_elem_t view_manager_mp_locals_dict_table[] = {
     {MP_ROM_QSTR(MP_QSTR_set_input_manager), MP_ROM_PTR(&view_manager_mp_set_input_manager_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_keyboard), MP_ROM_PTR(&view_manager_mp_set_keyboard_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_log), MP_ROM_PTR(&view_manager_mp_set_log_obj)},
+    {MP_ROM_QSTR(MP_QSTR_set_low_power_mode_allowed), MP_ROM_PTR(&view_manager_mp_set_low_power_mode_allowed_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_selected_color), MP_ROM_PTR(&view_manager_mp_set_selected_color_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_stack_depth), MP_ROM_PTR(&view_manager_mp_set_stack_depth_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_thread_manager), MP_ROM_PTR(&view_manager_mp_set_thread_manager_obj)},
@@ -869,6 +900,7 @@ static const mp_rom_map_elem_t view_manager_mp_locals_dict_table[] = {
     {MP_ROM_QSTR(MP_QSTR_collect), MP_ROM_PTR(&view_manager_mp_collect_obj)},
     {MP_ROM_QSTR(MP_QSTR_log), MP_ROM_PTR(&view_manager_mp_log_obj)},
     {MP_ROM_QSTR(MP_QSTR_get_view), MP_ROM_PTR(&view_manager_mp_get_view_obj)},
+    {MP_ROM_QSTR(MP_QSTR_remove), MP_ROM_PTR(&view_manager_mp_remove_obj)},
     {MP_ROM_QSTR(MP_QSTR_reset_input), MP_ROM_PTR(&view_manager_mp_reset_input_obj)},
     {MP_ROM_QSTR(MP_QSTR_run), MP_ROM_PTR(&view_manager_mp_run_obj)},
     {MP_ROM_QSTR(MP_QSTR_switch_to), MP_ROM_PTR(&view_manager_mp_switch_to_obj)},

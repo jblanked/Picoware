@@ -170,6 +170,8 @@ class ViewManager(view_manager.ViewManager):
             self.set_keyboard(value)
         elif name in ("_log", "log"):
             self.set_log(value)
+        elif name in ("_low_power_mode_allowed", "low_power_mode_allowed"):
+            self.set_low_power_mode_allowed(value)
         elif name in ("_selected_color", "selected_color"):
             self.set_selected_color(value)
         elif name in ("_stack_depth", "stack_depth"):
@@ -592,8 +594,6 @@ class ViewManager(view_manager.ViewManager):
         Args:
             enable (bool): True to enter low power mode, False to exit. Defaults to True.
         """
-        from gc import collect
-
         if enable:
             if self._wifi is not None:
                 self._wifi.__deinit()
@@ -616,4 +616,4 @@ class ViewManager(view_manager.ViewManager):
             _settings = Settings(self._storage)
             self._draw.set_brightness(_settings.screen_brightness)
             self.freq(False)
-        collect()
+        self.collect()

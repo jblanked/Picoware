@@ -37,6 +37,8 @@ extern "C"
         mp_obj_t _input_manager;
         mp_obj_t _keyboard;
         mp_obj_t _log;
+        bool _low_power_mode;
+        bool low_power_mode_allowed;
         uint16_t _selected_color;
         uint8_t _stack_depth;
         mp_obj_t _time;
@@ -64,6 +66,7 @@ extern "C"
     mp_obj_t view_manager_mp_set_input_manager(mp_obj_t self_in, mp_obj_t input_manager);
     mp_obj_t view_manager_mp_set_keyboard(mp_obj_t self_in, mp_obj_t keyboard);
     mp_obj_t view_manager_mp_set_log(mp_obj_t self_in, mp_obj_t log);
+    mp_obj_t view_manager_mp_set_low_power_mode_allowed(mp_obj_t self_in, mp_obj_t allowed);
     mp_obj_t view_manager_mp_set_selected_color(mp_obj_t self_in, mp_obj_t color);
     mp_obj_t view_manager_mp_set_stack_depth(mp_obj_t self_in, mp_obj_t depth);
     mp_obj_t view_manager_mp_set_thread_manager(mp_obj_t self_in, mp_obj_t thread_manager);

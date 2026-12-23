@@ -363,15 +363,8 @@ class ViewManager(view_manager.ViewManager):
 
     def __cleanup(self):
         """Clean up resources managed by the view manager."""
-        from gc import collect
-
         # Clean up views
-        for i in range(self._view_count):
-            self.views[i] = None
-
-        if self._current_view is not None:
-            self._current_view = None
-
+        self.clear_views()
         self.clear_stack()
 
         # Clean up other resources
@@ -424,7 +417,7 @@ class ViewManager(view_manager.ViewManager):
             del self._bluetooth
             self._bluetooth = None
 
-        collect()
+        self.collect()
 
     def alert(self, message: str, back: bool = False) -> bool:
         """Show an alert and wait for the user to acknowledge it.

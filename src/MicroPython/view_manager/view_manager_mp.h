@@ -30,7 +30,7 @@ extern "C"
         bool _active;
         uint16_t _background_color;
         int _button;
-        mp_obj_t _current_view; // View
+        view_mp_obj_t *_current_view; // View
         mp_obj_t _draw;
         uint16_t _foreground_color;
         uint32_t _input_time;
@@ -41,8 +41,8 @@ extern "C"
         uint8_t _stack_depth;
         mp_obj_t _time;
         uint8_t _view_count;
-        mp_obj_t views;      // array
-        mp_obj_t view_stack; // array
+        view_mp_obj_t *views[VIEW_MANAGER_MAX_VIEWS];      // array
+        view_mp_obj_t *view_stack[VIEW_MANAGER_MAX_STACK]; // array
         mp_obj_t _thread_manager;
         mp_obj_t python_self; // Python subclass instance, when constructed from Python
     } view_manager_mp_obj_t;
@@ -77,6 +77,7 @@ extern "C"
     mp_obj_t view_manager_mp_back(size_t n_args, const mp_obj_t *args);
     mp_obj_t view_manager_mp_clear(mp_obj_t self_in);
     mp_obj_t view_manager_mp_clear_stack(mp_obj_t self_in);
+    mp_obj_t view_manager_mp_clear_views(mp_obj_t self_in);
     mp_obj_t view_manager_mp_collect(mp_obj_t self_in);
     mp_obj_t view_manager_mp_get_view(mp_obj_t self_in, mp_obj_t view_name);
     mp_obj_t view_manager_mp_log(size_t n_args, const mp_obj_t *args);

@@ -9,6 +9,7 @@
 #include "player.hpp"
 #include "sound.hpp"
 #include "time.hpp"
+#include "traffic_light.hpp"
 #include "vehicle.hpp"
 #include "world.hpp"
 
@@ -44,6 +45,16 @@ public:
     void updatePlayer(PicoGTAPlayer *player, Game *game);
     void updateTraffic(PicoGTAVehicle *car);
     void spawnTraffic(int index);
+    void spawnTrafficLights(Level *level);
+    uint32_t getFrameClock() const { return frameClock; }
+    bool trafficLightStop(int axis, int line, float along, float targetAlong,
+                         int direction, float &stopAlong) const;
+    PicoGTATrafficLightState trafficLightState(int axis, int line,
+                                               float targetAlong) const;
+    bool playerLightIsRed(float x, float z, float directionX,
+                          float directionZ) const;
+    bool playerLightIsYellow(float x, float z, float directionX,
+                            float directionZ) const;
     bool wasInputPressed(int key) const { return inputPressed && lastInput == key; }
 
 private:
@@ -203,6 +214,12 @@ private:
     bool parseFloatAscii(const char *text, float &value) const;
     bool parseMultiplayerMessage(const char *message,
                                  ParsedMultiplayerMessage &parsed) const;
+    bool playerLightApproach(float x, float z, float directionX,
+                            float directionZ, PicoGTATrafficLightState &state,
+                            bool &pastStopLine) const;
+    // +1 if the sidewalk side is to the right of travel, -1 if to the left.
+    int sidewalkSideSign(float x, float z, float directionX,
+                        float directionZ) const;
     void pollMultiplayerHttp();
     void pollMultiplayerWebSocket();
     void processMultiplayerMessage(const char *message);
@@ -239,6 +256,8 @@ private:
     Draw *draw;
     GameEngine *engine;
     uint32_t frameClock;
+    // 81 intersections x 4 approaches (one light per road opening).
+    PicoGTATrafficLight *trafficLights[81 * 4] = {};
     PicoGTATime *gameTime;
     float heading;
     HttpAction httpAction;
@@ -317,7 +336,8 @@ private:
     PicoGTAWorld world;
     uint32_t nextColdSpawnFrame = 0;
     const char *const trafficNames[6] = {
-        "Traffic 1", "Traffic 2", "Traffic 3", "Traffic 4", "Traffic 5", "Traffic 6"};
+        "Traffic 1", "Traffic 2", "Traffic 3", "Traffic 4",
+        "Police 1", "Police 2"};
     const float trafficOffset = 1.2f;
     const float trafficGap = 1.25f;
     const int trafficSpawnRange = 24;

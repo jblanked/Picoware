@@ -857,13 +857,21 @@ bool PicoGTA::startGame()
     playerCar->setFacingDirection(parked.tangentX, parked.tangentZ);
     landscape.applyRoadElevation(playerCar);
 
+    spawnTrafficLights(level);
     for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
     {
+        const bool police = i >= 4;
+        const PicoGTAVehicleModel model =
+            police ? (i == 4 ? PICO_GTA_VEHICLE_MODEL_POLICE_CAR
+                              : PICO_GTA_VEHICLE_MODEL_POLICE_SUV)
+                   : static_cast<PicoGTAVehicleModel>(i % 4);
+        const int variant =
+            police ? (i == 4 ? 0 : 1)
+                   : (i / PICO_GTA_VEHICLE_MODEL_COUNT) % PICO_GTA_VEHICLE_TEXTURE_VARIANT_COUNT;
         traffic[i] = ENGINE_MEM_NEW PicoGTAVehicle(
             this, trafficNames[i], Vector(0.0f, 0.0f),
-            carColors[i % 6], PICO_GTA_VEHICLE_TRAFFIC,
-            static_cast<PicoGTAVehicleModel>(i % PICO_GTA_VEHICLE_MODEL_COUNT),
-            (i / PICO_GTA_VEHICLE_MODEL_COUNT) % PICO_GTA_VEHICLE_TEXTURE_VARIANT_COUNT);
+            carColors[i % 6], police ? PICO_GTA_VEHICLE_POLICE : PICO_GTA_VEHICLE_TRAFFIC,
+            model, variant);
         if (!traffic[i] || !traffic[i]->sprite_3d)
         {
             ENGINE_MEM_DELETE traffic[i];
@@ -933,6 +941,8 @@ void PicoGTA::stopGame()
     landscape.release();
     // Detach before the engine deletes levels
     playerCar = nullptr;
+    for (int i = 0; i < 81 * 4; ++i)
+        trafficLights[i] = nullptr;
     for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
         traffic[i] = nullptr;
     for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
@@ -1278,6 +1288,31 @@ float PicoGTA::trafficLaneOffset(int axis, int direction) const
     return axisSide * directionSide * trafficOffset;
 }
 
+// The sidewalk side is away from the road centre: if the pedestrian
+// is on the +side of the centre, the sidewalk is to the left/right
+// according to the travel direction's right vector.
+int PicoGTA::sidewalkSideSign(float x, float z, float directionX,
+                              float directionZ) const
+{
+    const float spacing = PicoGTALandscape::ROAD_SPACING;
+    const bool vertical = absoluteFloat(directionZ) >= absoluteFloat(directionX);
+    const int line = (int)roundf((vertical ? x : z) / spacing);
+    const float centre = line * spacing;
+    // Road profile bends shift the centre; sample the centre point.
+    PicoGTARoadLocation center;
+    if (landscape.sampleRoad(vertical ? 0 : 1, line, vertical ? z : x,
+                             0.0f, center))
+    {
+        const float centreAcross = vertical ? center.x : center.z;
+        const float side = (vertical ? x : z) - centreAcross;
+        const float rightAcross = vertical ? directionZ : -directionX;
+        return (side * rightAcross >= 0.0f) ? 1 : -1;
+    }
+    const float side = (vertical ? x : z) - centre;
+    const float rightAcross = vertical ? directionZ : -directionX;
+    return (side * rightAcross >= 0.0f) ? 1 : -1;
+}
+
 bool PicoGTA::personBlocked(float x, float z, int skipIndex,
                             float fromX, float fromZ, int &blockingPerson) const
 {
@@ -1308,8 +1343,6 @@ bool PicoGTA::personBlocked(float x, float z, int skipIndex,
             (candidateX < currentX || candidateZ < currentZ))
         {
             blockingPerson = i;
-            if (person->isSidestepping())
-                return false;
             return true;
         }
     }
@@ -1379,6 +1412,140 @@ bool PicoGTA::personBlocked(float x, float z, int skipIndex,
     return false;
 }
 
+void PicoGTA::spawnTrafficLights(Level *level)
+{
+    if (!level)
+        return;
+    const float spacing = PicoGTALandscape::ROAD_SPACING;
+    const float offset = 4.0f; // one corner per road opening
+    const float pi = 3.14159265358979323846f;
+    // axis, corner (x, z) offsets, facing rotation toward the approaching driver.
+    // Axis 0 = north-south road; axis 1 = east-west road.
+    // Each entry serves one direction on its axis from that corner.
+    struct Approach
+    {
+        int axis;
+        float x;
+        float z;
+        float rotation;
+    };
+    const Approach approaches[4] = {
+        {0, -offset, -offset, 0.0f},        // southbound, from north-west
+        {0, offset, offset, pi},            // northbound, from south-east
+        {1, -offset, offset, -pi * 0.5f},   // eastbound, from south-west
+        {1, offset, -offset, pi * 0.5f},   // westbound, from north-east
+    };
+    int slot = 0;
+    for (int iz = -4; iz <= 4; ++iz)
+    {
+        for (int ix = -4; ix <= 4; ++ix)
+        {
+            for (const Approach &approach : approaches)
+            {
+                if (slot >= 81 * 4)
+                    return;
+                PicoGTATrafficLight *light = ENGINE_MEM_NEW PicoGTATrafficLight(
+                    this, Vector(ix * spacing + approach.x, iz * spacing + approach.z),
+                    ix, iz, approach.axis, approach.rotation);
+                if (!light || !light->sprite_3d)
+                {
+                    ENGINE_MEM_DELETE light;
+                    ++slot;
+                    continue;
+                }
+                if (!addEntityToLevel(level, light))
+                {
+                    ENGINE_MEM_DELETE light;
+                    ++slot;
+                    continue;
+                }
+                landscape.applyRoadElevation(light);
+                trafficLights[slot] = light;
+                ++slot;
+            }
+        }
+    }
+}
+
+PicoGTATrafficLightState PicoGTA::trafficLightState(int axis, int line,
+                                                  float targetAlong) const
+{
+    const int intersectionX = axis == 0
+                                 ? line
+                                 : (int)roundf(targetAlong / PicoGTALandscape::ROAD_SPACING);
+    const int intersectionZ = axis == 0
+                                 ? (int)roundf(targetAlong / PicoGTALandscape::ROAD_SPACING)
+                                 : line;
+    return PicoGTATrafficLight::stateForAxis(intersectionX, intersectionZ, axis,
+                                             frameClock);
+}
+
+bool PicoGTA::trafficLightStop(int axis, int line, float along,
+                               float targetAlong, int direction,
+                               float &stopAlong) const
+{
+    if (trafficLightState(axis, line, targetAlong) !=
+        PICO_GTA_TRAFFIC_LIGHT_RED)
+        return false;
+    stopAlong = targetAlong - (float)direction * PicoGTATrafficLight::STOP_DISTANCE;
+    // At or past the stop line (but before the intersection): stay, do
+    // not advance into it. Only allow a car already past the centre.
+    return (float)direction * (stopAlong - along) >= 0.0f &&
+           (float)direction * (targetAlong - along) > 0.0f;
+}
+
+// Approaching an intersection on its road, within 12 units ahead of the
+// centre and not yet past the centre. Reports the light for the travel
+// axis and whether the stop line (STOP_DISTANCE before the centre) is crossed.
+bool PicoGTA::playerLightApproach(float x, float z, float directionX,
+                                  float directionZ,
+                                  PicoGTATrafficLightState &state,
+                                  bool &pastStopLine) const
+{
+    const float spacing = PicoGTALandscape::ROAD_SPACING;
+    const int ix = (int)roundf(x / spacing);
+    const int iz = (int)roundf(z / spacing);
+    if (ix < -4 || ix > 4 || iz < -4 || iz > 4)
+        return false;
+    const int axis = absoluteFloat(directionX) >= absoluteFloat(directionZ) ? 1 : 0;
+    const float along = axis == 0 ? z : x;
+    const float centreAlong = axis == 0 ? iz * spacing : ix * spacing;
+    const float across = axis == 0 ? x - ix * spacing : z - iz * spacing;
+    if (absoluteFloat(across) > 4.0f)
+        return false;
+    const int travelSign = axis == 0
+                               ? (directionZ >= 0.0f ? 1 : -1)
+                               : (directionX >= 0.0f ? 1 : -1);
+    // Before the centre, within approach range.
+    if (travelSign > 0 ? along > centreAlong || along < centreAlong - 12.0f
+                        : along < centreAlong || along > centreAlong + 12.0f)
+        return false;
+    state = PicoGTATrafficLight::stateForAxis(ix, iz, axis, frameClock);
+    pastStopLine = travelSign > 0
+                       ? along >= centreAlong - PicoGTATrafficLight::STOP_DISTANCE
+                       : along <= centreAlong + PicoGTATrafficLight::STOP_DISTANCE;
+    return true;
+}
+
+bool PicoGTA::playerLightIsRed(float x, float z, float directionX,
+                               float directionZ) const
+{
+    PicoGTATrafficLightState state;
+    bool pastStopLine;
+    // Block only once the move would cross the stop line, not past the centre.
+    return playerLightApproach(x, z, directionX, directionZ, state, pastStopLine) &&
+           pastStopLine && state == PICO_GTA_TRAFFIC_LIGHT_RED;
+}
+
+bool PicoGTA::playerLightIsYellow(float x, float z, float directionX,
+                                  float directionZ) const
+{
+    PicoGTATrafficLightState state;
+    bool pastStopLine;
+    return playerLightApproach(x, z, directionX, directionZ, state, pastStopLine) &&
+           state == PICO_GTA_TRAFFIC_LIGHT_YELLOW;
+}
+
 void PicoGTA::spawnTraffic(int index)
 {
     if (index < 0 || index >= PICO_GTA_TRAFFIC_COUNT || !traffic[index] || !player)
@@ -1419,7 +1586,8 @@ void PicoGTA::spawnTraffic(int index)
     float targetAlong = direction == 1
                             ? ceilf(along / spacing) * spacing
                             : floorf(along / spacing) * spacing;
-    if (targetAlong < -edge || targetAlong > edge)
+    if (targetAlong < -edge || targetAlong > edge ||
+        (float)direction * (targetAlong - along) <= 0.0f)
     {
         direction = -direction;
         const float lane = trafficLaneOffset(axis, direction);
@@ -1429,6 +1597,8 @@ void PicoGTA::spawnTraffic(int index)
         targetAlong = direction == 1
                           ? ceilf(along / spacing) * spacing
                           : floorf(along / spacing) * spacing;
+        if ((float)direction * (targetAlong - along) <= 0.0f)
+            return;
     }
     const float lane = trafficLaneOffset(axis, direction);
     PicoGTARoadLocation target;
@@ -1734,22 +1904,28 @@ void PicoGTA::driveCar(PicoGTAPlayer *activePlayer, Game *game)
     const float travelDirection = speed < 0.0f ? -1.0f : 1.0f;
     const float grade = landscape.roadGradeAt(
         oldX, oldZ, dx * travelDirection, dz * travelDirection);
-    const float movementSpeed =
+    float movementSpeed =
         speed * clampFloat(1.0f - grade * 0.25f, 0.85f, 1.15f);
+    // Yellow: slow down. Red blocks below; green keeps full speed.
+    if (playerLightIsYellow(oldX, oldZ, dx, dz))
+        movementSpeed *= 0.45f;
     const float nextX = oldX + dx * movementSpeed;
     const float nextZ = oldZ + dz * movementSpeed;
     if (!landscape.blocked(nextX, nextZ, true, oldX, oldZ) &&
-        !carBlocked(nextX, nextZ, PICO_GTA_TRAFFIC_COUNT))
+        !carBlocked(nextX, nextZ, PICO_GTA_TRAFFIC_COUNT) &&
+        !playerLightIsRed(nextX, nextZ, dx, dz))
     {
         activePlayer->position_set(nextX, nextZ);
     }
     else
     {
         if (!landscape.blocked(nextX, oldZ, true, oldX, oldZ) &&
-            !carBlocked(nextX, oldZ, PICO_GTA_TRAFFIC_COUNT))
+            !carBlocked(nextX, oldZ, PICO_GTA_TRAFFIC_COUNT) &&
+            !playerLightIsRed(nextX, oldZ, dx, dz))
             activePlayer->position_set(nextX, oldZ);
         else if (!landscape.blocked(oldX, nextZ, true, oldX, oldZ) &&
-                 !carBlocked(oldX, nextZ, PICO_GTA_TRAFFIC_COUNT))
+                 !carBlocked(oldX, nextZ, PICO_GTA_TRAFFIC_COUNT) &&
+                 !playerLightIsRed(oldX, nextZ, dx, dz))
             activePlayer->position_set(oldX, nextZ);
         speed *= 0.25f;
     }
@@ -1915,14 +2091,41 @@ void PicoGTA::recyclePoolEntities()
             float x = 0.0f;
             float z = 0.0f;
             world.readPosition(slot, x, z);
-            // Absorb the record position; the pooled entity keeps its own
-            // traffic state. Stale axis/line are harmless: updateTraffic
-            // re-samples the road and corrects the heading and lane itself.
-            car->position_set(x, z);
-            landscape.applyRoadElevation(car);
-            world.releaseGeneric(slot);
-            world.setHeading((uint16_t)(world.vehicleBase + i),
-                             car->direction.x, car->direction.y);
+            // Absorb the record position; re-derive axis/line/direction
+            // and a fresh target from it, so a stale target behind the
+            // car can never send it straight through an intersection.
+            const int axis = absoluteFloat(car->direction.x) >=
+                                 absoluteFloat(car->direction.y) ? 1 : 0;
+            const int line = (int)roundf(
+                (axis == 0 ? x : z) / PicoGTALandscape::ROAD_SPACING);
+            const int direction =
+                (axis == 0 ? car->direction.y : car->direction.x) >= 0.0f ? 1 : -1;
+            const float along = axis == 0 ? z : x;
+            const float spacing = PicoGTALandscape::ROAD_SPACING;
+            float targetAlong = direction > 0
+                                   ? ceilf(along / spacing) * spacing
+                                   : floorf(along / spacing) * spacing;
+            if (targetAlong < -edge || targetAlong > edge)
+            {
+                targetAlong = direction > 0
+                                  ? floorf(along / spacing) * spacing
+                                  : ceilf(along / spacing) * spacing;
+            }
+            PicoGTARoadLocation target;
+            if (landscape.sampleRoad(axis, line, targetAlong,
+                                     trafficLaneOffset(axis, direction), target))
+            {
+                car->position_set(x, z);
+                landscape.applyRoadElevation(car);
+                car->setTrafficState(i, axis, line, direction,
+                                     car->getTrafficSpeed() > 0.0f
+                                         ? car->getTrafficSpeed()
+                                         : trafficSpeed);
+                car->setTarget(target.x, target.z);
+                world.releaseGeneric(slot);
+                world.setHeading((uint16_t)(world.vehicleBase + i),
+                                 car->direction.x, car->direction.y);
+            }
         }
         // If no nearby record, fall through to the normal spawn path below,
         // where updateTraffic sees the entity is still out of bounds and calls
@@ -1945,11 +2148,18 @@ void PicoGTA::recyclePoolEntities()
             float x = 0.0f;
             float z = 0.0f;
             world.readPosition(slot, x, z);
-            person->position_set(x, z);
-            landscape.applyRoadElevation(person);
-            world.releaseGeneric(slot);
-            world.setHeading((uint16_t)(world.personBase + i),
-                             person->getDirectionX(), person->getDirectionZ());
+            int blocker = -1;
+            if (!landscape.blocked(x, z, false, person->position.x,
+                                    person->position.y) &&
+                !personBlocked(x, z, i, person->position.x, person->position.y,
+                               blocker))
+            {
+                person->position_set(x, z);
+                landscape.applyRoadElevation(person);
+                world.releaseGeneric(slot);
+                world.setHeading((uint16_t)(world.personBase + i),
+                                 person->getDirectionX(), person->getDirectionZ());
+            }
         }
     }
 }
@@ -2112,10 +2322,17 @@ void PicoGTA::updateTraffic(PicoGTAVehicle *car)
         directionZ /= directionLength;
     }
     const float grade = landscape.roadGradeAt(oldX, oldZ, directionX, directionZ);
-    const float cruiseStep =
+    float cruiseStep =
         trafficSpeed * clampFloat(1.0f - grade * 0.25f, 0.85f, 1.15f);
     PicoGTARoadLocation next;
     float targetAlong = axis == 0 ? car->end_position.y : car->end_position.x;
+    // Yellow: slow down instead of stopping. Red stops at the stop
+    // line below; green keeps full speed. All vehicles, including police.
+    if (trafficLightState(axis, line, targetAlong) ==
+            PICO_GTA_TRAFFIC_LIGHT_YELLOW &&
+        (float)direction * (targetAlong - along) > 0.0f &&
+        (float)direction * (targetAlong - along) < 12.0f)
+        cruiseStep *= 0.45f;
     float nextAlong = along;
     bool canMove = landscape.sampleRoad(axis, line, along + direction * cruiseStep, lane, next) &&
                    !landscape.blocked(next.x, next.z, true, oldX, oldZ) &&
@@ -2166,7 +2383,15 @@ void PicoGTA::updateTraffic(PicoGTAVehicle *car)
                                                         : front->position.x;
                 const float frontLane = trafficLaneOffset(frontAxis, frontDirection);
                 PicoGTARoadLocation pushTarget;
-                if (landscape.sampleRoad(frontAxis, frontLine,
+                float frontStopAlong = 0.0f;
+                const bool frontStops = front->getTrafficSpeed() > 0.0f &&
+                    trafficLightStop(frontAxis, frontLine,
+                                     frontAlong,
+                                     frontAxis == 0 ? front->end_position.y
+                                                     : front->end_position.x,
+                                     frontDirection, frontStopAlong);
+                if (!frontStops &&
+                    landscape.sampleRoad(frontAxis, frontLine,
                                          frontAlong + frontDirection *
                                                           front->getTrafficSpeed(),
                                          frontLane, pushTarget) &&
@@ -2263,6 +2488,37 @@ void PicoGTA::updateTraffic(PicoGTAVehicle *car)
         }
     }
 
+    {
+        float stopAlong = 0.0f;
+        if (trafficLightStop(axis, line, along, targetAlong, direction, stopAlong))
+        {
+            // Hold: clamp to the stop line, and when already at/past it,
+            // do not advance at all (min/max would still move a car that
+            // is already beyond the line toward the centre).
+            if (direction > 0)
+            {
+                if (nextAlong > stopAlong)
+                    nextAlong = stopAlong;
+                if (along >= stopAlong)
+                    nextAlong = along;
+            }
+            else
+            {
+                if (nextAlong < stopAlong)
+                    nextAlong = stopAlong;
+                if (along <= stopAlong)
+                    nextAlong = along;
+            }
+            if (nextAlong == along)
+                car->setStuckFrames(0);
+            if (!landscape.sampleRoad(axis, line, nextAlong, lane, next))
+            {
+                spawnTraffic(index);
+                return;
+            }
+        }
+    }
+
     if (canMove)
     {
         const bool reached = direction > 0
@@ -2274,21 +2530,38 @@ void PicoGTA::updateTraffic(PicoGTAVehicle *car)
             const int intersection = (int)roundf(nextAlong / spacing);
             const uint32_t roll =
                 cityMap.cellHash(index, car->getTurnCount(), axis == 0 ? 5 : 11);
-            const int choice = (int)(roll % 4);
+            // 0 = straight, 1 = right, 2 = left (no U-turns).
+            const int choice = (int)(roll % 3);
             int newAxis = axis;
             int newLine = line;
             int newDirection = direction;
             float newAlong = nextAlong;
             float newTargetAlong = nextAlong;
-            if (choice == 0 || choice == 1)
+            if (choice == 0)
             {
-                const int ahead = choice == 0 ? direction : -direction;
-                newDirection = ahead;
                 newTargetAlong = (intersection + newDirection) * spacing;
                 if (newTargetAlong < -edge || newTargetAlong > edge)
                 {
-                    newDirection = -direction;
-                    newTargetAlong = (intersection + newDirection) * spacing;
+                    // No straight road ahead: take a side road instead.
+                    newDirection = direction;
+                    if (axis == 0)
+                    {
+                        newAxis = 1;
+                        newLine = intersection;
+                        newAlong = line * spacing;
+                    }
+                    else
+                    {
+                        newAxis = 0;
+                        newLine = intersection;
+                        newAlong = line * spacing;
+                    }
+                    newTargetAlong = (line + newDirection) * spacing;
+                    if (newTargetAlong < -edge || newTargetAlong > edge)
+                    {
+                        newDirection = -newDirection;
+                        newTargetAlong = (line + newDirection) * spacing;
+                    }
                 }
             }
             else
@@ -2404,6 +2677,43 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
     const float tz = person->end_position.y;
     bool sidestepping = person->isSidestepping();
     float forwardStep = speed;
+    // Follow the pedestrian ahead on the same sidewalk: match their
+    // (slower) speed instead of sidestepping, keeping a gap.
+    if (!sidestepping)
+    {
+        const float rightX0 = directionZ;
+        const float rightZ0 = -directionX;
+        float nearestAhead = 0.0f;
+        float leaderSpeed = speed;
+        bool hasLeader = false;
+        for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
+        {
+            PicoGTAPedestrian *other = people[i];
+            if (!other || i == index || !other->is_visible)
+                continue;
+            const float relX = other->position.x - positionX;
+            const float relZ = other->position.y - positionZ;
+            const float sameDirection =
+                directionX * other->getDirectionX() +
+                directionZ * other->getDirectionZ();
+            const float ahead = relX * directionX + relZ * directionZ;
+            const float lateral = absoluteFloat(relX * rightX0 + relZ * rightZ0);
+            if (sameDirection > 0.5f && ahead > 0.0f && ahead <= 2.5f &&
+                lateral <= 1.5f && (!hasLeader || ahead < nearestAhead))
+            {
+                hasLeader = true;
+                nearestAhead = ahead;
+                leaderSpeed = other->getWalkSpeed();
+            }
+        }
+        if (hasLeader && leaderSpeed < speed)
+        {
+            forwardStep = leaderSpeed;
+            const float gapStep = nearestAhead - 0.85f;
+            if (gapStep < forwardStep)
+                forwardStep = gapStep > 0.0f ? gapStep : 0.0f;
+        }
+    }
     if (sidestepping)
     {
         const float remaining = vertical
@@ -2421,8 +2731,12 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
 
     const int roadAxis = vertical ? 0 : 1;
     const float roadAlong = vertical ? positionZ : positionX;
-    const float roadAcross = vertical ? positionX : positionZ;
-    int roadLine = (int)roundf(roadAcross / PicoGTALandscape::ROAD_SPACING);
+    // Derive the road line from the target, not the current position:
+    // a sidestep across a road line would flip the line and make the
+    // sidewalk lane jump to a different road, looking like rapid
+    // side-stepping. The target side is stable for the whole leg.
+    const float targetAcross = vertical ? tx : tz;
+    int roadLine = (int)roundf(targetAcross / PicoGTALandscape::ROAD_SPACING);
     if (roadLine < -PicoGTAMap::ROAD_GRID_LIMIT)
         roadLine = -PicoGTAMap::ROAD_GRID_LIMIT;
     else if (roadLine > PicoGTAMap::ROAD_GRID_LIMIT)
@@ -2432,15 +2746,21 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
     float sidewalkLane = 0.0f;
     PicoGTARoadLocation pathNext;
     bool pathStepValid = false;
-    const bool followsRoad = person->getLeg() == 0 && !sidestepping;
+    // Always follow the sidewalk lane, even while sidestepping, so the
+    // pedestrian can return to the sidewalk instead of walking in the street.
+    const bool followsRoad = true;
     if (followsRoad)
     {
         PicoGTARoadLocation center;
         if (landscape.sampleRoad(roadAxis, roadLine, roadAlong, 0.0f, center))
         {
-            const float crossOffset =
-                vertical ? positionX - center.x : positionZ - center.z;
-            sidewalkLane = crossOffset >= 0.0f
+            // Keep the sidewalk side fixed: picking the side from the
+            // current position flips the lane whenever a sidestep crosses
+            // the centre, and the resulting path drags the pedestrian
+            // into the street. Use the target's side instead.
+            const float targetCross =
+                vertical ? tx - center.x : tz - center.z;
+            sidewalkLane = targetCross >= 0.0f
                                ? PicoGTALandscape::SIDEWALK_OFFSET
                                : -PicoGTALandscape::SIDEWALK_OFFSET;
             PicoGTARoadLocation currentPath;
@@ -2473,6 +2793,25 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
     {
         stepX = pathNext.x - positionX;
         stepZ = pathNext.z - positionZ;
+    }
+    // On-sidewalk check: unless sidestepping, the pedestrian must be
+    // on the sidewalk lane. Use the lane point itself as the step
+    // (not just a lateral tweak), so bend drift cannot accumulate.
+    if (!sidestepping && followsRoad && pathStepValid)
+    {
+        PicoGTARoadLocation laneNow;
+        if (landscape.sampleRoad(roadAxis, roadLine, roadAlong,
+                                 sidewalkLane, laneNow))
+        {
+            const float lateral = vertical
+                                      ? laneNow.x - positionX
+                                      : laneNow.z - positionZ;
+            if (absoluteFloat(lateral) > 0.05f)
+            {
+                stepX = laneNow.x - positionX;
+                stepZ = laneNow.z - positionZ;
+            }
+        }
     }
     const float sidestepDistance = 1.75f;
     const int sidestepSide = person->getSidestepSide();
@@ -2507,32 +2846,12 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
                 }
                 else
                 {
-                    person->setSidestepSide(-sidestepSide);
-                    const float flipDiagX = positionX + directionX * forwardStep - sidestepSide * rightX * sidestepChange;
-                    const float flipDiagZ = positionZ + directionZ * forwardStep - sidestepSide * rightZ * sidestepChange;
-                    if (!landscape.blocked(flipDiagX, flipDiagZ, false, positionX, positionZ) &&
-                        !personBlocked(flipDiagX, flipDiagZ, index, positionX, positionZ, outBlocker))
-                    {
-                        stepX = directionX * forwardStep - sidestepSide * rightX * sidestepChange;
-                        stepZ = directionZ * forwardStep - sidestepSide * rightZ * sidestepChange;
-                    }
-                    else
-                    {
-                        const float flipLatX = positionX - sidestepSide * rightX * sidestepChange;
-                        const float flipLatZ = positionZ - sidestepSide * rightZ * sidestepChange;
-                        if (!landscape.blocked(flipLatX, flipLatZ, false, positionX, positionZ) &&
-                            !personBlocked(flipLatX, flipLatZ, index, positionX, positionZ, outBlocker))
-                        {
-                            stepX = -sidestepSide * rightX * sidestepChange;
-                            stepZ = -sidestepSide * rightZ * sidestepChange;
-                        }
-                        else
-                        {
-                            // Keep diagonal; blocked branch handles.
-                            stepX = directionX * forwardStep + sidestepSide * rightX * sidestepChange;
-                            stepZ = directionZ * forwardStep + sidestepSide * rightZ * sidestepChange;
-                        }
-                    }
+                    // Do not flip the side mid-sidestep: flipping makes
+                    // the next frame undo this step and oscillate.
+                    // Stay in place; the blocker will clear or the
+                    // return phase will take over.
+                    stepX = 0.0f;
+                    stepZ = 0.0f;
                 }
             }
         }
@@ -2549,6 +2868,23 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
                 stepX = directionX * forwardStep + sidestepSide * rightX * sidestepChange;
                 stepZ = directionZ * forwardStep + sidestepSide * rightZ * sidestepChange;
             }
+            else if (followsRoad && pathStepValid)
+            {
+                // Return to the sidewalk lane point itself.
+                sidestepChange = -returnAmount;
+                PicoGTARoadLocation laneNow;
+                if (landscape.sampleRoad(roadAxis, roadLine, roadAlong,
+                                         sidewalkLane, laneNow))
+                {
+                    stepX = laneNow.x - positionX;
+                    stepZ = laneNow.z - positionZ;
+                }
+                else
+                {
+                    stepX = 0.0f;
+                    stepZ = 0.0f;
+                }
+            }
             else
             {
                 // Diagonal blocked: step back.
@@ -2562,12 +2898,26 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
                     stepX = -sidestepSide * rightX * returnAmount;
                     stepZ = -sidestepSide * rightZ * returnAmount;
                 }
+                else
+                {
+                    // Still stuck: decrement the offset anyway so the
+                    // pedestrian eventually returns instead of staying
+                    // sidestepped forever.
+                    sidestepChange = -returnAmount;
+                    stepX = 0.0f;
+                    stepZ = 0.0f;
+                }
             }
         }
     }
 
     float x = positionX + stepX;
     float z = positionZ + stepZ;
+
+    // Sidestep return: only finish the leg once the offset is fully
+    // back on the sidewalk line.
+    if (sidestepping && person->getSidestepOffset() + sidestepChange <= 0.0f)
+        person->cancelSidestep();
 
     const bool reached = !sidestepping &&
                          (vertical
@@ -2598,7 +2948,8 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
         const float spacing = PicoGTALandscape::ROAD_SPACING;
         if (person->getLeg() == 1)
         {
-            // crossing leg finished; begin new walking leg
+            // crossing leg finished; begin new walking leg on the
+            // sidewalk (offset, not the road centre).
             const int side = (int)(cityMap.cellHash(index, person->getTurnCount(), 9) % 2) == 0
                                  ? -1
                                  : 1;
@@ -2607,14 +2958,16 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
                 const int v = (int)(x / spacing + (x > 0.0f ? 0.5f : -0.5f));
                 ndx = (float)side;
                 ndz = 0.0f;
-                nx = (v + side) * spacing;
+                nx = (v + side) * spacing +
+                    (float)side * PicoGTALandscape::SIDEWALK_OFFSET;
             }
             else
             {
                 const int w = (int)(z / spacing + (z > 0.0f ? 0.5f : -0.5f));
                 ndz = (float)side;
                 ndx = 0.0f;
-                nz = (w + side) * spacing;
+                nz = (w + side) * spacing +
+                    (float)side * PicoGTALandscape::SIDEWALK_OFFSET;
             }
             if (nx < -edge || nx > edge || nz < -edge || nz > edge)
             {
@@ -2623,12 +2976,14 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
                 if (vertical)
                 {
                     const int v = (int)(x / spacing + (x > 0.0f ? 0.5f : -0.5f));
-                    nx = (v - side) * spacing;
+                    nx = (v - side) * spacing -
+                        (float)side * PicoGTALandscape::SIDEWALK_OFFSET;
                 }
                 else
                 {
                     const int w = (int)(z / spacing + (z > 0.0f ? 0.5f : -0.5f));
-                    nz = (w - side) * spacing;
+                    nz = (w - side) * spacing -
+                        (float)side * PicoGTALandscape::SIDEWALK_OFFSET;
                 }
             }
         }
@@ -2688,6 +3043,17 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
             }
         }
 
+        // Intended spot must be free of other pedestrians (and not
+        // blocked) before committing to the new leg.
+        int freeBlocker = -1;
+        const bool spotFree = !landscape.blocked(nx, nz, false, positionX,
+                                                 positionZ) &&
+            !personBlocked(nx, nz, index, positionX, positionZ, freeBlocker);
+        if (!spotFree)
+        {
+            // Wait in place; keep the current leg.
+            return;
+        }
         person->setDirection(ndx, ndz);
         person->setTarget(nx, nz);
         person->setLeg(nleg);
@@ -2708,53 +3074,69 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
             int dummy = -1;
             if (!sidestepping)
             {
-                // Persistent sidestep, clear side first.
+                // Persistent sidestep, sidewalk side first.
+                const int preferred = sidewalkSideSign(positionX, positionZ,
+                                                       directionX, directionZ);
+                const int firstSign = preferred;
+                const int secondSign = -preferred;
                 // Lateral fallback if both blocked.
-                const float diagRightX = positionX + directionX * forwardStep + rightX * speed;
-                const float diagRightZ = positionZ + directionZ * forwardStep + rightZ * speed;
-                if (!landscape.blocked(diagRightX, diagRightZ, false, positionX, positionZ) &&
-                    !personBlocked(diagRightX, diagRightZ, index, positionX, positionZ, dummy))
+                const float diagFirstX = positionX + directionX * forwardStep +
+                                        firstSign * rightX * speed;
+                const float diagFirstZ = positionZ + directionZ * forwardStep +
+                                        firstSign * rightZ * speed;
+                if (!landscape.blocked(diagFirstX, diagFirstZ, false,
+                                       positionX, positionZ) &&
+                    !personBlocked(diagFirstX, diagFirstZ, index,
+                                   positionX, positionZ, dummy))
                 {
                     person->startSidestep();
-                    person->setSidestepSide(1);
+                    person->setSidestepSide(firstSign);
                     person->setSidestepOffset(speed);
-                    person->position_set(diagRightX, diagRightZ);
+                    person->position_set(diagFirstX, diagFirstZ);
                     landscape.applyRoadElevation(person);
                     return;
                 }
-                const float diagLeftX = positionX + directionX * forwardStep - rightX * speed;
-                const float diagLeftZ = positionZ + directionZ * forwardStep - rightZ * speed;
-                if (!landscape.blocked(diagLeftX, diagLeftZ, false, positionX, positionZ) &&
-                    !personBlocked(diagLeftX, diagLeftZ, index, positionX, positionZ, dummy))
+                const float diagSecondX = positionX + directionX * forwardStep +
+                                          secondSign * rightX * speed;
+                const float diagSecondZ = positionZ + directionZ * forwardStep +
+                                          secondSign * rightZ * speed;
+                if (!landscape.blocked(diagSecondX, diagSecondZ, false,
+                                       positionX, positionZ) &&
+                    !personBlocked(diagSecondX, diagSecondZ, index,
+                                   positionX, positionZ, dummy))
                 {
                     person->startSidestep();
-                    person->setSidestepSide(-1);
+                    person->setSidestepSide(secondSign);
                     person->setSidestepOffset(speed);
-                    person->position_set(diagLeftX, diagLeftZ);
+                    person->position_set(diagSecondX, diagSecondZ);
                     landscape.applyRoadElevation(person);
                     return;
                 }
-                const float latRightX = positionX + rightX * speed;
-                const float latRightZ = positionZ + rightZ * speed;
-                if (!landscape.blocked(latRightX, latRightZ, false, positionX, positionZ) &&
-                    !personBlocked(latRightX, latRightZ, index, positionX, positionZ, dummy))
+                const float latFirstX = positionX + firstSign * rightX * speed;
+                const float latFirstZ = positionZ + firstSign * rightZ * speed;
+                if (!landscape.blocked(latFirstX, latFirstZ, false,
+                                       positionX, positionZ) &&
+                    !personBlocked(latFirstX, latFirstZ, index,
+                                   positionX, positionZ, dummy))
                 {
                     person->startSidestep();
-                    person->setSidestepSide(1);
+                    person->setSidestepSide(firstSign);
                     person->setSidestepOffset(speed);
-                    person->position_set(latRightX, latRightZ);
+                    person->position_set(latFirstX, latFirstZ);
                     landscape.applyRoadElevation(person);
                     return;
                 }
-                const float latLeftX = positionX - rightX * speed;
-                const float latLeftZ = positionZ - rightZ * speed;
-                if (!landscape.blocked(latLeftX, latLeftZ, false, positionX, positionZ) &&
-                    !personBlocked(latLeftX, latLeftZ, index, positionX, positionZ, dummy))
+                const float latSecondX = positionX + secondSign * rightX * speed;
+                const float latSecondZ = positionZ + secondSign * rightZ * speed;
+                if (!landscape.blocked(latSecondX, latSecondZ, false,
+                                       positionX, positionZ) &&
+                    !personBlocked(latSecondX, latSecondZ, index,
+                                   positionX, positionZ, dummy))
                 {
                     person->startSidestep();
-                    person->setSidestepSide(-1);
+                    person->setSidestepSide(secondSign);
                     person->setSidestepOffset(speed);
-                    person->position_set(latLeftX, latLeftZ);
+                    person->position_set(latSecondX, latSecondZ);
                     landscape.applyRoadElevation(person);
                     return;
                 }
@@ -2792,45 +3174,59 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
         const float rightX = directionZ;
         const float rightZ = -directionX;
         int dummy = -1;
-        const float diagRightX = positionX + directionX * forwardStep + rightX * speed;
+        const int firstSign = sidewalkSideSign(positionX, positionZ,
+                                               directionX, directionZ);
+        const int secondSign = -firstSign;
+        const float diagRightX = positionX + directionX * forwardStep +
+                                firstSign * rightX * speed;
         const float diagRightZ = positionZ + directionZ * forwardStep + rightZ * speed;
-        if (!landscape.blocked(diagRightX, diagRightZ, false, positionX, positionZ) &&
-            !personBlocked(diagRightX, diagRightZ, index, positionX, positionZ, dummy))
+        if (!landscape.blocked(diagRightX, diagRightZ, false,
+                               positionX, positionZ) &&
+            !personBlocked(diagRightX, diagRightZ, index,
+                           positionX, positionZ, dummy))
         {
             person->startSidestep();
-            person->setSidestepSide(1);
+            person->setSidestepSide(firstSign);
             person->setSidestepOffset(speed);
             person->position_set(diagRightX, diagRightZ);
             landscape.applyRoadElevation(person);
             return;
         }
-        const float diagLeftX = positionX + directionX * forwardStep - rightX * speed;
-        const float diagLeftZ = positionZ + directionZ * forwardStep - rightZ * speed;
-        if (!landscape.blocked(diagLeftX, diagLeftZ, false, positionX, positionZ) &&
-            !personBlocked(diagLeftX, diagLeftZ, index, positionX, positionZ, dummy))
+        const float diagLeftX = positionX + directionX * forwardStep +
+                               secondSign * rightX * speed;
+        const float diagLeftZ = positionZ + directionZ * forwardStep +
+                               secondSign * rightZ * speed;
+        if (!landscape.blocked(diagLeftX, diagLeftZ, false,
+                               positionX, positionZ) &&
+            !personBlocked(diagLeftX, diagLeftZ, index,
+                           positionX, positionZ, dummy))
         {
             person->startSidestep();
-            person->setSidestepSide(-1);
+            person->setSidestepSide(secondSign);
             person->setSidestepOffset(speed);
             person->position_set(diagLeftX, diagLeftZ);
             landscape.applyRoadElevation(person);
             return;
         }
-        const float tryRightX = positionX + rightX * speed;
-        const float tryRightZ = positionZ + rightZ * speed;
-        if (!landscape.blocked(tryRightX, tryRightZ, false, positionX, positionZ) &&
-            !personBlocked(tryRightX, tryRightZ, index, positionX, positionZ, dummy))
+        const float tryFirstX = positionX + firstSign * rightX * speed;
+        const float tryFirstZ = positionZ + firstSign * rightZ * speed;
+        if (!landscape.blocked(tryFirstX, tryFirstZ, false,
+                               positionX, positionZ) &&
+            !personBlocked(tryFirstX, tryFirstZ, index,
+                           positionX, positionZ, dummy))
         {
-            person->position_set(tryRightX, tryRightZ);
+            person->position_set(tryFirstX, tryFirstZ);
             landscape.applyRoadElevation(person);
             return;
         }
-        const float tryLeftX = positionX - rightX * speed;
-        const float tryLeftZ = positionZ - rightZ * speed;
-        if (!landscape.blocked(tryLeftX, tryLeftZ, false, positionX, positionZ) &&
-            !personBlocked(tryLeftX, tryLeftZ, index, positionX, positionZ, dummy))
+        const float trySecondX = positionX + secondSign * rightX * speed;
+        const float trySecondZ = positionZ + secondSign * rightZ * speed;
+        if (!landscape.blocked(trySecondX, trySecondZ, false,
+                               positionX, positionZ) &&
+            !personBlocked(trySecondX, trySecondZ, index,
+                           positionX, positionZ, dummy))
         {
-            person->position_set(tryLeftX, tryLeftZ);
+            person->position_set(trySecondX, trySecondZ);
             landscape.applyRoadElevation(person);
             return;
         }
@@ -2841,7 +3237,7 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
 
     person->position_set(x, z);
     landscape.applyRoadElevation(person);
-    if (followsRoad && pathStepValid && !reached)
+    if (followsRoad && pathStepValid && !reached && !sidestepping)
     {
         directionX = pathNext.tangentX * roadDirection;
         directionZ = pathNext.tangentZ * roadDirection;

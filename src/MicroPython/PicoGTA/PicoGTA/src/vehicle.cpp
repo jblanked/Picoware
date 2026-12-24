@@ -30,6 +30,7 @@ const PicoGTAVehicleAssetPaths &PicoGTAVehicle::getAssetPaths(PicoGTAVehicleMode
                 ASSETS_FOLDER "/vehicle-sedan-taxi.rgb565",
                 ASSETS_FOLDER "/vehicle-sedan-red.rgb565",
             },
+            64,
         },
         {
             ASSETS_FOLDER "/vehicle-sport.sprite3d",
@@ -40,6 +41,7 @@ const PicoGTAVehicleAssetPaths &PicoGTAVehicle::getAssetPaths(PicoGTAVehicleMode
                 ASSETS_FOLDER "/vehicle-sport-yellow.rgb565",
                 ASSETS_FOLDER "/vehicle-sport-green.rgb565",
             },
+            64,
         },
         {
             ASSETS_FOLDER "/vehicle-pickup.sprite3d",
@@ -50,6 +52,7 @@ const PicoGTAVehicleAssetPaths &PicoGTAVehicle::getAssetPaths(PicoGTAVehicleMode
                 ASSETS_FOLDER "/vehicle-pickup-rust.rgb565",
                 ASSETS_FOLDER "/vehicle-pickup-sand.rgb565",
             },
+            64,
         },
         {
             ASSETS_FOLDER "/vehicle-van.sprite3d",
@@ -60,6 +63,29 @@ const PicoGTAVehicleAssetPaths &PicoGTAVehicle::getAssetPaths(PicoGTAVehicleMode
                 ASSETS_FOLDER "/vehicle-van-green.rgb565",
                 ASSETS_FOLDER "/vehicle-van-orange.rgb565",
             },
+            64,
+        },
+        {
+            ASSETS_FOLDER "/vehicle-police-car.sprite3d",
+            ASSETS_FOLDER "/vehicle-police-car.uv",
+            {
+                ASSETS_FOLDER "/vehicle-police-car-white.rgb565",
+                ASSETS_FOLDER "/vehicle-police-car-black.rgb565",
+                ASSETS_FOLDER "/vehicle-police-car-white.rgb565",
+                ASSETS_FOLDER "/vehicle-police-car-black.rgb565",
+            },
+            128,
+        },
+        {
+            ASSETS_FOLDER "/vehicle-police-suv.sprite3d",
+            ASSETS_FOLDER "/vehicle-police-suv.uv",
+            {
+                ASSETS_FOLDER "/vehicle-police-suv-white.rgb565",
+                ASSETS_FOLDER "/vehicle-police-suv-black.rgb565",
+                ASSETS_FOLDER "/vehicle-police-suv-white.rgb565",
+                ASSETS_FOLDER "/vehicle-police-suv-black.rgb565",
+            },
+            128,
         },
     };
 
@@ -129,7 +155,7 @@ PicoGTAVehicle::PicoGTAVehicle(PicoGTA *city, const char *vehicleName, Vector po
         return;
     }
     const char *texturePath = asset.texturePaths[assetTextureVariant];
-    if (!texture->fromTexturePath(texturePath, 64, 64))
+    if (!texture->fromTexturePath(texturePath, asset.textureSize, asset.textureSize))
     {
         ENGINE_LOG_INFO("[PicoGTAVehicle:PicoGTAVehicle] Failed to load vehicle texture: %s\n", texturePath);
         ENGINE_MEM_DELETE texture;
@@ -183,7 +209,8 @@ void PicoGTAVehicle::setFacingDirection(float directionX, float directionZ)
 void PicoGTAVehicle::update(Game *game)
 {
     (void)game;
-    if (role == PICO_GTA_VEHICLE_TRAFFIC && city)
+    if ((role == PICO_GTA_VEHICLE_TRAFFIC || role == PICO_GTA_VEHICLE_POLICE) &&
+        city)
         city->updateTraffic(this);
 }
 
@@ -192,11 +219,12 @@ void PicoGTAVehicle::collision(Entity *other, Game *game)
     (void)game;
     // Overlap crash: respawn both.
     // Perpendicular or rear-end only.
-    if (role != PICO_GTA_VEHICLE_TRAFFIC || !city || !other ||
-        other->type != ENTITY_3D_SPRITE)
+    if ((role != PICO_GTA_VEHICLE_TRAFFIC && role != PICO_GTA_VEHICLE_POLICE) ||
+        !city || !other || other->type != ENTITY_3D_SPRITE)
         return;
     PicoGTAVehicle *otherCar = static_cast<PicoGTAVehicle *>(other);
-    if (otherCar->role != PICO_GTA_VEHICLE_TRAFFIC)
+    if (otherCar->role != PICO_GTA_VEHICLE_TRAFFIC &&
+        otherCar->role != PICO_GTA_VEHICLE_POLICE)
         return;
     // Skip if already respawned.
     if (fabsf(position.x - otherCar->position.x) >= VEHICLE_LENGTH ||

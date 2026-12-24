@@ -409,7 +409,7 @@ void PicoGTAPedestrian::collision(Entity *other, Game *game)
         const float ahead =
             (other->position.x - position.x) * direction.x +
             (other->position.y - position.y) * direction.z;
-        if (sameDirection <= 0.5f || ahead > 0.0f)
+        if (sameDirection <= 0.5f || ahead <= 0.0f)
             startSidestep();
         return;
     }

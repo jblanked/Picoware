@@ -7,7 +7,8 @@ enum PicoGTAVehicleRole
 {
     PICO_GTA_VEHICLE_PLAYER_CAR,
     PICO_GTA_VEHICLE_TRAFFIC,
-    PICO_GTA_VEHICLE_REMOTE_CAR
+    PICO_GTA_VEHICLE_REMOTE_CAR,
+    PICO_GTA_VEHICLE_POLICE
 };
 
 enum PicoGTAVehicleModel
@@ -16,6 +17,8 @@ enum PicoGTAVehicleModel
     PICO_GTA_VEHICLE_MODEL_SPORT,
     PICO_GTA_VEHICLE_MODEL_PICKUP,
     PICO_GTA_VEHICLE_MODEL_VAN,
+    PICO_GTA_VEHICLE_MODEL_POLICE_CAR,
+    PICO_GTA_VEHICLE_MODEL_POLICE_SUV,
     PICO_GTA_VEHICLE_MODEL_COUNT
 };
 
@@ -29,6 +32,7 @@ struct PicoGTAVehicleAssetPaths
     const char *meshPath;
     const char *uvPath;
     const char *texturePaths[PICO_GTA_VEHICLE_TEXTURE_VARIANT_COUNT];
+    uint16_t textureSize; // square atlas edge in pixels
 };
 
 class Sprite3D;
@@ -48,6 +52,7 @@ public:
     ~PicoGTAVehicle() override;
 
     PicoGTAVehicleRole getRole() const { return role; }
+    bool isPolice() const { return role == PICO_GTA_VEHICLE_POLICE; }
     int getTrafficAxis() const { return trafficAxis; }
     int getTrafficDirection() const { return trafficDirection; }
     int getTrafficIndex() const { return trafficIndex; }

@@ -78,7 +78,7 @@ PicoGTATrafficLight::PicoGTATrafficLight(PicoGTA *city, Vector position,
                                          int intersectionX, int intersectionZ,
                                          int axis, float facingRotation)
     : Entity("TrafficLight", ENTITY_3D_SPRITE, position,
-             Vector(WIDTH, HEIGHT, DEPTH), nullptr, nullptr, nullptr,
+             Vector(0.56f, 4.55f, 0.36f), nullptr, nullptr, nullptr,
              CallbackEntityGame(), CallbackEntityGame(), CallbackEntityGame(),
              CallbackEntityDrawGame(), CallbackEntityEntityGame(), false,
              SPRITE_3D_CUSTOM, 0x0000),

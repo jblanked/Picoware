@@ -16,10 +16,10 @@ except ImportError:
 STATE_DOWNLOADING = const(0)
 STATE_PLAYING = const(1)
 
-_TOTAL_ASSETS = const(67)
+_TOTAL_ASSETS = const(80)
 
 # Pinned commit; upstream mesh edits break hardcoded ranges.
-_ASSET_COMMIT = "e23633e8b1213b9a5bc05d0f86bc3989fcc54ad6"
+_ASSET_COMMIT = "6ce642937a5d44c3fa170efd1cc7c4cd2bd634fc"
 
 _ASSET_PATH = "picoware/apps/games/pico_gta/assets/"
 
@@ -73,12 +73,25 @@ def __get_asset_manifest() -> dict:
         "shop.rgb565": (16384, 3032624969),
         "shop.sprite3d": (560, 3350151583),
         "shop.uv": (336, 543384049),
+        "traffic-light-green.rgb565": (8192, 484074483),
+        "traffic-light-red.rgb565": (8192, 1560181206),
+        "traffic-light-yellow.rgb565": (8192, 323966996),
+        "traffic-light.sprite3d": (2160, 645378546),
+        "traffic-light.uv": (1296, 2218680225),
         "vehicle-pickup-forest.rgb565": (8192, 3040545041),
         "vehicle-pickup-rust.rgb565": (8192, 308258419),
         "vehicle-pickup-sand.rgb565": (8192, 4266901102),
         "vehicle-pickup-white.rgb565": (8192, 3341874249),
         "vehicle-pickup.sprite3d": (16640, 1777950682),
         "vehicle-pickup.uv": (9984, 2580514020),
+        "vehicle-police-car-black.rgb565": (32768, 2781209347),
+        "vehicle-police-car-white.rgb565": (32768, 1580286042),
+        "vehicle-police-car.sprite3d": (19920, 642174814),
+        "vehicle-police-car.uv": (11952, 3842596913),
+        "vehicle-police-suv-black.rgb565": (32768, 2999063701),
+        "vehicle-police-suv-white.rgb565": (32768, 2562549122),
+        "vehicle-police-suv.sprite3d": (19440, 1441393076),
+        "vehicle-police-suv.uv": (11664, 2986753647),
         "vehicle-sedan-blue.rgb565": (8192, 348307655),
         "vehicle-sedan-ivory.rgb565": (8192, 2152039098),
         "vehicle-sedan-red.rgb565": (8192, 1256213972),
@@ -208,12 +221,25 @@ def __get_asset_list() -> list:
         "shop.rgb565",
         "shop.sprite3d",
         "shop.uv",
+        "traffic-light-green.rgb565",
+        "traffic-light-red.rgb565",
+        "traffic-light-yellow.rgb565",
+        "traffic-light.sprite3d",
+        "traffic-light.uv",
         "vehicle-pickup-forest.rgb565",
         "vehicle-pickup-rust.rgb565",
         "vehicle-pickup-sand.rgb565",
         "vehicle-pickup-white.rgb565",
         "vehicle-pickup.sprite3d",
         "vehicle-pickup.uv",
+        "vehicle-police-car-black.rgb565",
+        "vehicle-police-car-white.rgb565",
+        "vehicle-police-car.sprite3d",
+        "vehicle-police-car.uv",
+        "vehicle-police-suv-black.rgb565",
+        "vehicle-police-suv-white.rgb565",
+        "vehicle-police-suv.sprite3d",
+        "vehicle-police-suv.uv",
         "vehicle-sedan-blue.rgb565",
         "vehicle-sedan-ivory.rgb565",
         "vehicle-sedan-red.rgb565",

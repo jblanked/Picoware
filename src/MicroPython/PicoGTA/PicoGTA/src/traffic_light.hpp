@@ -14,9 +14,6 @@ enum PicoGTATrafficLightState
 class PicoGTATrafficLight : public Entity
 {
 public:
-    static constexpr float WIDTH = 0.56f;
-    static constexpr float HEIGHT = 4.55f;
-    static constexpr float DEPTH = 0.36f;
     // Road half-width (2.75) + car half-length (2.0) + clearance (0.75):
     // the front bumper stays behind the perpendicular road's edge.
     static constexpr float STOP_DISTANCE = 5.5f;

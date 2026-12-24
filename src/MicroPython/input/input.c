@@ -1,6 +1,6 @@
 #include "input.h"
 
-bool input_back_special = false;
+bool input_back_special = false; // if the back button does not equal back then its "special"
 
 bool input_noop_init(void)
 {
@@ -31,11 +31,11 @@ int input_char_to_button(int c)
     case BUTTON_CENTER:
         return BUTTON_CENTER;
     case BUTTON_BACK:
-        return input_back_special ? BUTTON_BACKSPACE : BUTTON_BACK;
+        return BUTTON_BACK;
     case BUTTON_START:
         return BUTTON_START;
-    case PICOWARE_KEYCODE_BACKSPACE:
-        return BUTTON_BACK;
+    case PICOWARE_KEYCODE_BACKSPACE: // <-BACK on PicoCalc
+        return input_back_special ? BUTTON_BACKSPACE : BUTTON_BACK;
     case PICOWARE_KEYCODE_TAB:
         return BUTTON_TAB;
     case PICOWARE_KEYCODE_ENTER:

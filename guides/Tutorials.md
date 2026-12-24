@@ -3,6 +3,7 @@
 Here are some tutorials and reviews to help you get started with Picoware:
 
 ## Reviews/Application Walkthroughs
+- Your Cardputer ADV Can Do WAY More Than You Think: https://youtu.be/Bntriy5yGuI
 - Flipper Zero, Cardputer-ADV & PicoCalc's NEW Update is HERE: Picoware 2.3.0!: https://www.youtube.com/watch?v=Y2zukTH5JVs
 - I Compared the Cardputer ADV and PicoCalc (Here's What I Found): https://youtu.be/hwvlXrUhRcU
 - How JBlanked Connects Flipper Zero, Cardputer, and PicoCalc to Local AI with ZimaBoard 2: https://shop.zimaspace.com/blogs/zima-campaign-hub/jblanked-local-ai-flipper-zero-cardputer-picocalc-zimaboard-2

@@ -5,7 +5,6 @@ from random import randint
 from time import ticks_diff, ticks_ms, sleep_ms
 from gc import collect
 
-import micropython
 from micropython import const
 from picoware.engine.engine import GameEngine
 from picoware.engine.entity import (
@@ -35,6 +34,7 @@ from .assets import (
     LOADING_LOGO,
     LOADING_LOGO_COMPACT,
 )
+from .palette import mix_color as __mix_color
 from .sprites import SpriteCache
 from .sound import SoundEffects
 
@@ -165,6 +165,8 @@ class _State:
         "renderer",
         "round",
         "scores",
+        "short",
+        "sky_top",
         "season",
         "sky",
         "spawn_buildings",
@@ -182,7 +184,7 @@ class _State:
     )
 
     def __init__(
-        self, draw, width, height, compact, font, scale, gorilla_scale, baseline
+        self, draw, width, height, compact, font, scale, gorilla_scale
     ):
         self.ai_best = (1e12, 50, 80)
         self.ai_index = 0
@@ -198,7 +200,13 @@ class _State:
         self.banana_path = []
         self.banana_x = -32.0
         self.banana_y = -32.0
-        self.baseline = baseline
+        # Keep a playable skyline between the two HUD bars on short color LCDs.
+        footer = max(64, font * 6 + 12)
+        self.short = not compact and height - 39 - footer < 96
+        self.sky_top = font + 4 if self.short else 39
+        if self.short:
+            footer = self.sky_top + 3
+        self.baseline = height - (font + 3 if compact else footer)
         self.buildings = []
         self.city_seed = 0
         self.cloud_offset = 0.0
@@ -243,7 +251,7 @@ class _State:
         self.turn = 0
         self.width = width
         self.wind = 0
-        self.renderer = SpriteCache(draw)
+        self.renderer = SpriteCache(draw, self.short and scale == 1)
         self.ai_search = None
         self.steps = 1
         self.last_frame = ticks_ms()
@@ -553,8 +561,8 @@ def __create_scene(view_manager):
     font = int(draw.font_size.y)
     scale = 1 if compact else max(1, min(width // 150, height // 120))
     gorilla_scale = 1 if compact else max(1, scale * 0.75)
-    baseline = height - (font + 3 if compact else max(64, font * 6 + 12))
-    _state = _State(draw, width, height, compact, font, scale, gorilla_scale, baseline)
+    _state = _State(draw, width, height, compact, font, scale, gorilla_scale)
+    baseline = _state.baseline
     _game = Game("Gorillas", Vector(width, height), draw, WHITE, INK)
     _level = Level("Sunset city", Vector(width, height), _game, None, None)
     # Scenery is drawn after engine updates; avoid a duplicate clear/swap.
@@ -669,6 +677,23 @@ def __direction(player):
     return 1 if player == _state.left_player else -1
 
 
+def __building_sign(index, draw):
+    """Reserve room for the player number before drawing or blinking a sign."""
+    if index not in (1, 5) or _state.compact:
+        return None
+    terrain = _state.terrain[index]
+    x, y, w, h = terrain[:4]
+    font = _state.font_height
+    if index in _state.spawn_buildings and h < 22 + 2 * font:
+        return None
+    if not __intact_rectangle(terrain, x + 2, y + 11, w - 4, font + 6):
+        return None
+    label = "BANANA" if index == 1 else "ARCADE"
+    if draw.len(label) + 8 > w:
+        label = "BN" if index == 1 else "AR"
+    return label if draw.len(label) + 6 <= w else None
+
+
 def __draw_building(entity, draw, game):
     """Shaded facades, glowing windows, rooftop props, and painted decals."""
     draw = _state.renderer
@@ -722,12 +747,8 @@ def __draw_building(entity, draw, game):
         draw.box(x + w // 2, y - 18, 1, 16, rim)
         draw.box(x + w // 2 - 6, y - 14, 13, 1, rim)
         draw.box(x + w // 2 - 3, y - 18, 7, 1, rim)
-    if index in (1, 5) and __intact_rectangle(
-        _state.terrain[index], x + 2, y + 11, w - 4, _state.font_height + 6
-    ):
-        label = "BANANA" if index == 1 else "ARCADE"
-        if draw.len(label) + 6 > w:
-            label = "BN" if index == 1 else "AR"
+    label = __building_sign(index, draw)
+    if label:
         sign_w = min(w - 4, draw.len(label) + 4)
         draw.box(x + 2, y + 11, sign_w, _state.font_height + 6, INK)
         neon = TEAL if index == 1 else CORAL
@@ -735,16 +756,16 @@ def __draw_building(entity, draw, game):
             neon = SLATE
         draw.box(x + 2, y + 11, sign_w, 1, neon)
         draw.text(x + 4, y + 14, label, neon)
-    if index in _state.spawn_buildings and __intact_rectangle(
-        _state.terrain[index], x + 5, y + h - 13, 12, 8
-    ):
+    if index in _state.spawn_buildings:
         player = _state.spawn_buildings.index(index)
-        draw.text(
-            x + 5,
-            y + h - 13,
-            "01" if player == 0 else "02",
-            TEAL if player == 0 else CORAL,
-        )
+        label = "01" if player == 0 else "02"
+        size = draw.len(label)
+        left, top = x + (w - size) // 2, y + h - _state.font_height - 3
+        if size <= w and __intact_rectangle(
+            _state.terrain[index], left, top, size, _state.font_height
+        ):
+            draw.box(left, top, size, _state.font_height, INK)
+            draw.text(left, top, label, TEAL if player == 0 else CORAL)
     __draw_decals(draw, index)
     draw.set_terrain_clip(None, 1)
     draw.end_capture(key, cached)
@@ -770,7 +791,9 @@ def __draw_building_lights(index, draw):
     wx, wy = x + 4 + step, y + 5 + step + 3
     draw.set_terrain_clip(_state.terrain[index], _state.terrain_unit)
     window, neon_tiles = [], []
-    if wx < x + w - 5 and wy < y + h - 3:
+    label = __building_sign(index, draw)
+    numbered = not compact and index in _state.spawn_buildings
+    if not label and not numbered and wx < x + w - 5 and wy < y + h - 3:
         ww, wh = (1, 1) if compact else (max(2, step // 3), 4)
         for state, color in enumerate(
             (0, 0) if compact else ((rim if _state.day_time == 1 else GOLD), shadow)
@@ -778,14 +801,7 @@ def __draw_building_lights(index, draw):
             tile = draw.capture(wx, wy, ww, wh, ("window", index, state))
             draw.box(wx, wy, ww, wh, color)
             window.append(tile)
-    if (
-        not compact
-        and index == 5
-        and __intact_rectangle(
-            _state.terrain[index], x + 2, y + 11, w - 4, _state.font_height + 6
-        )
-    ):
-        label = "ARCADE" if draw.len("ARCADE") + 6 <= w else "AR"
+    if label and index == 5:
         for state, color in enumerate((CORAL, SLATE)):
             tile = draw.capture(
                 x + 2,
@@ -1052,6 +1068,8 @@ def __draw_hud(entity, draw, game):
             draw.box(0, height - font - 2, width, font + 2, 0)
             __center_text(draw, __score_text(), height - font - 1, WHITE)
             draw.end_layer()
+    elif _state.short:
+        __draw_short_hud(draw, accent)
     else:
         __draw_hud_static(draw)
         __draw_hud_fields(draw)
@@ -1072,6 +1090,35 @@ def __draw_hud(entity, draw, game):
         )
         draw.end_layer()
     draw.present()
+
+
+def __draw_short_hud(draw, accent):
+    """Keep scores and shot settings in one row each, outside the skyline."""
+    s = _state
+    revision = (s.turn, s.phase, s.angle, s.power, s.wind, s.left_player,
+                s.players, tuple(s.scores))
+    if not draw.layer("hud", revision):
+        return
+    names = ("P1", "CPU" if s.players == 1 else "P2")
+    draw.box(0, 0, s.width, s.sky_top, INK)
+    for player in (0, 1):
+        label = "{} {}/3".format(names[player], s.scores[player])
+        x = 4 if player == s.left_player else s.width - draw.len(label) - 4
+        draw.text(x, 2, label, TEAL if player == 0 else CORAL)
+    if s.phase != PHASE_GAME_OVER:
+        action = "AIM" if s.phase == PHASE_AIMING else "FIRE"
+        __center_text(draw, names[s.turn] + " " + action, 2, CREAM)
+    y = s.baseline + 3
+    draw.box(0, y, s.width, s.height - y, INK)
+    if draw.len("ANGLE 85  POWER 100  WIND +5") <= s.width:
+        angle, power, wind = "ANGLE ", "POWER ", "WIND "
+    else:
+        angle, power, wind = "A ", "P ", "W "
+    draw.text(4, y + 2, angle + str(s.angle), CREAM)
+    __center_text(draw, power + str(s.power), y + 2, accent)
+    label = wind + ("{:+d}".format(s.wind) if s.wind else "0")
+    draw.text(s.width - draw.len(label) - 4, y + 2, label, CREAM)
+    draw.end_layer()
 
 
 def __draw_hud_fields(draw):
@@ -1124,6 +1171,8 @@ def __draw_hud_fields(draw):
             if cpu
             else "U/D AIM   L/R POWER   OK FIRE   BACK MENU"
         )
+        if draw.len(footer) > width:
+            footer = "CPU AIMING" if cpu else "U/D AIM  L/R POWER  OK FIRE"
         __center_text(draw, footer, height - font - 4, SLATE)
         draw.end_layer()
 
@@ -1155,6 +1204,14 @@ def __draw_hud_static(draw):
         draw.end_layer()
 
 
+def __short_menu_box():
+    """Use the same panel bounds for drawing and hiding the city behind it."""
+    width, height, font = _state.width, _state.height, _state.font_height
+    left = max(4, (width - max(160, _state.renderer.len("AUDIO: FX + MUSIC") + 24)) // 2)
+    top = max(0, (height - 28 - 5 * (font + 6)) // 2)
+    return (left, top, width - left, height - top)
+
+
 def __draw_menu(draw):
     """Main menu over the animated city, fitted to color and monochrome screens."""
     width, height = _state.width, _state.height
@@ -1175,6 +1232,18 @@ def __draw_menu(draw):
                 "L/R OR OK AUDIO" if selected == MENU_AUDIO else "U/D SELECT  OK PLAY"
             )
             __center_text(draw, hint, height - font - 1, WHITE)
+        return
+    if _state.short:
+        left, top, right, bottom = __short_menu_box()
+        draw.box(left, top, right - left, bottom - top, INK)
+        draw.box(left, top, right - left, 2, TEAL)
+        __art(draw, TITLE_ART, (width - 94) // 2, top + 6, 2, {"#": CREAM})
+        __center_text(draw, "FIRST TO 3 WINS", top + 24, GOLD)
+        for index, label in enumerate(options):
+            y = top + 24 + (index + 1) * (font + 6)
+            if index == selected:
+                draw.box(left + 6, y - 2, right - left - 12, font + 4, TEAL)
+            __center_text(draw, label, y, INK if index == selected else CREAM)
         return
     title_scale = 3 if width >= 250 else 2
     __art(
@@ -1295,14 +1364,15 @@ def __draw_sky(entity, draw, game):
                 __art(draw, CLOUD_ART, x, 12 + cloud * 8, 1, {"h": WHITE, "s": 0})
                 draw.end_layer()
         return
-    sky_top = 39
-    band_h = max(1, (baseline - sky_top) // len(SKY) + 1)
+    sky_top = _state.sky_top
+    band_h = (baseline - sky_top + len(SKY) - 1) // len(SKY)
     key = ("sky", _state.day_time)
     cached = draw.terrain.get(key)
     if cached is None:
-        cached = draw.capture(0, sky_top, width, band_h * len(SKY), "sky_surface")
+        cached = draw.capture(0, sky_top, width, baseline - sky_top, "sky_surface")
         for index, color in enumerate(_state.sky):
-            draw.box(0, sky_top + index * band_h, width, band_h, color)
+            y = sky_top + index * band_h
+            draw.box(0, y, width, min(band_h, baseline - y), color)
         draw.end_capture(key, cached)
     else:
         draw.blit(cached)
@@ -1485,17 +1555,20 @@ def __launch_position():
     )
 
 
-@micropython.native
-def __mix_color(first, second, amount):
-    """Blend RGB565 palette entries once when the match starts."""
-    red = (
-        ((first >> 11) & 31) * (256 - amount) + ((second >> 11) & 31) * amount
-    ) // 256
-    green = (
-        ((first >> 5) & 63) * (256 - amount) + ((second >> 5) & 63) * amount
-    ) // 256
-    blue = ((first & 31) * (256 - amount) + (second & 31) * amount) // 256
-    return (red << 11) | (green << 5) | blue
+class _BuildingCells:
+    """Store four 2-bit materials per byte on short displays with small heaps."""
+
+    def __init__(self, count):
+        # 01 in each pair marks intact masonry.
+        self.data = bytearray(b"\x55" * ((count + 3) // 4))
+
+    def __getitem__(self, index):
+        return (self.data[index >> 2] >> ((index & 3) * 2)) & 3
+
+    def __setitem__(self, index, value):
+        offset = index >> 2
+        shift = (index & 3) * 2
+        self.data[offset] = (self.data[offset] & ~(3 << shift)) | (value << shift)
 
 
 def __randomize_city():
@@ -1525,6 +1598,9 @@ def __randomize_city():
     old_heights = tuple(t[3] for t in _state.terrain[:count])
     _state.terrain_columns = ()
     _state.terrain.clear()
+    packed = _state.short and _state.renderer.immediate
+    if packed and old_heights:
+        collect()
     x = margin
     for index, building in enumerate(_state.buildings):
         endpoint = index in _state.spawn_buildings
@@ -1541,7 +1617,7 @@ def __randomize_city():
         w, y = widths[index], baseline - height
         building.position, building.size = Vector(x, y), Vector(w, height)
         cols, rows = (w + unit - 1) // unit, (height + unit - 1) // unit
-        cells = bytearray(b"\x01" * (cols * rows))
+        cells = _BuildingCells(cols * rows) if packed else bytearray(b"\x01" * (cols * rows))
         _state.terrain.append((x, y, w, height, cols, rows, cells))
         x += w + gap
     _state.obstacle_hosts.clear()
@@ -1768,13 +1844,15 @@ def __ui_boxes():
     if phase == PHASE_MENU:
         if compact:
             return ((0, 0, width, height),)
+        if _state.short:
+            return (__short_menu_box(),)
         panel_w, panel_h = min(width - 28, 270), max(122, font * 8 + 16)
         left, top = (width - panel_w) // 2, max(100, (height - panel_h) // 2)
         if top + panel_h > height:
             top = height - panel_h
         return ((left, top, left + panel_w, top + panel_h),)
     boxes = (
-        (0, 0, width, font + 3 if compact else 39),
+        (0, 0, width, font + 3 if compact else _state.sky_top),
         (0, height - font - 2 if compact else _state.baseline + 3, width, height),
     )
     if phase == PHASE_GAME_OVER:

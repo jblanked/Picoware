@@ -1,6 +1,7 @@
 """Settings - Configure device settings."""
 
 from micropython import const
+from picoware.system.decorator import storage_required
 
 # states
 STATE_ANTHROPIC_API_KEY = const(0)  # keyboard input for Anthropic API key
@@ -952,7 +953,7 @@ def __back_to_time_menu() -> None:
 
     __open_time_menu()
 
-
+@storage_required
 def start(view_manager) -> bool:
     """Start the app and build the settings menu.
 
@@ -962,10 +963,6 @@ def start(view_manager) -> bool:
     Returns:
         bool: True if the app started, False if no SD card is present.
     """
-    if not view_manager.has_sd_card:
-        print("Settings app requires an SD card")
-        return False
-
     from picoware.gui.menu import Menu
     from picoware.system.settings import Settings
 
@@ -1352,8 +1349,6 @@ def stop(view_manager) -> None:
     Args:
         view_manager (ViewManager): The view manager instance for display and storage access.
     """
-    from gc import collect
-
     global _settings, _menu, _toggle, _choice, _time_menu, _date_picker, _server_menu, _mcp_servers_menu
 
     if _settings is not None:
@@ -1402,4 +1397,4 @@ def stop(view_manager) -> None:
                 sys.hard_reset()
 
     view_manager.keyboard.reset()
-    collect()
+    view_manager.collect()

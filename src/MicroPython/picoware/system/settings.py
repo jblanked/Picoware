@@ -30,6 +30,7 @@ class Settings:
             "jblanked_api_key": "",
             "lcd_mode": 1 if BOARD_ID == BOARD_PICOCALC_ESP32_P4 else 0,
             "local_url": "http://127.0.0.1:8080/v1/chat/completions",
+            "low_power_mode_timeout": 30000,  # 30 seconds in milliseconds
             "lvgl_mode": False,
             "mcp_servers": [],
             "onscreen_keyboard": BOARD_HAS_KEYBOARD == 0,
@@ -56,6 +57,7 @@ class Settings:
                 "lcd_mode": 1 if BOARD_ID == BOARD_PICOCALC_ESP32_P4 else 0,
                 "local_api_key": "",
                 "local_url": "http://127.0.0.1:8080/v1/chat/completions",
+                "low_power_mode_timeout": 30000,
                 "lvgl_mode": bool(self.__fetch_setting("picoware/settings/lvgl_mode.json", "lvgl_mode", False)),
                 "mcp_servers": [],
                 "onscreen_keyboard": bool(self.__fetch_setting("picoware/settings/onscreen_keyboard.json", "onscreen_keyboard", BOARD_HAS_KEYBOARD == 0)),
@@ -227,6 +229,21 @@ class Settings:
             value (str): The local URL to set.
         """
         self._settings["local_url"] = value
+        self.__save_settings()
+
+    @property
+    def low_power_mode_timeout(self) -> int:
+        """Return the current low power mode timeout in milliseconds."""
+        return int(self._settings.get("low_power_mode_timeout", 30000))
+
+    @low_power_mode_timeout.setter
+    def low_power_mode_timeout(self, value: int):
+        """Set the low power mode timeout.
+
+        Args:
+            value (int): The timeout in milliseconds.
+        """
+        self._settings["low_power_mode_timeout"] = value
         self.__save_settings()
 
     @property

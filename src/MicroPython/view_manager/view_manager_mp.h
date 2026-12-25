@@ -34,6 +34,7 @@ extern "C"
         mp_obj_t _draw;
         uint16_t _foreground_color;
         uint32_t _input_time;
+        uint32_t _input_timeout;
         mp_obj_t _input_manager;
         mp_obj_t _keyboard;
         mp_obj_t _log;
@@ -64,6 +65,7 @@ extern "C"
     mp_obj_t view_manager_mp_set_foreground_color(mp_obj_t self_in, mp_obj_t color);
     mp_obj_t view_manager_mp_set_current_view(mp_obj_t self_in, mp_obj_t view);
     mp_obj_t view_manager_mp_set_input_manager(mp_obj_t self_in, mp_obj_t input_manager);
+    mp_obj_t view_manager_mp_set_input_timeout(mp_obj_t self_in, mp_obj_t timeout);
     mp_obj_t view_manager_mp_set_keyboard(mp_obj_t self_in, mp_obj_t keyboard);
     mp_obj_t view_manager_mp_set_log(mp_obj_t self_in, mp_obj_t log);
     mp_obj_t view_manager_mp_set_low_power_mode_allowed(mp_obj_t self_in, mp_obj_t allowed);

@@ -13,6 +13,7 @@ STATE_JBLANKED_API_KEY = const(6)  # keyboard input for jblanked API key
 STATE_LCD_MODE = const(19)  # choice (select LCD mode: PSRAM or HEAP)
 STATE_LOCAL_API_KEY = const(7)  # keyboard input for local API key
 STATE_LOCAL_URL = const(8)  # keyboard input for Local URL
+STATE_LOW_POWER_MODE_TIMEOUT = const(20)  # keyboard input for low power mode timeout
 STATE_LVGL_MODE = const(17)  # toggle (use LVGL or not)
 STATE_MCP_SERVERS = const(9)  # menu for MCP servers list
 STATE_ONSCREEN_KEYBOARD = const(10)  # toggle (show/hide)
@@ -44,6 +45,7 @@ _MODE_LOCAL_API_KEY_KEYBOARD = const(15)
 _MODE_MCP_SERVER_ENDPOINT_KEYBOARD = const(16)
 _MODE_MCP_API_KEY_KEYBOARD = const(17)
 _MODE_MCP_SERVERS_MENU = const(18)
+_MODE_LOW_POWER_MODE_TIMEOUT_KEYBOARD = const(19)
 
 
 _settings = None
@@ -68,6 +70,7 @@ _local_url_save_requested = False
 _xai_save_requested = False
 _jblanked_save_requested = False
 _local_api_key_save_requested = False
+_low_power_mode_timeout_save_requested = False
 _mcp_server_endpoint_save_requested = False
 _mcp_api_key_save_requested = False
 _mcp_server_index = 0
@@ -146,6 +149,7 @@ def __config() -> tuple:
         ("USB Stream", "usb_stream", False),
         ("Use LVGL", "lvgl_mode", False),
         ("xAI API Key", "xai_api_key", ""),
+        ("Low Power Mode Timeout", "low_power_mode_timeout", 30000),
     )
 
 
@@ -751,6 +755,31 @@ def __local_api_key_save_callback(result: str) -> None:
     _local_api_key_save_requested = True
 
 
+def __open_low_power_mode_timeout_keyboard() -> None:
+    """Open the keyboard for entering the low power mode timeout."""
+    global _mode, _low_power_mode_timeout_save_requested
+
+    keyboard = _view_manager.keyboard
+    keyboard.reset()
+    keyboard.title = "Low Power Mode Timeout"
+    keyboard.response = str(_settings.low_power_mode_timeout)
+    keyboard.set_save_callback(__low_power_mode_timeout_save_callback)
+    _view_manager.reset_input()
+    keyboard.run(force=True)
+    _low_power_mode_timeout_save_requested = False
+    _mode = _MODE_LOW_POWER_MODE_TIMEOUT_KEYBOARD
+
+
+def __low_power_mode_timeout_save_callback(result: str) -> None:
+    """Callback triggered when the low power mode timeout keyboard is saved.
+
+    Args:
+        result (str): The saved keyboard value.
+    """
+    global _low_power_mode_timeout_save_requested
+    _low_power_mode_timeout_save_requested = True
+
+
 def __open_mcp_server_endpoint_keyboard() -> None:
     """Open the keyboard for adding an MCP server endpoint."""
     global _mode, _mcp_server_endpoint_save_requested
@@ -940,7 +969,7 @@ def start(view_manager) -> bool:
     from picoware.gui.menu import Menu
     from picoware.system.settings import Settings
 
-    global _settings, _menu, _view_manager, _mode, _time_menu, _date_picker, _server_menu, _mcp_servers_menu, _gmt_save_requested, _server_save_requested, _server_keyboard_field, _openai_save_requested, _deepseek_save_requested, _anthropic_save_requested, _gemini_save_requested, _xai_save_requested, _jblanked_save_requested, _local_api_key_save_requested, _mcp_server_endpoint_save_requested, _mcp_api_key_save_requested
+    global _settings, _menu, _view_manager, _mode, _time_menu, _date_picker, _server_menu, _mcp_servers_menu, _gmt_save_requested, _server_save_requested, _server_keyboard_field, _openai_save_requested, _deepseek_save_requested, _anthropic_save_requested, _gemini_save_requested, _xai_save_requested, _jblanked_save_requested, _local_api_key_save_requested, _low_power_mode_timeout_save_requested, _mcp_server_endpoint_save_requested, _mcp_api_key_save_requested
 
     _view_manager = view_manager
     _mode = _MODE_MENU
@@ -954,6 +983,7 @@ def start(view_manager) -> bool:
     _xai_save_requested = False
     _jblanked_save_requested = False
     _local_api_key_save_requested = False
+    _low_power_mode_timeout_save_requested = False
     _mcp_server_endpoint_save_requested = False
     _mcp_api_key_save_requested = False
 
@@ -1054,6 +1084,8 @@ def run(view_manager) -> None:
                 __open_jblanked_keyboard()
             elif selected == "Local API Key":
                 __open_local_api_key_keyboard()
+            elif selected == "Low Power Mode Timeout":
+                __open_low_power_mode_timeout_keyboard()
             elif selected == "MCP Servers":
                 __open_mcp_servers_menu()
             else:
@@ -1211,6 +1243,23 @@ def run(view_manager) -> None:
         if _local_api_key_save_requested:
             _local_api_key_save_requested = False
             _settings.local_api_key = view_manager.keyboard.response or ""
+            view_manager.keyboard.reset()
+            __back_to_menu()
+        elif not view_manager.keyboard.run():
+            view_manager.keyboard.reset()
+            __back_to_menu()
+
+    elif _mode == _MODE_LOW_POWER_MODE_TIMEOUT_KEYBOARD:
+        global _low_power_mode_timeout_save_requested
+        if _low_power_mode_timeout_save_requested:
+            _low_power_mode_timeout_save_requested = False
+            try:
+                timeout = int(view_manager.keyboard.response or "")
+            except (ValueError, TypeError):
+                timeout = 30000
+            if timeout > 0:
+                _settings.low_power_mode_timeout = timeout
+                _view_manager.input_timeout = timeout
             view_manager.keyboard.reset()
             __back_to_menu()
         elif not view_manager.keyboard.run():

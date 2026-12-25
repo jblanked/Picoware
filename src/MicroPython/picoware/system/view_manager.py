@@ -43,6 +43,7 @@ class ViewManager(view_manager.ViewManager):
 
         settings = Settings(self._storage)
         self._gmt_offset = settings.gmt_offset
+        self._input_timeout = settings.low_power_mode_timeout
 
         # dark mode
         if not settings.dark_mode:
@@ -166,6 +167,8 @@ class ViewManager(view_manager.ViewManager):
             self.set_foreground_color(value)
         elif name in ("_input_manager", "input_manager"):
             self.set_input_manager(value)
+        elif name in ("_input_timeout", "input_timeout"):
+            self.set_input_timeout(value)
         elif name in ("_keyboard", "keyboard"):
             self.set_keyboard(value)
         elif name in ("_log", "log"):

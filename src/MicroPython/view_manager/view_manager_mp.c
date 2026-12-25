@@ -49,6 +49,7 @@ mp_obj_t view_manager_mp_make_new(const mp_obj_type_t *type, size_t n_args, size
     self->_draw = mp_const_none;
     self->_input_manager = mp_const_none;
     self->_input_time = 0;
+    self->_input_timeout = 30000;
     self->_keyboard = mp_const_none;
     self->_log = mp_const_none;
     self->_low_power_mode = false;
@@ -351,6 +352,15 @@ mp_obj_t view_manager_mp_set_input_manager(mp_obj_t self_in, mp_obj_t input_mana
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(view_manager_mp_set_input_manager_obj, view_manager_mp_set_input_manager);
+
+mp_obj_t view_manager_mp_set_input_timeout(mp_obj_t self_in, mp_obj_t timeout)
+{
+    view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    if (self)
+        self->_input_timeout = mp_obj_get_int(timeout);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(view_manager_mp_set_input_timeout_obj, view_manager_mp_set_input_timeout);
 
 mp_obj_t view_manager_mp_set_keyboard(mp_obj_t self_in, mp_obj_t keyboard)
 {
@@ -801,7 +811,7 @@ mp_obj_t view_manager_mp_run(mp_obj_t self_in)
         self->_button = -1;
         input_mp_was_capitalized = false;
     }
-    else if (self->low_power_mode_allowed && !self->_low_power_mode && self->_input_time != 0 && mp_hal_ticks_ms() - self->_input_time > 30000)
+    else if (self->low_power_mode_allowed && !self->_low_power_mode && self->_input_time != 0 && mp_hal_ticks_ms() - self->_input_time > self->_input_timeout)
     {
         mp_obj_t low_power_method = mp_load_attr(self->python_self, MP_QSTR_low_power_mode);
         mp_call_function_n_kw(low_power_method, 1, 0, (mp_obj_t[]){mp_const_true});
@@ -880,6 +890,7 @@ static const mp_rom_map_elem_t view_manager_mp_locals_dict_table[] = {
     {MP_ROM_QSTR(MP_QSTR_set_draw), MP_ROM_PTR(&view_manager_mp_set_draw_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_foreground_color), MP_ROM_PTR(&view_manager_mp_set_foreground_color_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_input_manager), MP_ROM_PTR(&view_manager_mp_set_input_manager_obj)},
+    {MP_ROM_QSTR(MP_QSTR_set_input_timeout), MP_ROM_PTR(&view_manager_mp_set_input_timeout_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_keyboard), MP_ROM_PTR(&view_manager_mp_set_keyboard_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_log), MP_ROM_PTR(&view_manager_mp_set_log_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_low_power_mode_allowed), MP_ROM_PTR(&view_manager_mp_set_low_power_mode_allowed_obj)},

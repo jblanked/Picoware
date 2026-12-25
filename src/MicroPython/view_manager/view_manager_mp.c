@@ -530,6 +530,7 @@ mp_obj_t view_manager_mp_back(size_t n_args, const mp_obj_t *args)
             }
             if (should_clear)
                 view_manager_mp_clear(args[0]);
+            gc_collect();
         }
 
         // pop from stack and set as current view
@@ -712,6 +713,7 @@ mp_obj_t view_manager_mp_remove(mp_obj_t self_in, mp_obj_t view_name)
                     mp_call_function_n_kw(self->_current_view->stop, 1, 0, (mp_obj_t[]){self->python_self});
                 self->_current_view = NULL;
                 view_manager_mp_clear(self_in);
+                gc_collect();
             }
 
             // delete the view and shift array
@@ -869,6 +871,7 @@ mp_obj_t view_manager_mp_switch_to(size_t n_args, const mp_obj_t *args)
         if (is_valid_func(self->_current_view->stop))
             mp_call_function_n_kw(self->_current_view->stop, 1, 0, (mp_obj_t[]){self->python_self != mp_const_none ? self->python_self : args[0]});
         view_manager_mp_clear(args[0]);
+        gc_collect();
     }
 
     self->_current_view = view;

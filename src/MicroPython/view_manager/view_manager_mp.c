@@ -482,6 +482,16 @@ mp_obj_t view_manager_mp_set_view_stack(mp_obj_t self_in, mp_obj_t view_stack)
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(view_manager_mp_set_view_stack_obj, view_manager_mp_set_view_stack);
 
+static view_mp_obj_t *find_view(view_manager_mp_obj_t *self, const char *name)
+{
+    for (size_t i = 0; i < self->_view_count; i++)
+    {
+        if (self->views[i] && strcmp(self->views[i]->name, name) == 0)
+            return self->views[i];
+    }
+    return NULL;
+}
+
 mp_obj_t view_manager_mp_add(size_t n_args, const mp_obj_t *args)
 {
     // arguments: self, view, switch_to (bool - optional)
@@ -489,11 +499,14 @@ mp_obj_t view_manager_mp_add(size_t n_args, const mp_obj_t *args)
     if (!self || n_args < 2 || n_args > 3 || self->_view_count >= VIEW_MANAGER_MAX_VIEWS)
         return mp_const_false;
     view_mp_obj_t *view_to_add_native = get_view_mp(args[1]);
-    if (!view_to_add_native)
+    bool switch_now = n_args == 3 && mp_obj_is_true(args[2]);
+    if (!view_to_add_native || find_view(self, view_to_add_native->name))
+        return mp_const_false;
+    if (switch_now && self->_current_view && self->_stack_depth >= VIEW_MANAGER_MAX_STACK)
         return mp_const_false;
     self->views[self->_view_count] = view_to_add_native;
     self->_view_count++;
-    if (n_args == 3 && mp_obj_is_true(args[2]))
+    if (switch_now)
     {
         // call switch_to method with the view's name
         mp_obj_t switch_to_args[2] = {args[0], mp_obj_new_str(view_to_add_native->name, strlen(view_to_add_native->name))};
@@ -503,16 +516,38 @@ mp_obj_t view_manager_mp_add(size_t n_args, const mp_obj_t *args)
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(view_manager_mp_add_obj, 2, 3, view_manager_mp_add);
 
-static void stop_current_view(mp_obj_t self_in)
+static bool stop_current_view(mp_obj_t self_in)
 {
     view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
     view_mp_obj_t *view = self->_current_view;
-    if (!view || self->_view_stopped)
-        return;
+    // A caller can manually start a view restored with should_start=False.
+    if (!view || (self->_view_stopped && !view->active))
+        return true;
 
+    // Mark it stopped before calling Python, which can navigate again.
     self->_view_stopped = true;
+    view->active = false;
     if (is_valid_func(view->stop))
         mp_call_function_1(view->stop, self->python_self != mp_const_none ? self->python_self : self_in);
+    return self->_current_view == view && self->_view_stopped;
+}
+
+// A redirect during start owns the new destination, even if start returns false.
+static bool start_current_view(mp_obj_t self_in)
+{
+    view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    view_mp_obj_t *view = self->_current_view;
+    self->_view_stopped = false;
+    if (!view || !is_valid_func(view->start))
+        return true;
+    mp_obj_t manager = self->python_self != mp_const_none ? self->python_self : self_in;
+    mp_obj_t started = mp_call_function_1(view->start, manager);
+    if (self->_current_view != view)
+    {
+        view->active = false;
+        return true;
+    }
+    return mp_obj_is_true(started);
 }
 
 // A view may appear more than once in history. Only release its registry
@@ -540,20 +575,21 @@ static void release_unused_view(view_manager_mp_obj_t *self, view_mp_obj_t *view
 // Back requires a history entry. Failed starts also use this path to
 // release the failed view when there is no parent to restore.
 static void restore_previous_view(mp_obj_t self_in, bool remove_current_view,
-                                  bool should_clear, bool should_start)
+                                  bool should_clear, bool should_start, view_mp_obj_t *fallback)
 {
     view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
     while (true)
     {
         view_mp_obj_t *leaving = self->_current_view;
-        stop_current_view(self_in);
-        if (self->_current_view != leaving)
+        if (!stop_current_view(self_in))
             return; // A callback already navigated.
         if (leaving && should_clear)
             view_manager_mp_clear(self_in);
 
-        self->_current_view = NULL;
-        if (self->_stack_depth)
+        // An unsuccessful replacement (push_view=False) has no entry to pop.
+        self->_current_view = fallback && find_view(self, fallback->name) == fallback ? fallback : NULL;
+        fallback = NULL;
+        if (!self->_current_view && self->_stack_depth)
         {
             self->_current_view = self->view_stack[--self->_stack_depth];
             self->view_stack[self->_stack_depth] = NULL;
@@ -564,12 +600,7 @@ static void restore_previous_view(mp_obj_t self_in, bool remove_current_view,
         if (leaving)
             gc_collect();
 
-        view_mp_obj_t *destination = self->_current_view;
-        if (!destination || !should_start || !is_valid_func(destination->start))
-            return;
-        mp_obj_t manager = self->python_self != mp_const_none ? self->python_self : self_in;
-        mp_obj_t started = mp_call_function_1(destination->start, manager);
-        if (mp_obj_is_true(started) || self->_current_view != destination)
+        if (!should_start || start_current_view(self_in))
             return;
 
         // Discard the failed destination before trying its parent, even
@@ -591,7 +622,7 @@ mp_obj_t view_manager_mp_back(size_t n_args, const mp_obj_t *args, mp_map_t *kw_
     view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
     if (self->_stack_depth)
         restore_previous_view(args[0], values[ARG_remove_current_view].u_bool,
-                              values[ARG_should_clear].u_bool, values[ARG_should_start].u_bool);
+                              values[ARG_should_clear].u_bool, values[ARG_should_start].u_bool, NULL);
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_KW(view_manager_mp_back_obj, 1, view_manager_mp_back);
@@ -643,21 +674,8 @@ static MP_DEFINE_CONST_FUN_OBJ_1(view_manager_mp_collect_obj, view_manager_mp_co
 mp_obj_t view_manager_mp_get_view(mp_obj_t self_in, mp_obj_t view_name)
 {
     view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
-    if (self)
-    {
-        const char *view_name_str = mp_obj_str_get_str(view_name);
-        for (size_t i = 0; i < VIEW_MANAGER_MAX_VIEWS; i++)
-        {
-            view_mp_obj_t *item = self->views[i];
-            if (!item)
-                continue;
-            if (strcmp(item->name, view_name_str) == 0)
-            {
-                return MP_OBJ_FROM_PTR(item);
-            }
-        }
-    }
-    return mp_const_none;
+    view_mp_obj_t *view = self ? find_view(self, mp_obj_str_get_str(view_name)) : NULL;
+    return view ? MP_OBJ_FROM_PTR(view) : mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(view_manager_mp_get_view_obj, view_manager_mp_get_view);
 
@@ -755,11 +773,16 @@ mp_obj_t view_manager_mp_run(mp_obj_t self_in)
     }
     if (self->_button == 80)
     {
-        // home
-        while (self->_stack_depth > 0)
+        // Restore the root once. A redirect from its start creates new history.
+        if (self->_stack_depth && stop_current_view(self_in))
         {
-            bool last = self->_stack_depth == 1;
-            restore_previous_view(self_in, true, last, last);
+            while (self->_stack_depth > 1)
+            {
+                view_mp_obj_t *skipped = self->view_stack[--self->_stack_depth];
+                self->view_stack[self->_stack_depth] = NULL;
+                release_unused_view(self, skipped);
+            }
+            restore_previous_view(self_in, true, true, true, NULL);
         }
     }
     else if (self->_button == 87)
@@ -820,15 +843,7 @@ mp_obj_t view_manager_mp_switch_to(size_t n_args, const mp_obj_t *args)
         return mp_const_none;
 
     const char *view_name = mp_obj_str_get_str(args[1]);
-    view_mp_obj_t *view = NULL;
-    for (size_t i = 0; i < VIEW_MANAGER_MAX_VIEWS; i++)
-    {
-        if (self->views[i] != NULL && strcmp(view_name, self->views[i]->name) == 0)
-        {
-            view = self->views[i];
-            break;
-        }
-    }
+    view_mp_obj_t *view = find_view(self, view_name);
     if (view == NULL)
     {
         char *message = (char *)m_malloc_maybe(128);
@@ -848,28 +863,32 @@ mp_obj_t view_manager_mp_switch_to(size_t n_args, const mp_obj_t *args)
     if (n_args == 4)
         push_view = mp_obj_is_true(args[3]);
 
-    // push current view to stack before switching
-    if (self->_current_view != NULL)
+    view_mp_obj_t *leaving = self->_current_view;
+    if (leaving)
     {
+        if (push_view && !clear_stack && self->_stack_depth >= VIEW_MANAGER_MAX_STACK)
+            return mp_const_none;
+        if (!stop_current_view(args[0]))
+            return mp_const_none;
+
+        // A stop callback can remove or replace the requested destination.
+        if (find_view(self, view_name) != view)
+        {
+            if (!start_current_view(args[0]))
+                restore_previous_view(args[0], true, true, true, NULL);
+            return mp_const_none;
+        }
         if (clear_stack)
             view_manager_mp_clear_stack(args[0]);
-        if (push_view && self->_current_view != NULL && self->_stack_depth < VIEW_MANAGER_MAX_STACK)
-        {
-            self->view_stack[self->_stack_depth++] = self->_current_view;
-        }
-        stop_current_view(args[0]);
+        if (push_view)
+            self->view_stack[self->_stack_depth++] = leaving;
         view_manager_mp_clear(args[0]);
         gc_collect();
     }
 
     self->_current_view = view;
-    self->_view_stopped = false;
-    if (is_valid_func(self->_current_view->start))
-    {
-        mp_obj_t did_start = mp_call_function_n_kw(self->_current_view->start, 1, 0, (mp_obj_t[]){self->python_self != mp_const_none ? self->python_self : args[0]});
-        if (!mp_obj_is_true(did_start) && self->_current_view == view)
-            restore_previous_view(args[0], true, true, true);
-    }
+    if (!start_current_view(args[0]))
+        restore_previous_view(args[0], true, true, true, push_view ? NULL : leaving);
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(view_manager_mp_switch_to_obj, 2, 4, view_manager_mp_switch_to);

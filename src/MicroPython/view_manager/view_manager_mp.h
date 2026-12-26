@@ -28,6 +28,7 @@ extern "C"
     {
         mp_obj_base_t base;
         bool _active;
+        bool _view_stopped; // Back can restore a history entry without starting it.
         uint16_t _background_color;
         int _button;
         view_mp_obj_t *_current_view; // View
@@ -79,7 +80,7 @@ extern "C"
     mp_obj_t view_manager_mp_set_view_stack(mp_obj_t self_in, mp_obj_t view_stack);
 
     mp_obj_t view_manager_mp_add(size_t n_args, const mp_obj_t *args);
-    mp_obj_t view_manager_mp_back(size_t n_args, const mp_obj_t *args);
+    mp_obj_t view_manager_mp_back(size_t n_args, const mp_obj_t *args, mp_map_t *kw_args);
     mp_obj_t view_manager_mp_clear(mp_obj_t self_in);
     mp_obj_t view_manager_mp_clear_stack(mp_obj_t self_in);
     mp_obj_t view_manager_mp_clear_views(mp_obj_t self_in);

@@ -42,6 +42,7 @@ mp_obj_t view_manager_mp_make_new(const mp_obj_type_t *type, size_t n_args, size
     view_manager_mp_obj_t *self = mp_obj_malloc_with_finaliser(view_manager_mp_obj_t, &view_manager_mp_type);
     self->base.type = &view_manager_mp_type;
     self->_active = true;
+    self->_view_stopped = false;
     self->_background_color = 0x0000;
     self->_button = -1;
     self->_foreground_color = 0xFFFF;
@@ -175,7 +176,7 @@ void view_manager_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destinatio
             mp_obj_t list = mp_obj_new_list(VIEW_MANAGER_MAX_VIEWS, NULL);
             for (size_t i = 0; i < VIEW_MANAGER_MAX_VIEWS; i++)
             {
-                mp_obj_list_append(list, self->views[i] ? MP_OBJ_FROM_PTR(self->views[i]) : mp_const_none);
+                mp_obj_list_store(list, MP_OBJ_NEW_SMALL_INT(i), self->views[i] ? MP_OBJ_FROM_PTR(self->views[i]) : mp_const_none);
             }
             destination[0] = list;
             break;
@@ -185,7 +186,7 @@ void view_manager_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destinatio
             mp_obj_t list = mp_obj_new_list(VIEW_MANAGER_MAX_STACK, NULL);
             for (size_t i = 0; i < VIEW_MANAGER_MAX_STACK; i++)
             {
-                mp_obj_list_append(list, self->view_stack[i] ? MP_OBJ_FROM_PTR(self->view_stack[i]) : mp_const_none);
+                mp_obj_list_store(list, MP_OBJ_NEW_SMALL_INT(i), self->view_stack[i] ? MP_OBJ_FROM_PTR(self->view_stack[i]) : mp_const_none);
             }
             destination[0] = list;
             break;
@@ -314,7 +315,10 @@ mp_obj_t view_manager_mp_set_current_view(mp_obj_t self_in, mp_obj_t view)
 {
     view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
     if (self)
+    {
         self->_current_view = get_view_mp(view);
+        self->_view_stopped = false;
+    }
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(view_manager_mp_set_current_view_obj, view_manager_mp_set_current_view);
@@ -499,101 +503,98 @@ mp_obj_t view_manager_mp_add(size_t n_args, const mp_obj_t *args)
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(view_manager_mp_add_obj, 2, 3, view_manager_mp_add);
 
-mp_obj_t view_manager_mp_back(size_t n_args, const mp_obj_t *args)
+static void stop_current_view(mp_obj_t self_in)
 {
-    // Arguments: self, remove_current_view (bool, optional), should_clear (bool, optional), should_start (bool, optional)
-    view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
-    bool remove_current_view = true;
-    bool should_clear = true;
-    bool should_start = true;
-    if (n_args > 1)
-        remove_current_view = mp_obj_is_true(args[1]);
-    if (n_args > 2)
-        should_clear = mp_obj_is_true(args[2]);
-    if (n_args > 3)
-        should_start = mp_obj_is_true(args[3]);
-    if (self->_stack_depth > 0)
+    view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    view_mp_obj_t *view = self->_current_view;
+    if (!view || self->_view_stopped)
+        return;
+
+    self->_view_stopped = true;
+    if (is_valid_func(view->stop))
+        mp_call_function_1(view->stop, self->python_self != mp_const_none ? self->python_self : self_in);
+}
+
+// A view may appear more than once in history. Only release its registry
+// slot once neither the destination nor any earlier entry needs it.
+static void release_unused_view(view_manager_mp_obj_t *self, view_mp_obj_t *view)
+{
+    if (!view || view == self->_current_view)
+        return;
+    for (size_t i = 0; i < self->_stack_depth; i++)
     {
-        view_mp_obj_t *view_to_remove = NULL;
-
-        // mark current view for removal if requested
-        if (self->_current_view != NULL && remove_current_view)
-            view_to_remove = self->_current_view;
-
-        // stop current view if it exists
-        if (self->_current_view != NULL)
-        {
-            if (is_valid_func(self->_current_view->stop))
-            {
-                mp_obj_t call_args[1] = {self->python_self != mp_const_none ? self->python_self : args[0]};
-                mp_call_function_n_kw(self->_current_view->stop, 1, 0, call_args);
-            }
-            if (should_clear)
-                view_manager_mp_clear(args[0]);
-            gc_collect();
-        }
-
-        // pop from stack and set as current view
-        self->_stack_depth--;
-        self->_current_view = self->view_stack[self->_stack_depth];
-        self->view_stack[self->_stack_depth] = NULL;
-
-        // start the previous view if requested
-        if (self->_current_view != NULL && should_start && is_valid_func(self->_current_view->start))
-        {
-            mp_obj_t call_args[1] = {self->python_self != mp_const_none ? self->python_self : args[0]};
-            mp_obj_t is_started = mp_call_function_n_kw(self->_current_view->start, 1, 0, call_args);
-            if (!mp_obj_is_true(is_started))
-            {
-                // If the previous view fails to start, try going back again
-                mp_obj_t c_args[4] = {
-                    args[0],
-                    mp_obj_new_bool(false),
-                    mp_obj_new_bool(should_clear),
-                    mp_obj_new_bool(should_start)};
-                view_manager_mp_back(4, c_args);
-                return mp_const_none;
-            }
-        }
-
-        // remove the view if requested
-        if (view_to_remove != NULL)
-        {
-            // find and remove the view from the views array
-            for (size_t i = 0; i < self->_view_count; i++)
-            {
-                if (self->views[i] == view_to_remove)
-                {
-                    // remove any remaining instances from the stack
-                    for (size_t j = 0; j < self->_stack_depth; j++)
-                    {
-                        if (self->view_stack[j] == view_to_remove)
-                        {
-                            // shift remaining stack entries down
-                            for (size_t k = j; k < self->_stack_depth - 1; k++)
-                            {
-                                self->view_stack[k] = self->view_stack[k + 1];
-                            }
-                            self->_stack_depth--;
-                            j--; // check this index again after shifting
-                        }
-                    }
-
-                    // remove the views array
-                    for (size_t k = i; k < self->_view_count - 1; k++)
-                    {
-                        self->views[k] = self->views[k + 1];
-                    }
-                    self->views[self->_view_count - 1] = NULL;
-                    self->_view_count--;
-                    break;
-                }
-            }
-        }
+        if (self->view_stack[i] == view)
+            return;
     }
+    for (size_t i = 0; i < self->_view_count; i++)
+    {
+        if (self->views[i] != view)
+            continue;
+        for (size_t j = i + 1; j < self->_view_count; j++)
+            self->views[j - 1] = self->views[j];
+        self->views[--self->_view_count] = NULL;
+        return;
+    }
+}
+
+// Back requires a history entry. Failed starts also use this path to
+// release the failed view when there is no parent to restore.
+static void restore_previous_view(mp_obj_t self_in, bool remove_current_view,
+                                  bool should_clear, bool should_start)
+{
+    view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    while (true)
+    {
+        view_mp_obj_t *leaving = self->_current_view;
+        stop_current_view(self_in);
+        if (self->_current_view != leaving)
+            return; // A callback already navigated.
+        if (leaving && should_clear)
+            view_manager_mp_clear(self_in);
+
+        self->_current_view = NULL;
+        if (self->_stack_depth)
+        {
+            self->_current_view = self->view_stack[--self->_stack_depth];
+            self->view_stack[self->_stack_depth] = NULL;
+        }
+        self->_view_stopped = !should_start;
+        if (remove_current_view)
+            release_unused_view(self, leaving);
+        if (leaving)
+            gc_collect();
+
+        view_mp_obj_t *destination = self->_current_view;
+        if (!destination || !should_start || !is_valid_func(destination->start))
+            return;
+        mp_obj_t manager = self->python_self != mp_const_none ? self->python_self : self_in;
+        mp_obj_t started = mp_call_function_1(destination->start, manager);
+        if (mp_obj_is_true(started) || self->_current_view != destination)
+            return;
+
+        // Discard the failed destination before trying its parent, even
+        // when there is no further history to fall back to.
+        remove_current_view = true;
+    }
+}
+
+mp_obj_t view_manager_mp_back(size_t n_args, const mp_obj_t *args, mp_map_t *kw_args)
+{
+    enum { ARG_remove_current_view, ARG_should_clear, ARG_should_start };
+    static const mp_arg_t allowed_args[] = {
+        {MP_QSTR_remove_current_view, MP_ARG_BOOL, {.u_bool = true}},
+        {MP_QSTR_should_clear, MP_ARG_BOOL, {.u_bool = true}},
+        {MP_QSTR_should_start, MP_ARG_BOOL, {.u_bool = true}},
+    };
+    mp_arg_val_t values[MP_ARRAY_SIZE(allowed_args)];
+    mp_arg_parse_all(n_args - 1, args + 1, kw_args, MP_ARRAY_SIZE(allowed_args), allowed_args, values);
+    view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(args[0]);
+    if (self->_stack_depth)
+        restore_previous_view(args[0], values[ARG_remove_current_view].u_bool,
+                              values[ARG_should_clear].u_bool, values[ARG_should_start].u_bool);
     return mp_const_none;
 }
-static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(view_manager_mp_back_obj, 1, 4, view_manager_mp_back);
+static MP_DEFINE_CONST_FUN_OBJ_KW(view_manager_mp_back_obj, 1, view_manager_mp_back);
 
 mp_obj_t view_manager_mp_clear(mp_obj_t self_in)
 {
@@ -628,7 +629,7 @@ mp_obj_t view_manager_mp_clear_views(mp_obj_t self_in)
     }
     self->_current_view = NULL;
     self->_view_count = 0;
-    return mp_const_none;
+    return view_manager_mp_clear_stack(self_in);
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(view_manager_mp_clear_views_obj, view_manager_mp_clear_views);
 
@@ -691,37 +692,27 @@ mp_obj_t view_manager_mp_remove(mp_obj_t self_in, mp_obj_t view_name)
         {
             view_mp_obj_t *removed_view = self->views[i];
 
-            // check if this view is in the stack and remove all instances
-            for (size_t j = 0; j < self->_stack_depth; j++)
+            if (self->_current_view == removed_view)
             {
-                if (self->view_stack[j] == removed_view)
+                stop_current_view(self_in);
+                if (self->_current_view == removed_view)
                 {
-                    // shift remaining items in the stack down
-                    for (size_t k = j; k < self->_stack_depth - 1; k++)
-                    {
-                        self->view_stack[k] = self->view_stack[k + 1];
-                    }
-                    self->view_stack[self->_stack_depth - 1] = NULL;
-                    j--; // recheck this index as it now has a new item
+                    self->_current_view = NULL;
+                    view_manager_mp_clear(self_in);
+                    gc_collect();
                 }
             }
 
-            // if this is the current view, clear it
-            if (self->_current_view == removed_view)
+            // Explicit removal discards all occurrences in history.
+            size_t kept = 0;
+            for (size_t j = 0; j < self->_stack_depth; j++)
             {
-                if (is_valid_func(self->_current_view->stop))
-                    mp_call_function_n_kw(self->_current_view->stop, 1, 0, (mp_obj_t[]){self->python_self});
-                self->_current_view = NULL;
-                view_manager_mp_clear(self_in);
-                gc_collect();
+                if (self->view_stack[j] != removed_view)
+                    self->view_stack[kept++] = self->view_stack[j];
             }
-
-            // delete the view and shift array
-            for (size_t j = i; j < self->_view_count - 1; j++)
-            {
-                self->views[j] = self->views[j + 1];
-            }
-            self->views[self->_view_count - 1] = NULL;
+            while (self->_stack_depth > kept)
+                self->view_stack[--self->_stack_depth] = NULL;
+            release_unused_view(self, removed_view);
             break;
         }
     }
@@ -767,10 +758,8 @@ mp_obj_t view_manager_mp_run(mp_obj_t self_in)
         // home
         while (self->_stack_depth > 0)
         {
-            if (self->_stack_depth == 1)
-                view_manager_mp_back(4, (mp_obj_t[]){self_in, mp_const_true, mp_const_true, mp_const_true});
-            else
-                view_manager_mp_back(4, (mp_obj_t[]){self_in, mp_const_true, mp_const_false, mp_const_false});
+            bool last = self->_stack_depth == 1;
+            restore_previous_view(self_in, true, last, last);
         }
     }
     else if (self->_button == 87)
@@ -868,18 +857,18 @@ mp_obj_t view_manager_mp_switch_to(size_t n_args, const mp_obj_t *args)
         {
             self->view_stack[self->_stack_depth++] = self->_current_view;
         }
-        if (is_valid_func(self->_current_view->stop))
-            mp_call_function_n_kw(self->_current_view->stop, 1, 0, (mp_obj_t[]){self->python_self != mp_const_none ? self->python_self : args[0]});
+        stop_current_view(args[0]);
         view_manager_mp_clear(args[0]);
         gc_collect();
     }
 
     self->_current_view = view;
+    self->_view_stopped = false;
     if (is_valid_func(self->_current_view->start))
     {
         mp_obj_t did_start = mp_call_function_n_kw(self->_current_view->start, 1, 0, (mp_obj_t[]){self->python_self != mp_const_none ? self->python_self : args[0]});
-        if (!mp_obj_is_true(did_start))
-            view_manager_mp_back(1, (mp_obj_t[]){args[0]});
+        if (!mp_obj_is_true(did_start) && self->_current_view == view)
+            restore_previous_view(args[0], true, true, true);
     }
     return mp_const_none;
 }

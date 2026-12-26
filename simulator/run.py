@@ -347,67 +347,42 @@ def _run_main():
 
 def _install_view_tracking():
     """Report ViewManager transitions to the simulator harness."""
-    try:
-        import sim_runtime
-        from picoware.system.input import Input
-        from picoware.system.view_manager import ViewManager
-    except Exception:
+    import sim_runtime
+    from picoware.system.view import View
+    from picoware.system.view_manager import ViewManager
+
+    if getattr(View, "_sim_view_tracking_installed", False):
         return
 
-    if getattr(ViewManager, "_sim_view_tracking_installed", False):
-        return
+    # Native add, Back and Home can switch views entirely in C. Observe the
+    # callbacks bound by View.__init__ instead of replacing native methods.
+    original_start = View.__start
+    original_stop = View.__stop
 
-    def current_name(manager):
-        view = getattr(manager, "_current_view", None)
-        return getattr(view, "name", "")
+    def tracked_start(self, manager):
+        started = original_start(self, manager)
+        # A start callback may itself navigate to another view.
+        if started and getattr(manager.current_view, "name", None) == self.name:
+            sim_runtime.note_view(self.name)
+        return started
 
-    def note(manager):
-        try:
-            name = current_name(manager)
-            if name != getattr(sim_runtime, "_current_view_name", ""):
-                sim_runtime.note_view(name)
-        except Exception:
-            pass
+    def tracked_stop(self, manager):
+        original_stop(self, manager)
+        if sim_runtime._current_view_name == self.name:
+            sim_runtime.note_view("")
 
-    def note_name(name):
-        try:
-            if str(name or "") != getattr(sim_runtime, "_current_view_name", ""):
-                sim_runtime.note_view(name)
-        except Exception:
-            pass
-
-    original_switch_to = ViewManager.switch_to
-    original_back = ViewManager.back
-    original_remove = ViewManager.remove
-
-    def tracked_switch_to(self, *args, **kwargs):
-        if args:
-            note_name(args[0])
-        result = original_switch_to(self, *args, **kwargs)
-        note(self)
+    def tracked_clear_views(self):
+        # Cleanup drops the registry without invoking View.__stop.
+        current = self.current_view
+        result = super(ViewManager, self).clear_views()
+        if current is not None and sim_runtime._current_view_name == current.name:
+            sim_runtime.note_view("")
         return result
 
-    def tracked_back(self, *args, **kwargs):
-        result = original_back(self, *args, **kwargs)
-        note(self)
-        return result
-
-    def tracked_remove(self, *args, **kwargs):
-        result = original_remove(self, *args, **kwargs)
-        note(self)
-        return result
-
-    Input._sim_original_button = Input.button
-
-    def tracked_input_button(self):
-        sim_runtime.input_polled()
-        return self._sim_original_button
-
-    ViewManager.switch_to = tracked_switch_to
-    ViewManager.back = tracked_back
-    ViewManager.remove = tracked_remove
-    Input.button = property(tracked_input_button)
-    ViewManager._sim_view_tracking_installed = True
+    ViewManager.clear_views = tracked_clear_views
+    View.__start = tracked_start
+    View.__stop = tracked_stop
+    View._sim_view_tracking_installed = True
 
 
 def _quote(path):
@@ -617,6 +592,8 @@ def _run_coverage(opts):
             + _board_option(opts)
             + (" --app " if kind == "app" else " --game ")
             + _quote(name)
+            # Calculator waits for a key on the controls screen before start returns.
+            + (" --keys enter" if kind == "app" and name == "Calculator" else "")
             + " --wait-view "
             + _quote(view_name)
             + " >"
@@ -683,7 +660,7 @@ def _run_sim_check(opts):
         _interpreter_command()
         + " "
         + _quote(THIS_DIR + "/run.py")
-        + " --headless --app Calculator --wait-view Calculator --frames 160 --audio silent --network offline --sd "
+        + " --headless --app Calculator --keys enter --wait-view Calculator --frames 160 --audio silent --network offline --sd "
         + _quote(opts["sd"])
         + " --apps-source "
         + _quote(opts["apps_source"])
@@ -782,7 +759,7 @@ def _run_sim_check(opts):
         _interpreter_command()
         + " "
         + _quote(THIS_DIR + "/run.py")
-        + " --headless --board flipper-zero --app Calculator --frames 40 --wait-view Calculator --audio silent --network offline --sd "
+        + " --headless --board flipper-zero --app Calculator --keys enter --frames 40 --wait-view Calculator --audio silent --network offline --sd "
         + _quote(opts["sd"])
         + " --apps-source "
         + _quote(opts["apps_source"]),
@@ -870,6 +847,7 @@ def _run_view_manager_input_check(opts):
         def alert(self, message, back=False):
             raise RuntimeError("view input callback failed: " + str(message))
 
+    _install_view_tracking()
     manager = CheckedManager()
     observed = []
 
@@ -897,6 +875,7 @@ def _run_view_manager_input_check(opts):
 
     try:
         manager.add(View("input_parent", parent_run, lambda vm: True, None), True)
+        assert sim_runtime._current_view_name == "input_parent"
         manager.add(View("input_child", child_run, lambda vm: True, None))
         frame("parent", -1)
         sim_runtime.push_key(ord("A"))
@@ -915,11 +894,22 @@ def _run_view_manager_input_check(opts):
         sim_runtime.push_key(13)
         frame("parent", BUTTON_CENTER)
         assert manager._current_view.name == "input_child"
+        assert sim_runtime._current_view_name == "input_child"
         frame("child", -1)
-        sim_runtime.push_key(8)
+        sim_runtime.enqueue_key_names("back")
         frame("child", BUTTON_BACK)
         assert manager._current_view.name == "input_parent"
+        assert sim_runtime._current_view_name == "input_parent"
         frame("parent", -1)
+
+        # A failed start must never satisfy --wait-view, even momentarily.
+        sim_runtime.set_script_expectations("failed_start")
+        try:
+            assert manager.add(View("failed_start", None, lambda vm: False, None), True)
+            assert not sim_runtime._seen_wait_view
+            assert sim_runtime._current_view_name == "input_parent"
+        finally:
+            sim_runtime.set_script_expectations()
 
         from picoware.gui.text_editor import TextEditor
 
@@ -930,22 +920,29 @@ def _run_view_manager_input_check(opts):
             ),
             True,
         )
-        # With the default key map, Backspace is Back and Delete erases a character.
+        # An existing SD profile may select Escape for Back.
+        backspace_edits = manager._back_button != BUTTON_BACK
         for key, expected in (
             (97, "a"),
             (32, "a "),
             (98, "a b"),
-            (8, "a b"),
-            (0xD4, "a "),
+            (8, "a " if backspace_edits else "a b"),
+            (0xD4, "a" if backspace_edits else "a "),
         ):
             sim_runtime.push_key(key)
             manager.run()
             assert editor.current_text == expected, (key, editor.current_text, expected)
+
+        sim_runtime.enqueue_key_names("home")
+        manager.run()
+        assert sim_runtime._current_view_name == "input_parent"
+        assert manager._stack_depth == 0
     finally:
         manager.__cleanup()
         gc.collect()
+    assert not sim_runtime._current_view_name, "cleanup retained the tracked view"
     print(
-        "[sim-check:ok] ViewManager cached input, queued/repeated events, idle reset, and view transitions"
+        "[sim-check:ok] ViewManager cached input, Back/Home, failed starts and view tracking"
     )
 
 
@@ -977,7 +974,7 @@ def _run_cleanup_parity_check(opts):
         display = manager.draw
         for index in range(view_count):
             name = "cleanup_probe_" + str(index)
-            assert manager.add(View(name, None, lambda vm: True, None), switch_to=True)
+            assert manager.add(View(name, None, lambda vm: True, None), True)
         assert manager._stack_depth == min(
             max(0, view_count - 1), manager.MAX_STACK_SIZE
         )
@@ -1198,7 +1195,7 @@ def _run_desktop_native_check(opts):
 
         from gameboy import GameBoy
         import cardputer_keyboard
-        from picoware.system.buttons import BUTTON_BACK, BUTTON_ESCAPE
+        from picoware.system.buttons import BUTTON_BACK, BUTTON_BACKSPACE, BUTTON_ESCAPE
 
         # Exercise the same native key mapping used by firmware GameBoy,
         # without launching a ROM/helper for this input contract check.
@@ -1206,6 +1203,10 @@ def _run_desktop_native_check(opts):
             keyboard = NativeInput(back_button)
             gameboy = GameBoy()
             try:
+                assert keyboard.key_to_button(BUTTON_BACK) == BUTTON_BACK
+                assert keyboard.key_to_button(8) == (
+                    BUTTON_BACK if back_button == BUTTON_BACK else BUTTON_BACKSPACE
+                )
                 gameboy.running = True
                 for raw, expected in (
                     (181, 0),
@@ -1244,7 +1245,7 @@ def _run_desktop_native_check(opts):
                 assert not hasattr(game, "update_input")
                 assert not hasattr(game, "update_draw")
                 assert game.run() is None
-                sim_runtime.push_key(8)
+                sim_runtime.enqueue_key_names("back")
                 assert game.run() is None
                 assert not game.is_active
                 if cycle:
@@ -1264,11 +1265,13 @@ def _run_desktop_native_check(opts):
                 title = bytes(sim_runtime.get_lcd()._buffer)
                 sim_runtime.push_key(13)
                 city.run()
+                # Live traffic lights must retain their shared texture sources.
+                gc.collect()
                 sim_runtime.push_key(181)
                 city.run()
                 assert bytes(sim_runtime.get_lcd()._buffer) != title
                 # Open the in-game menu, wrap up to Exit and confirm.
-                for raw in (8, 181, 13):
+                for raw in (sim_runtime.KEY_NAMES["back"], 181, 13):
                     assert city.is_active
                     sim_runtime.push_key(raw)
                     city.run()

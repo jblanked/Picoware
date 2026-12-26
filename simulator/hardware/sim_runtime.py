@@ -2,6 +2,7 @@ import json
 import os
 import time
 from waveshare_touch import TOUCH_GESTURE_CLICK
+from picoware.system.buttons import BUTTON_BACK
 
 
 class StopSimulation(SystemExit):
@@ -84,7 +85,7 @@ KEY_NAMES = {
     "right": 0xB7,
     "escape": 0xB1,
     "esc": 0xB1,
-    "back": 0xB1,
+    "back": BUTTON_BACK,  # Logical Back is independent of the configured exit key.
     "break": 0xD0,
     "insert": 0xD1,
     "ins": 0xD1,
@@ -466,7 +467,7 @@ def seed_sd(profile="dev"):
             "dark_mode": True,
             "deepseek_api_key": "",
             "debug": False,
-            "exit_button": 177,
+            "exit_button": BUTTON_BACK,
             "gmt_offset": 0,
             "gemini_api_key": "",
             "jblanked_api_key": "",
@@ -810,6 +811,7 @@ def _dispatch_key_callback():
             KEY_NAMES["right"]: b"\x02",
             KEY_NAMES["enter"]: b"\x0d",
             KEY_NAMES["back"]: b"\x0c",
+            KEY_NAMES["escape"]: b"\x0c",
         }
         data = controls.get(_keys.pop(0))
         if data is not None:

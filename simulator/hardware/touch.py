@@ -40,6 +40,8 @@ class Touch:
         """Translate scripted directional keys into board touch zones."""
         import sim_runtime
 
+        if key == sim_runtime.KEY_NAMES["back"]:
+            key = sim_runtime.KEY_NAMES["escape"]
         name = str(sim_runtime.board).lower().replace("_", "-")
         if name == "v8":
             points = {

@@ -99,6 +99,8 @@ class WiFi:
             del self._wifi_uart
             self._wifi_uart = None
             return
+        self.disconnect()
+        self.reset()
         if self.wlan:
             try:
                 self.wlan.active(False)
@@ -106,7 +108,6 @@ class WiFi:
                 pass
             del self.wlan
             self.wlan = None
-        self.reset()
         self.callback_connect = None
 
     def _should_continue(self) -> bool:

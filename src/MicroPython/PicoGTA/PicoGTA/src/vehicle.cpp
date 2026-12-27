@@ -105,9 +105,9 @@ void PicoGTAVehicle::releaseTextureSources()
 }
 
 PicoGTAVehicle::PicoGTAVehicle(PicoGTA *city, const char *vehicleName, Vector position,
-                 uint16_t color, PicoGTAVehicleRole role, PicoGTAVehicleModel model,
-                 int textureVariant)
-    : Entity(vehicleName, ENTITY_3D_SPRITE, position,
+                               uint16_t color, PicoGTAVehicleRole role, PicoGTAVehicleModel model,
+                               int textureVariant)
+    : Entity(vehicleName, ENTITY_ENEMY, position,
              Vector(PicoGTAVehicle::VEHICLE_WIDTH, PicoGTAVehicle::VEHICLE_HEIGHT, PicoGTAVehicle::VEHICLE_LENGTH),
              nullptr, nullptr, nullptr, CallbackEntityGame(), CallbackEntityGame(),
              CallbackEntityGame(), CallbackEntityDrawGame(), CallbackEntityEntityGame(),
@@ -220,7 +220,7 @@ void PicoGTAVehicle::collision(Entity *other, Game *game)
     // Overlap crash: respawn both.
     // Perpendicular or rear-end only.
     if ((role != PICO_GTA_VEHICLE_TRAFFIC && role != PICO_GTA_VEHICLE_POLICE) ||
-        !city || !other || other->type != ENTITY_3D_SPRITE)
+        !city || !other || other->type != ENTITY_ENEMY)
         return;
     PicoGTAVehicle *otherCar = static_cast<PicoGTAVehicle *>(other);
     if (otherCar->role != PICO_GTA_VEHICLE_TRAFFIC &&

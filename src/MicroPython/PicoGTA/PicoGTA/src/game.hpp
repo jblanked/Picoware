@@ -11,6 +11,7 @@
 #include "time.hpp"
 #include "traffic_light.hpp"
 #include "vehicle.hpp"
+#include "weapon.hpp"
 #include "world.hpp"
 
 class PicoGTA
@@ -26,6 +27,7 @@ public:
     }
     void drawHud(Draw *canvas);
     void endGame();
+    void equipWeapon(PicoGTAWeapon *weapon);
     int getCurrentInput() const { return lastInput; }
     Draw *getDraw() const { return draw; }
     GameEngine *getEngine() const { return engine; }
@@ -35,6 +37,7 @@ public:
     bool initDraw();
     bool isActive() const { return shouldExit == false; }
     bool isRunning() const { return isGameRunning; }
+    bool hasEquippedWeapon() const { return equippedWeapon != nullptr; }
     void resetInput();
     void run();
     void update();
@@ -44,21 +47,23 @@ public:
     void recyclePoolEntities();
     void updatePlayer(PicoGTAPlayer *player, Game *game);
     void updateTraffic(PicoGTAVehicle *car);
+    void setMessage(const char *message, int frames);
     void spawnTraffic(int index);
     void spawnTrafficLights(Level *level);
     uint32_t getFrameClock() const { return frameClock; }
     bool trafficLightStop(int axis, int line, float along, float targetAlong,
-                         int direction, float &stopAlong) const;
+                          int direction, float &stopAlong) const;
     PicoGTATrafficLightState trafficLightState(int axis, int line,
                                                float targetAlong) const;
     bool playerLightIsRed(float x, float z, float directionX,
                           float directionZ) const;
     bool playerLightIsYellow(float x, float z, float directionX,
-                            float directionZ) const;
+                             float directionZ) const;
     bool wasInputPressed(int key) const { return inputPressed && lastInput == key; }
 
 private:
     friend class PicoGTAPedestrian;
+    friend class PicoGTAProjectile;
 
     enum
     {
@@ -151,8 +156,8 @@ private:
                           int trafficAxis, int trafficLine,
                           int trafficDirection) const;
     int trafficAheadBlocker(float x, float z, int skipIndex,
-                           int trafficAxis, int trafficLine,
-                           int trafficDirection) const;
+                            int trafficAxis, int trafficLine,
+                            int trafficDirection) const;
     float trafficLaneOffset(int axis, int direction) const;
     bool personBlocked(float x, float z, int skipIndex,
                        float fromX, float fromZ, int &blockingPerson) const;
@@ -215,11 +220,11 @@ private:
     bool parseMultiplayerMessage(const char *message,
                                  ParsedMultiplayerMessage &parsed) const;
     bool playerLightApproach(float x, float z, float directionX,
-                            float directionZ, PicoGTATrafficLightState &state,
-                            bool &pastStopLine) const;
+                             float directionZ, PicoGTATrafficLightState &state,
+                             bool &pastStopLine) const;
     // +1 if the sidewalk side is to the right of travel, -1 if to the left.
     int sidewalkSideSign(float x, float z, float directionX,
-                        float directionZ) const;
+                         float directionZ) const;
     void pollMultiplayerHttp();
     void pollMultiplayerWebSocket();
     void processMultiplayerMessage(const char *message);
@@ -227,12 +232,14 @@ private:
     void removeRemotePlayer(const char *playerId);
     int scaleX(Draw *canvas, float value) const;
     int scaleY(Draw *canvas, float value) const;
-    void setMessage(const char *message, int frames);
     void setMultiplayerError(const char *message);
     void spawnPerson(int index);
+    void spawnWeapon(int index);
     bool startGame();
     void stopGame();
     void syncPlayerCar(PicoGTAPlayer *player);
+    void updateEquippedWeapon(PicoGTAPlayer *activePlayer);
+    void increaseWeaponAmmo();
     int textWidth(Draw *canvas, const char *text) const;
     void toggleCar(PicoGTAPlayer *player);
     void updateCameraDistance();
@@ -303,10 +310,10 @@ private:
     MultiplayerView multiplayerView;
     Sprite3D *pedestrianUnitModels[2] = {};
     Sprite3D *pedestrianSharedModels[2] = {};
-    Sprite3D *pedestrianOutfitTextures[7] = {};
+    Sprite3D *pedestrianOutfitTextures[9] = {};
     const PicoGTAPedestrian *pedestrianPoseOwners[2] = {};
     int pedestrianModelUsers[2] = {};
-    int pedestrianOutfitUsers[7] = {};
+    int pedestrianOutfitUsers[9] = {};
     const char *const multiplayerWebSocket =
         "wss://www.jblanked.com/ws/picoware/picogta/";
     PicoGTAPedestrian *people[PICO_GTA_PERSON_COUNT];
@@ -315,9 +322,11 @@ private:
         0x001F, 0xF800, 0x07E0, 0xFD20, 0xF81F, 0x001F, 0x07FF, 0xF800};
     const char *const personNames[8] = {
         "Person 1", "Person 2", "Person 3", "Person 4",
-        "Person 5", "Person 6", "Person 7", "Person 8"};
+        "Person 5", "Person 6", "Female Cop", "Male Cop"};
     PicoGTAPlayer *player;
     PicoGTAVehicle *playerCar;
+    PicoGTAWeapon *equippedWeapon;
+    PicoGTAWeapon *weapons[PICO_GTA_WEAPON_TYPE_COUNT];
     const float recycleDistance = PicoGTALandscape::CITY_FIELD_OF_VIEW + 32.0f;
     const char *const remoteCarNames[MAX_REMOTE_PLAYERS] = {
         "Online 1 Car", "Online 2 Car", "Online 3 Car"};

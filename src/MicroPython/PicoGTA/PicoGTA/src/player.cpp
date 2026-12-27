@@ -1,6 +1,7 @@
 #include "player.hpp"
 #include "game.hpp"
 #include "general.hpp"
+#include "weapon.hpp"
 #include <math.h>
 #include <cinttypes>
 #include HTTP_INCLUDE
@@ -15,13 +16,14 @@
 #endif
 
 PicoGTAPlayer::PicoGTAPlayer(const char *user_name, const char *user_pass)
-    : Entity("", ENTITY_3D_SPRITE, Vector(3.35f, -10.0f), Vector(0.681f, 1.792f, 0.649f),
+    : Entity("", ENTITY_PLAYER, Vector(3.35f, -10.0f), Vector(0.681f, 1.792f, 0.649f),
              nullptr, nullptr, nullptr, CallbackEntityGame(), CallbackEntityGame(),
              CallbackEntityGame(), CallbackEntityDrawGame(), CallbackEntityEntityGame(),
              false, SPRITE_3D_CUSTOM, 0xFD20)
 {
     direction = Vector(0.0f, 1.0f);
     plane = Vector(-0.72f, 0.0f);
+    level = 1;
     is_player = true;
     start_position = position;
     end_position = position;
@@ -65,8 +67,75 @@ PicoGTAPlayer::~PicoGTAPlayer()
 
 void PicoGTAPlayer::collision(Entity *other, Game *game)
 {
-    (void)other;
     (void)game;
+    if (!city || !other)
+        return;
+
+    switch (other->type)
+    {
+    case ENTITY_ENEMY: // pedestrian (take damage)
+        // Check if enemy can attack
+        if (other->elapsed_attack_timer >= other->attack_timer)
+        {
+            other->elapsed_attack_timer = 0; // Reset enemy attack timer
+            this->health -= other->strength;
+            this->state = ENTITY_ATTACKED;
+            if (this->health <= 0)
+            {
+                this->health = 0;
+                this->state = ENTITY_DEAD;
+            }
+        }
+        break;
+    case ENTITY_NPC: // weapons (pick up)
+    {
+        PicoGTAWeapon *weapon = static_cast<PicoGTAWeapon *>(other);
+        if (!weapon)
+        {
+            ENGINE_LOG_INFO("[PicoGTAPlayer:collision] Failed to cast collided NPC to Weapon\n");
+            return;
+        }
+        if (weapon->isHeld())
+        {
+            return; // already held
+        }
+        city->equipWeapon(weapon);
+        break;
+    }
+    case ENTITY_3D_SPRITE: // map walls, houses, trees, etc (collide with)
+        break;
+    case ENTITY_ICON: // projectiles
+        // already handled in Projectile::collision, so we don't need to do anything here
+        break;
+    default:
+        break;
+    };
+}
+
+void PicoGTAPlayer::increaseXP(uint16_t amount)
+{
+    xp += amount;
+    uint16_t old_level = (uint16_t)level;
+    // Determine the player's level based on XP
+    level = 1;
+    uint32_t xp_required = 100; // Base XP for level 2
+
+    while (level < 100 && xp >= xp_required) // Maximum level supported
+    {
+        level++;
+        xp_required = (uint32_t)(xp_required * 1.5); // 1.5 growth factor per level
+    }
+
+    // Update strength and max health based on the new level
+    strength = 10 + (level * 1);           // 1 strength per level
+    max_health = 100 + ((level - 1) * 10); // 10 health per level
+
+    if (level > old_level && city)
+    {
+        char levelUpMessage[32];
+        snprintf(levelUpMessage, sizeof(levelUpMessage), "Leveled up to %d!", (uint16_t)level);
+        city->setMessage(levelUpMessage, 120);
+    }
 }
 
 void PicoGTAPlayer::render(Draw *canvas, Game *game)
@@ -79,6 +148,11 @@ void PicoGTAPlayer::render(Draw *canvas, Game *game)
     {
         city->drawSupportingHill(*this, canvas, game);
         city->drawHud(canvas);
+        // Hide the sprite for the rest of this frame's draw (weapon view),
+        // while render() still runs. updateEquippedWeapon restores the
+        // type before the next render.
+        if (city->hasEquippedWeapon())
+            sprite_3d_type = SPRITE_3D_NONE;
     }
 }
 
@@ -172,13 +246,15 @@ void PicoGTAPlayer::update(Game *game)
                                               b.color, b.wireframe);
                 }
             }
-            const float arm_angle = walking ? sinf(walk_phase) * 0.45f * walk_weight : 0.0f;
+            const bool holding = city && city->hasEquippedWeapon();
+            const float arm_angle = holding ? -0.55f
+                                            : (walking ? sinf(walk_phase) * 0.45f * walk_weight : 0.0f);
             const float arm_c = cosf(arm_angle);
             const float arm_s = sinf(arm_angle);
             for (int block = 0; block < 6; block++)
             {
-                const bool right_side = block == 1 || block >= 4;
-                const float arm_ss = right_side ? arm_s : -arm_s;
+                const float arm_ss = holding ? arm_s
+                                             : ((block == 1 || block >= 4) ? arm_s : -arm_s);
                 for (int k = 0; k < 12; k++)
                 {
                     Triangle3D &b = arm_base[block * 12 + k];

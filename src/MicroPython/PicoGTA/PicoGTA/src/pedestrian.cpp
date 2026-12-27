@@ -7,7 +7,7 @@
 #endif
 
 PicoGTAPedestrian::PicoGTAPedestrian(PicoGTA *city, int index, const char *personName, Vector position, uint16_t color)
-    : Entity(personName, ENTITY_NPC, position,
+    : Entity(personName, ENTITY_ENEMY, position,
              Vector((index % 2) == 0 ? 0.681f : 0.726f,
                     (index % 2) == 0 ? 1.792f : 1.769f,
                     (index % 2) == 0 ? 0.649f : 0.458f),
@@ -49,41 +49,52 @@ PicoGTAPedestrian::PicoGTAPedestrian(PicoGTA *city, int index, const char *perso
                                : ASSETS_FOLDER "/man.sprite3d";
     const char *uvPath = nullptr;
     const char *texturePath = nullptr;
-    const int outfitIndex = isWoman ? (index / 2) % 3 : ((index - 1) / 2) % 4;
-    switch (outfitIndex)
+    const bool isCop = (index == 6 || index == 7);
+    const int outfitIndex = isCop ? 0 : (isWoman ? (index / 2) % 3 : ((index - 1) / 2) % 4);
+    if (isCop)
     {
-    case 0:
         uvPath = isWoman
-                     ? ASSETS_FOLDER "/woman-summer.uv"
-                     : ASSETS_FOLDER "/man-original.uv";
+                     ? ASSETS_FOLDER "/woman-cop.uv"
+                     : ASSETS_FOLDER "/man-cop.uv";
         texturePath = isWoman
-                          ? ASSETS_FOLDER "/woman-summer.rgb565"
-                          : ASSETS_FOLDER "/man-original.rgb565";
-        break;
-    case 1:
-        uvPath = isWoman
-                     ? ASSETS_FOLDER "/woman-night.uv"
-                     : ASSETS_FOLDER "/man-summer.uv";
-        texturePath = isWoman
-                          ? ASSETS_FOLDER "/woman-night.rgb565"
-                          : ASSETS_FOLDER "/man-summer.rgb565";
-        break;
-    case 2:
-        uvPath = isWoman
-                     ? ASSETS_FOLDER "/woman-sport.uv"
-                     : ASSETS_FOLDER "/man-night.uv";
-        texturePath = isWoman
-                          ? ASSETS_FOLDER "/woman-sport.rgb565"
-                          : ASSETS_FOLDER "/man-night.rgb565";
-        break;
-    case 3:
-        uvPath = ASSETS_FOLDER "/man-sport.uv";
-        texturePath = ASSETS_FOLDER "/man-sport.rgb565";
-        break;
+                          ? ASSETS_FOLDER "/woman-cop.rgb565"
+                          : ASSETS_FOLDER "/man-cop.rgb565";
     }
+    else
+        switch (outfitIndex)
+        {
+        case 0:
+            uvPath = isWoman
+                         ? ASSETS_FOLDER "/woman-summer.uv"
+                         : ASSETS_FOLDER "/man-original.uv";
+            texturePath = isWoman
+                              ? ASSETS_FOLDER "/woman-summer.rgb565"
+                              : ASSETS_FOLDER "/man-original.rgb565";
+            break;
+        case 1:
+            uvPath = isWoman
+                         ? ASSETS_FOLDER "/woman-night.uv"
+                         : ASSETS_FOLDER "/man-summer.uv";
+            texturePath = isWoman
+                              ? ASSETS_FOLDER "/woman-night.rgb565"
+                              : ASSETS_FOLDER "/man-summer.rgb565";
+            break;
+        case 2:
+            uvPath = isWoman
+                         ? ASSETS_FOLDER "/woman-sport.uv"
+                         : ASSETS_FOLDER "/man-night.uv";
+            texturePath = isWoman
+                              ? ASSETS_FOLDER "/woman-sport.rgb565"
+                              : ASSETS_FOLDER "/man-night.rgb565";
+            break;
+        case 3:
+            uvPath = ASSETS_FOLDER "/man-sport.uv";
+            texturePath = ASSETS_FOLDER "/man-sport.rgb565";
+            break;
+        }
 
     const int slot = isWoman ? 0 : 1;
-    outfit_id = isWoman ? outfitIndex : 3 + outfitIndex;
+    outfit_id = isCop ? (isWoman ? 7 : 8) : (isWoman ? outfitIndex : 3 + outfitIndex);
     Sprite3D *unit = city->pedestrianUnitModels[slot];
     Sprite3D *model = city->pedestrianSharedModels[slot];
     Sprite3D *texture = city->pedestrianOutfitTextures[outfit_id];

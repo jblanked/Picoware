@@ -1,4 +1,5 @@
 #include "game.hpp"
+#include "weapon.hpp"
 #include "pico-game-engine/engine/camera.hpp"
 #include "pico-game-engine/engine/engine.hpp"
 #include "pico-game-engine/engine/sprite3d.hpp"
@@ -450,6 +451,7 @@ PicoGTA::PicoGTA(const char *username, const char *password)
       multiplayerView(VIEW_TITLE),
       player(nullptr),
       playerCar(nullptr),
+      equippedWeapon(nullptr),
       remotePlayerCount(0),
       shouldExit(false),
       speed(0.0f),
@@ -467,6 +469,8 @@ PicoGTA::PicoGTA(const char *username, const char *password)
     message[0] = '\0';
     for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
         traffic[i] = nullptr;
+    for (int i = 0; i < PICO_GTA_WEAPON_TYPE_COUNT; ++i)
+        weapons[i] = nullptr;
     for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
     {
         people[i] = nullptr;
@@ -863,7 +867,7 @@ bool PicoGTA::startGame()
         const bool police = i >= 4;
         const PicoGTAVehicleModel model =
             police ? (i == 4 ? PICO_GTA_VEHICLE_MODEL_POLICE_CAR
-                              : PICO_GTA_VEHICLE_MODEL_POLICE_SUV)
+                             : PICO_GTA_VEHICLE_MODEL_POLICE_SUV)
                    : static_cast<PicoGTAVehicleModel>(i % 4);
         const int variant =
             police ? (i == 4 ? 0 : 1)
@@ -910,6 +914,30 @@ bool PicoGTA::startGame()
         spawnPerson(i);
     }
 
+    const char *weaponNames[PICO_GTA_WEAPON_TYPE_COUNT] = {
+        "Pistol", "Submachine Gun", "Assault Rifle"};
+    for (int i = 0; i < PICO_GTA_WEAPON_TYPE_COUNT; ++i)
+    {
+        const int variant = (int)cityMap.nextRandom(PICO_GTA_WEAPON_VARIANT_COUNT);
+        weapons[i] = ENGINE_MEM_NEW PicoGTAWeapon(
+            static_cast<PicoGTAWeaponType>(i), weaponNames[i],
+            Vector(0.0f, 0.0f), variant);
+        if (!weapons[i] || !weapons[i]->has3DSprite())
+        {
+            ENGINE_MEM_DELETE weapons[i];
+            weapons[i] = nullptr;
+            ENGINE_LOG_INFO("[PicoGTA:startGame] Failed to create weapon\n");
+            return failStart();
+        }
+        if (!addEntityToLevel(level, weapons[i]))
+        {
+            weapons[i] = nullptr;
+            ENGINE_LOG_INFO("[PicoGTA:startGame] Failed to add weapon\n");
+            return failStart();
+        }
+        spawnWeapon(i);
+    }
+
     world.configure(PICO_GTA_TRAFFIC_COUNT, PICO_GTA_PERSON_COUNT);
     nextColdSpawnFrame = 0; // cold tier starts filling immediately on a fresh game
     tickWorld();
@@ -947,6 +975,9 @@ void PicoGTA::stopGame()
         traffic[i] = nullptr;
     for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
         people[i] = nullptr;
+    for (int i = 0; i < PICO_GTA_WEAPON_TYPE_COUNT; ++i)
+        weapons[i] = nullptr;
+    equippedWeapon = nullptr;
     if (engine)
     {
         engine->stop();
@@ -1430,10 +1461,10 @@ void PicoGTA::spawnTrafficLights(Level *level)
         float rotation;
     };
     const Approach approaches[4] = {
-        {0, -offset, -offset, 0.0f},        // southbound, from north-west
-        {0, offset, offset, pi},            // northbound, from south-east
-        {1, -offset, offset, -pi * 0.5f},   // eastbound, from south-west
-        {1, offset, -offset, pi * 0.5f},   // westbound, from north-east
+        {0, -offset, -offset, 0.0f},      // southbound, from north-west
+        {0, offset, offset, pi},          // northbound, from south-east
+        {1, -offset, offset, -pi * 0.5f}, // eastbound, from south-west
+        {1, offset, -offset, pi * 0.5f},  // westbound, from north-east
     };
     int slot = 0;
     for (int iz = -4; iz <= 4; ++iz)
@@ -1468,14 +1499,14 @@ void PicoGTA::spawnTrafficLights(Level *level)
 }
 
 PicoGTATrafficLightState PicoGTA::trafficLightState(int axis, int line,
-                                                  float targetAlong) const
+                                                    float targetAlong) const
 {
     const int intersectionX = axis == 0
-                                 ? line
-                                 : (int)roundf(targetAlong / PicoGTALandscape::ROAD_SPACING);
+                                  ? line
+                                  : (int)roundf(targetAlong / PicoGTALandscape::ROAD_SPACING);
     const int intersectionZ = axis == 0
-                                 ? (int)roundf(targetAlong / PicoGTALandscape::ROAD_SPACING)
-                                 : line;
+                                  ? (int)roundf(targetAlong / PicoGTALandscape::ROAD_SPACING)
+                                  : line;
     return PicoGTATrafficLight::stateForAxis(intersectionX, intersectionZ, axis,
                                              frameClock);
 }
@@ -1518,7 +1549,7 @@ bool PicoGTA::playerLightApproach(float x, float z, float directionX,
                                : (directionX >= 0.0f ? 1 : -1);
     // Before the centre, within approach range.
     if (travelSign > 0 ? along > centreAlong || along < centreAlong - 12.0f
-                        : along < centreAlong || along > centreAlong + 12.0f)
+                       : along < centreAlong || along > centreAlong + 12.0f)
         return false;
     state = PicoGTATrafficLight::stateForAxis(ix, iz, axis, frameClock);
     pastStopLine = travelSign > 0
@@ -1695,6 +1726,120 @@ void PicoGTA::spawnPerson(int index)
     person->is_visible = true;
 }
 
+void PicoGTA::spawnWeapon(int index)
+{
+    if (index < 0 || index >= PICO_GTA_WEAPON_TYPE_COUNT ||
+        !weapons[index] || !player)
+        return;
+    PicoGTAWeapon *weapon = weapons[index];
+    const float offset = (float)cityMap.nextRandom(41) - 20.0f;
+    const int roll = (int)cityMap.nextRandom(4);
+    const float edge = PicoGTALandscape::WORLD_HALF - 4.0f;
+    int axis = 0;
+    int line = 0;
+    float along = 0.0f;
+    float sidewalk = 0.0f;
+    if (roll < 2)
+    {
+        axis = 0;
+        line = cityMap.gridIndex(player->position.x, PicoGTALandscape::ROAD_SPACING,
+                                 CITY_GRID_LIMIT);
+        sidewalk = roll == 0 ? -PicoGTALandscape::SIDEWALK_OFFSET
+                             : PicoGTALandscape::SIDEWALK_OFFSET;
+        along = clampFloat(player->position.y + offset, -edge, edge);
+    }
+    else
+    {
+        axis = 1;
+        line = cityMap.gridIndex(player->position.y, PicoGTALandscape::ROAD_SPACING,
+                                 CITY_GRID_LIMIT);
+        sidewalk = roll == 2 ? -PicoGTALandscape::SIDEWALK_OFFSET
+                             : PicoGTALandscape::SIDEWALK_OFFSET;
+        along = clampFloat(player->position.x + offset, -edge, edge);
+    }
+    PicoGTARoadLocation location;
+    if (!landscape.sampleRoad(axis, line, along, sidewalk, location))
+        return;
+    weapon->position_set(location.x, location.z);
+    landscape.applyRoadElevation(weapon);
+    weapon->direction.x = location.tangentX;
+    weapon->direction.y = location.tangentZ;
+    weapon->direction.z = 0.0f;
+    weapon->is_visible = true;
+}
+
+void PicoGTA::equipWeapon(PicoGTAWeapon *weapon)
+{
+    if (!weapon || weapon->isHeld() || !player || inCar)
+        return;
+    if (equippedWeapon && equippedWeapon != weapon)
+    {
+        equippedWeapon->setHeld(false);
+        equippedWeapon->position_set(
+            player->position.x - player->direction.x * 4.0f,
+            player->position.y - player->direction.y * 4.0f);
+        landscape.applyRoadElevation(equippedWeapon);
+        equippedWeapon->updateAABB();
+    }
+    const bool wasTouched = weapon->isTouched();
+    weapon->setHeld(true);
+    equippedWeapon = weapon;
+    // Close third-person view (as in Ghouls) so the held weapon renders
+    // in front of the player instead of from behind.
+    updateEquippedWeapon(player);
+    weapon->updateAABB();
+    if (!wasTouched)
+        increaseWeaponAmmo();
+    char notice[32];
+    snprintf(notice, sizeof(notice), "Picked up %s!", weapon->getName());
+    setMessage(notice, 120);
+}
+
+void PicoGTA::increaseWeaponAmmo()
+{
+    if (!equippedWeapon || !player)
+        return;
+    uint16_t ammoToAdd = 0;
+    switch (equippedWeapon->getWeaponType())
+    {
+    case PICO_GTA_WEAPON_ASSAULT_RIFLE:
+        ammoToAdd = (uint16_t)player->level;
+        break;
+    case PICO_GTA_WEAPON_SUBMACHINE_GUN:
+        if (player->level >= 2)
+            ammoToAdd = (uint16_t)player->level / 2;
+        break;
+    default:
+        break;
+    }
+    equippedWeapon->addMaxAmmo(ammoToAdd);
+    equippedWeapon->addAmmo(ammoToAdd);
+}
+
+void PicoGTA::updateEquippedWeapon(PicoGTAPlayer *activePlayer)
+{
+    if (!equippedWeapon || !activePlayer)
+        return;
+    equippedWeapon->is_visible = true;
+    // Behind the player, as in Ghouls: the weapon renders between the
+    // close camera and the (hidden) player. Height is raised to eye
+    // level (2.2) so it stays on screen.
+    equippedWeapon->position_set(
+        activePlayer->position.x - activePlayer->direction.x * 0.7f,
+        activePlayer->position.y - activePlayer->direction.y * 0.7f);
+    equippedWeapon->position.z = activePlayer->position.z + 1.6f;
+    // Restore the sprite type so the player render (HUD) is reached
+    // this frame; PicoGTAPlayer::render disables it again for the
+    // sprite draw, as in Ghouls.
+    activePlayer->sprite_3d_type = SPRITE_3D_CUSTOM;
+    equippedWeapon->direction.x = activePlayer->direction.x;
+    equippedWeapon->direction.y = activePlayer->direction.y;
+    equippedWeapon->direction.z = 0.0f;
+    equippedWeapon->plane = activePlayer->plane;
+    equippedWeapon->set3DSpriteRotation(
+        atan2f(activePlayer->direction.x, -activePlayer->direction.y));
+}
+
 void PicoGTA::updatePlayer(PicoGTAPlayer *activePlayer, Game *game)
 {
     if (!activePlayer || !game || multiplayerView != VIEW_GAME)
@@ -1702,7 +1847,13 @@ void PicoGTA::updatePlayer(PicoGTAPlayer *activePlayer, Game *game)
 
     updateMessage();
     if (wasInputPressed(INPUT_KEY_CENTER))
-        toggleCar(activePlayer);
+    {
+        if (!inCar && equippedWeapon && equippedWeapon->canFire() &&
+            game->current_level)
+            equippedWeapon->fire(game->current_level, this);
+        else
+            toggleCar(activePlayer);
+    }
     if (inCar)
         driveCar(activePlayer, game);
     else
@@ -1713,6 +1864,7 @@ void PicoGTA::updatePlayer(PicoGTAPlayer *activePlayer, Game *game)
         camera->height = cameraBaseHeight + activePlayer->position.z;
     if (inCar)
         syncPlayerCar(activePlayer);
+    updateEquippedWeapon(activePlayer);
     landscape.update(activePlayer);
 }
 
@@ -2017,7 +2169,7 @@ void PicoGTA::updateCameraDistance()
     game->getCamera()->distance =
         landscape.insideBuilding(player->position.x, player->position.y)
             ? cameraIndoorDistance
-            : cameraDistance;
+            : hasEquippedWeapon() ? 2.0f : cameraDistance;
 }
 
 void PicoGTA::tickWorld()
@@ -2095,7 +2247,9 @@ void PicoGTA::recyclePoolEntities()
             // and a fresh target from it, so a stale target behind the
             // car can never send it straight through an intersection.
             const int axis = absoluteFloat(car->direction.x) >=
-                                 absoluteFloat(car->direction.y) ? 1 : 0;
+                                     absoluteFloat(car->direction.y)
+                                 ? 1
+                                 : 0;
             const int line = (int)roundf(
                 (axis == 0 ? x : z) / PicoGTALandscape::ROAD_SPACING);
             const int direction =
@@ -2103,8 +2257,8 @@ void PicoGTA::recyclePoolEntities()
             const float along = axis == 0 ? z : x;
             const float spacing = PicoGTALandscape::ROAD_SPACING;
             float targetAlong = direction > 0
-                                   ? ceilf(along / spacing) * spacing
-                                   : floorf(along / spacing) * spacing;
+                                    ? ceilf(along / spacing) * spacing
+                                    : floorf(along / spacing) * spacing;
             if (targetAlong < -edge || targetAlong > edge)
             {
                 targetAlong = direction > 0
@@ -2150,7 +2304,7 @@ void PicoGTA::recyclePoolEntities()
             world.readPosition(slot, x, z);
             int blocker = -1;
             if (!landscape.blocked(x, z, false, person->position.x,
-                                    person->position.y) &&
+                                   person->position.y) &&
                 !personBlocked(x, z, i, person->position.x, person->position.y,
                                blocker))
             {
@@ -2385,11 +2539,11 @@ void PicoGTA::updateTraffic(PicoGTAVehicle *car)
                 PicoGTARoadLocation pushTarget;
                 float frontStopAlong = 0.0f;
                 const bool frontStops = front->getTrafficSpeed() > 0.0f &&
-                    trafficLightStop(frontAxis, frontLine,
-                                     frontAlong,
-                                     frontAxis == 0 ? front->end_position.y
-                                                     : front->end_position.x,
-                                     frontDirection, frontStopAlong);
+                                        trafficLightStop(frontAxis, frontLine,
+                                                         frontAlong,
+                                                         frontAxis == 0 ? front->end_position.y
+                                                                        : front->end_position.x,
+                                                         frontDirection, frontStopAlong);
                 if (!frontStops &&
                     landscape.sampleRoad(frontAxis, frontLine,
                                          frontAlong + frontDirection *
@@ -2959,7 +3113,7 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
                 ndx = (float)side;
                 ndz = 0.0f;
                 nx = (v + side) * spacing +
-                    (float)side * PicoGTALandscape::SIDEWALK_OFFSET;
+                     (float)side * PicoGTALandscape::SIDEWALK_OFFSET;
             }
             else
             {
@@ -2967,7 +3121,7 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
                 ndz = (float)side;
                 ndx = 0.0f;
                 nz = (w + side) * spacing +
-                    (float)side * PicoGTALandscape::SIDEWALK_OFFSET;
+                     (float)side * PicoGTALandscape::SIDEWALK_OFFSET;
             }
             if (nx < -edge || nx > edge || nz < -edge || nz > edge)
             {
@@ -2977,13 +3131,13 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
                 {
                     const int v = (int)(x / spacing + (x > 0.0f ? 0.5f : -0.5f));
                     nx = (v - side) * spacing -
-                        (float)side * PicoGTALandscape::SIDEWALK_OFFSET;
+                         (float)side * PicoGTALandscape::SIDEWALK_OFFSET;
                 }
                 else
                 {
                     const int w = (int)(z / spacing + (z > 0.0f ? 0.5f : -0.5f));
                     nz = (w - side) * spacing -
-                        (float)side * PicoGTALandscape::SIDEWALK_OFFSET;
+                         (float)side * PicoGTALandscape::SIDEWALK_OFFSET;
                 }
             }
         }
@@ -3048,7 +3202,7 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
         int freeBlocker = -1;
         const bool spotFree = !landscape.blocked(nx, nz, false, positionX,
                                                  positionZ) &&
-            !personBlocked(nx, nz, index, positionX, positionZ, freeBlocker);
+                              !personBlocked(nx, nz, index, positionX, positionZ, freeBlocker);
         if (!spotFree)
         {
             // Wait in place; keep the current leg.
@@ -3081,9 +3235,9 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
                 const int secondSign = -preferred;
                 // Lateral fallback if both blocked.
                 const float diagFirstX = positionX + directionX * forwardStep +
-                                        firstSign * rightX * speed;
+                                         firstSign * rightX * speed;
                 const float diagFirstZ = positionZ + directionZ * forwardStep +
-                                        firstSign * rightZ * speed;
+                                         firstSign * rightZ * speed;
                 if (!landscape.blocked(diagFirstX, diagFirstZ, false,
                                        positionX, positionZ) &&
                     !personBlocked(diagFirstX, diagFirstZ, index,
@@ -3178,7 +3332,7 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
                                                directionX, directionZ);
         const int secondSign = -firstSign;
         const float diagRightX = positionX + directionX * forwardStep +
-                                firstSign * rightX * speed;
+                                 firstSign * rightX * speed;
         const float diagRightZ = positionZ + directionZ * forwardStep + rightZ * speed;
         if (!landscape.blocked(diagRightX, diagRightZ, false,
                                positionX, positionZ) &&
@@ -3193,9 +3347,9 @@ void PicoGTA::updatePerson(PicoGTAPedestrian *person)
             return;
         }
         const float diagLeftX = positionX + directionX * forwardStep +
-                               secondSign * rightX * speed;
+                                secondSign * rightX * speed;
         const float diagLeftZ = positionZ + directionZ * forwardStep +
-                               secondSign * rightZ * speed;
+                                secondSign * rightZ * speed;
         if (!landscape.blocked(diagLeftX, diagLeftZ, false,
                                positionX, positionZ) &&
             !personBlocked(diagLeftX, diagLeftZ, index,
@@ -3458,7 +3612,7 @@ void PicoGTA::drawPlayerShadow(Draw *canvas, const Camera &camera, const Vector 
     const float near = 0.1f;
     // Merge the projected mesh edges into a single silhouette before blending.
     // Two extents per scanline use 1.25 KiB on the PicoCalc.
-    int16_t left[height], right[height];
+    int16_t left[ENGINE_LCD_HEIGHT], right[ENGINE_LCD_HEIGHT];
     for (int row = 0; row < height; ++row)
     {
         left[row] = width;
@@ -3627,7 +3781,7 @@ static void drawHillCast(Draw *canvas, const Camera &camera, const Sprite3D &hil
     }
 
     const int width = (int)screen.x, height = (int)screen.y;
-    int16_t left[height], right[height];
+    int16_t left[ENGINE_LCD_HEIGHT], right[ENGINE_LCD_HEIGHT];
     for (int row = 0; row < height; ++row)
     {
         left[row] = width;
@@ -3782,16 +3936,20 @@ void PicoGTA::drawHud(Draw *canvas)
 {
     if (!canvas || !engine || !player)
         return;
-    const Vector size = canvas->getDisplaySize();
-    const int width = (int)size.x;
-
     if (messageTimer > 0 && message[0])
     {
-        const int x = width / 2 - scaleX(canvas, (float)textWidth(canvas, message) / 2.0f);
-        const int y = (int)size.y / 2 - scaleY(canvas, 4.0f);
-        drawText(canvas, x, y, message, PicoGTALandscape::COLOR_LINE);
+        drawCenteredText(canvas, scaleY(canvas, 3.0f), message,
+                         PicoGTALandscape::COLOR_LINE);
     }
 
+    if (equippedWeapon)
+    {
+        char label[32];
+        snprintf(label, sizeof(label), "%s %d/%d", equippedWeapon->getName(),
+                 equippedWeapon->getAmmo(), equippedWeapon->getMaxAmmo());
+        drawText(canvas, scaleX(canvas, 3.0f), scaleY(canvas, 3.0f), label,
+                 PicoGTALandscape::COLOR_LINE);
+    }
     drawMinimap(canvas);
     if (multiplayerConnectionState == CONNECTION_ACTIVE)
     {
@@ -4186,7 +4344,7 @@ void PicoGTA::drawFullScreenMenu()
 
         drawOutlineRect(draw, boxX, height * 6 / 64,
                         width * 46 / 128, height * 46 / 64, 0x0000);
-        const char *sections[] = {"PicoGTAMap", "Multiplayer", "Leave Game"};
+        const char *sections[] = {"Map", "Multiplayer", "Leave Game"};
         for (int i = 0; i < 3; ++i)
         {
             const int rowY = height * (14 + i * 13) / 64;

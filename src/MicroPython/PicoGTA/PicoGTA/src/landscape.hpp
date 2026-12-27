@@ -93,8 +93,6 @@ private:
     void addBlocks(float centerX, float centerZ);
     int maximumBuildingSlotsInView(float halfExtent) const;
     void addBuilding(const PicoGTABuildingSpecRAM &spec);
-    static void buildingCallback(int index, Draw *draw, Game *game,
-                                 const Camera &camera, void *context);
     static void sceneryCallback(int index, Draw *draw, Game *game,
                                 const Camera &camera, void *context);
     bool groundBlocksSightline(const Camera &camera, const Vector &position) const;
@@ -162,4 +160,18 @@ private:
     Level *level;
     PicoGTAMap map;
     PicoGTARoad road;
+
+    struct RoadSceneryBounds
+    {
+        float minX;
+        float maxX;
+        float minZ;
+        float maxZ;
+    };
+
+    bool buildingIntersectsHill(const PicoGTAMap &map, float x, float z,
+                                float width, float depth) const;
+    RoadSceneryBounds getRoadSceneryBounds(int axis, int line, int segment,
+                                           const PicoGTAMap::RoadProfile &profile,
+                                           int part) const;
 };

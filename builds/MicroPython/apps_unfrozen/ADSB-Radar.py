@@ -397,6 +397,12 @@ def start(view_manager):
     _status = "Ready"
     _last_fetch = ticks_ms() - FETCH_INTERVAL - 1
 
+    d = view_manager.draw
+
+    # this was made for 320x320
+    # so set scaling based on screen size
+    d.set_scaling(d.size.x / 320, d.size.y / 320, True)
+
     return True
 
 
@@ -494,6 +500,6 @@ def stop(view_manager):
 
     view_manager.keyboard.reset()
 
-    from gc import collect
+    view_manager.draw.set_scaling(1, 1, False)
 
-    collect()
+    view_manager.collect()

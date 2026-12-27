@@ -16,10 +16,10 @@ except ImportError:
 STATE_DOWNLOADING = const(0)
 STATE_PLAYING = const(1)
 
-_TOTAL_ASSETS = const(80)
+_TOTAL_ASSETS = const(106)
 
 # Pinned commit; upstream mesh edits break hardcoded ranges.
-_ASSET_COMMIT = "6ce642937a5d44c3fa170efd1cc7c4cd2bd634fc"
+_ASSET_COMMIT = "3ec1ebba75bf527abd9306e0135413da72b6c630"
 
 _ASSET_PATH = "picoware/apps/games/pico_gta/assets/"
 
@@ -44,12 +44,15 @@ def __get_asset_manifest() -> dict:
     """
     # Sizes and CRC32 catch truncated or corrupted downloads.
     return {
+        "bullet.sprite3d": (3600, 3463370041),
         "garage.rgb565": (16384, 1668424939),
         "garage.sprite3d": (1120, 1919386123),
         "garage.uv": (672, 1515200616),
         "house.rgb565": (16384, 1687049445),
         "house.sprite3d": (1440, 2004884466),
         "house.uv": (864, 311165334),
+        "man-cop.rgb565": (16384, 337037013),
+        "man-cop.uv": (5328, 151404300),
         "man-night.rgb565": (16384, 3200830393),
         "man-night.uv": (5328, 151404300),
         "man-original.rgb565": (16384, 773648705),
@@ -113,6 +116,29 @@ def __get_asset_manifest() -> dict:
         "warehouse.rgb565": (16384, 3101769499),
         "warehouse.sprite3d": (640, 1378959292),
         "warehouse.uv": (384, 158876464),
+        "weapon-assault-rifle-0.rgb565": (8192, 623274178),
+        "weapon-assault-rifle-0.uv": (1440, 2030236699),
+        "weapon-assault-rifle-1.rgb565": (8192, 2661239969),
+        "weapon-assault-rifle-1.uv": (1440, 3507280347),
+        "weapon-assault-rifle-2.rgb565": (8192, 2706529627),
+        "weapon-assault-rifle-2.uv": (1440, 3127775166),
+        "weapon-assault-rifle.sprite3d": (2400, 188772707),
+        "weapon-pistol-0.rgb565": (8192, 623274178),
+        "weapon-pistol-0.uv": (1440, 3080599513),
+        "weapon-pistol-1.rgb565": (8192, 2661239969),
+        "weapon-pistol-1.uv": (1440, 646417424),
+        "weapon-pistol-2.rgb565": (8192, 2706529627),
+        "weapon-pistol-2.uv": (1440, 3080599513),
+        "weapon-pistol.sprite3d": (2400, 766580931),
+        "weapon-submachine-gun-0.rgb565": (8192, 623274178),
+        "weapon-submachine-gun-0.uv": (1440, 3334715858),
+        "weapon-submachine-gun-1.rgb565": (8192, 2661239969),
+        "weapon-submachine-gun-1.uv": (1440, 3334715858),
+        "weapon-submachine-gun-2.rgb565": (8192, 2706529627),
+        "weapon-submachine-gun-2.uv": (1440, 1858966546),
+        "weapon-submachine-gun.sprite3d": (2400, 948128360),
+        "woman-cop.rgb565": (16384, 789089786),
+        "woman-cop.uv": (9216, 3780337695),
         "woman-night.rgb565": (16384, 3224126959),
         "woman-night.uv": (9216, 3780337695),
         "woman-original.rgb565": (16384, 3625368231),
@@ -192,12 +218,15 @@ def __get_asset_list() -> list:
         list: Asset filenames to download.
     """
     return [
+        "bullet.sprite3d",
         "garage.rgb565",
         "garage.sprite3d",
         "garage.uv",
         "house.rgb565",
         "house.sprite3d",
         "house.uv",
+        "man-cop.rgb565",
+        "man-cop.uv",
         "man-night.rgb565",
         "man-night.uv",
         "man-original.rgb565",
@@ -261,6 +290,29 @@ def __get_asset_list() -> list:
         "warehouse.rgb565",
         "warehouse.sprite3d",
         "warehouse.uv",
+        "weapon-assault-rifle-0.rgb565",
+        "weapon-assault-rifle-0.uv",
+        "weapon-assault-rifle-1.rgb565",
+        "weapon-assault-rifle-1.uv",
+        "weapon-assault-rifle-2.rgb565",
+        "weapon-assault-rifle-2.uv",
+        "weapon-assault-rifle.sprite3d",
+        "weapon-pistol-0.rgb565",
+        "weapon-pistol-0.uv",
+        "weapon-pistol-1.rgb565",
+        "weapon-pistol-1.uv",
+        "weapon-pistol-2.rgb565",
+        "weapon-pistol-2.uv",
+        "weapon-pistol.sprite3d",
+        "weapon-submachine-gun-0.rgb565",
+        "weapon-submachine-gun-0.uv",
+        "weapon-submachine-gun-1.rgb565",
+        "weapon-submachine-gun-1.uv",
+        "weapon-submachine-gun-2.rgb565",
+        "weapon-submachine-gun-2.uv",
+        "weapon-submachine-gun.sprite3d",
+        "woman-cop.rgb565",
+        "woman-cop.uv",
         "woman-night.rgb565",
         "woman-night.uv",
         "woman-original.rgb565",
@@ -273,7 +325,6 @@ def __get_asset_list() -> list:
         "woman.sprite3d",
         "woman.uv",
     ]
-
 
 def __init_pico_gta() -> bool:
     """Initialize the PicoGTA game.

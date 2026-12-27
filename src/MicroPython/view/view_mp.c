@@ -24,6 +24,7 @@ mp_obj_t view_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw,
     self->run = n_args > 2 ? args[2] : mp_const_none;
     self->stop = n_args > 3 ? args[3] : mp_const_none;
     self->active = false;
+    self->device_id = n_args > 4 ? mp_obj_get_int(args[4]) : -1;
     return MP_OBJ_FROM_PTR(self);
 }
 

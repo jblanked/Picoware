@@ -24,6 +24,7 @@ extern "C"
         mp_obj_t stop;
         bool active;
         char *name;
+        int device_id;
     } view_mp_obj_t;
 
     extern const mp_obj_type_t view_mp_type;

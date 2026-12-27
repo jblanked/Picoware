@@ -1,9 +1,11 @@
 #include "view_manager_mp.h"
 #include "../lcd/lcd_config.h"
+#include "../lcd/lcd_mp.h"
 #include "py/gc.h"
 #include LCD_INCLUDE
 #include "../input/input_mp.h"
 #include <stdio.h>
+#include "../picoware_boards/picoware_boards.h"
 
 mp_obj_t view_manager_global = MP_OBJ_NULL;
 static bool view_manager_constructing = false;
@@ -13,7 +15,41 @@ static view_mp_obj_t *get_view_mp(mp_obj_t obj)
     if (obj == mp_const_none)
         return NULL;
     mp_obj_t native_view = mp_obj_cast_to_native_base(obj, MP_OBJ_FROM_PTR(&view_mp_type));
-    return native_view == MP_OBJ_NULL ? NULL : MP_OBJ_TO_PTR(native_view);
+    return native_view == MP_OBJ_NULL ? NULL : (view_mp_obj_t *)MP_OBJ_TO_PTR(native_view);
+}
+
+static lcd_mp_obj_t *get_lcd_mp(view_manager_mp_obj_t *self)
+{
+    if (!self || self->_draw == mp_const_none)
+        return NULL;
+    mp_obj_t native_lcd = mp_obj_cast_to_native_base(self->_draw, MP_OBJ_FROM_PTR(&lcd_mp_type));
+    return native_lcd == MP_OBJ_NULL ? NULL : (lcd_mp_obj_t *)MP_OBJ_TO_PTR(native_lcd);
+}
+
+void view_manager_mp_set_scale(view_manager_mp_obj_t *self, int device_id)
+{
+    if (!self || self->_draw == mp_const_none)
+        return;
+    mp_obj_t native_lcd = mp_obj_cast_to_native_base(self->_draw, MP_OBJ_FROM_PTR(&lcd_mp_type));
+    if (native_lcd == MP_OBJ_NULL)
+        return;
+    lcd_mp_obj_t *lcd = (lcd_mp_obj_t *)MP_OBJ_TO_PTR(native_lcd);
+    if (device_id < 0)
+    {
+        lcd_mp_set_scale(lcd, 1.0f, 1.0f, false);
+    }
+    else
+    {
+        const float current_width = (float)LCD_MP_WIDTH;
+        const float current_height = (float)LCD_MP_HEIGHT;
+        mp_obj_t size_tuple = picoware_boards_get_display_size(mp_obj_new_int(device_id));
+        mp_obj_t *tuple_data = NULL;
+        size_t tuple_len = 0;
+        mp_obj_tuple_get(size_tuple, &tuple_len, &tuple_data);
+        const float new_width = mp_obj_get_float(tuple_data[0]);
+        const float new_height = mp_obj_get_float(tuple_data[1]);
+        lcd_mp_set_scale(lcd, current_width / new_width, current_height / new_height, true);
+    }
 }
 
 static bool is_valid_func(mp_obj_t func)
@@ -523,6 +559,7 @@ mp_obj_t view_manager_mp_back(size_t n_args, const mp_obj_t *args)
         // stop current view if it exists
         if (self->_current_view != NULL)
         {
+            view_manager_mp_set_scale(self, -1);
             if (is_valid_func(self->_current_view->stop))
             {
                 mp_obj_t call_args[1] = {self->python_self != mp_const_none ? self->python_self : args[0]};
@@ -541,6 +578,9 @@ mp_obj_t view_manager_mp_back(size_t n_args, const mp_obj_t *args)
         // start the previous view if requested
         if (self->_current_view != NULL && should_start && is_valid_func(self->_current_view->start))
         {
+            const int device_id = self->_current_view->device_id;
+            if (device_id != -1)
+                view_manager_mp_set_scale(self, device_id);
             mp_obj_t call_args[1] = {self->python_self != mp_const_none ? self->python_self : args[0]};
             mp_obj_t is_started = mp_call_function_n_kw(self->_current_view->start, 1, 0, call_args);
             if (!mp_obj_is_true(is_started))
@@ -709,6 +749,7 @@ mp_obj_t view_manager_mp_remove(mp_obj_t self_in, mp_obj_t view_name)
             // if this is the current view, clear it
             if (self->_current_view == removed_view)
             {
+                view_manager_mp_set_scale(self, -1);
                 if (is_valid_func(self->_current_view->stop))
                     mp_call_function_n_kw(self->_current_view->stop, 1, 0, (mp_obj_t[]){self->python_self});
                 self->_current_view = NULL;
@@ -868,6 +909,7 @@ mp_obj_t view_manager_mp_switch_to(size_t n_args, const mp_obj_t *args)
         {
             self->view_stack[self->_stack_depth++] = self->_current_view;
         }
+        view_manager_mp_set_scale(self, -1);
         if (is_valid_func(self->_current_view->stop))
             mp_call_function_n_kw(self->_current_view->stop, 1, 0, (mp_obj_t[]){self->python_self != mp_const_none ? self->python_self : args[0]});
         view_manager_mp_clear(args[0]);
@@ -877,6 +919,9 @@ mp_obj_t view_manager_mp_switch_to(size_t n_args, const mp_obj_t *args)
     self->_current_view = view;
     if (is_valid_func(self->_current_view->start))
     {
+        const int device_id = self->_current_view->device_id;
+        if (device_id != -1)
+            view_manager_mp_set_scale(self, device_id);
         mp_obj_t did_start = mp_call_function_n_kw(self->_current_view->start, 1, 0, (mp_obj_t[]){self->python_self != mp_const_none ? self->python_self : args[0]});
         if (!mp_obj_is_true(did_start))
             view_manager_mp_back(1, (mp_obj_t[]){args[0]});

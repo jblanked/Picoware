@@ -22,6 +22,8 @@ bool mp_engine_gc_ready = false;
 #include "../Flipper/sd/storage.h"
 #endif
 
+const mp_obj_type_t lcd_mp_type;
+
 bool (*_lcd_usb_video_cb)(void) = NULL; // USB video streaming callback, set by usb_video module
 
 void lcd_mp_set_usb_video_callback(bool (*cb)(void))
@@ -29,7 +31,17 @@ void lcd_mp_set_usb_video_callback(bool (*cb)(void))
     _lcd_usb_video_cb = cb;
 }
 
-const mp_obj_type_t lcd_mp_type;
+void lcd_mp_set_scale(lcd_mp_obj_t *self, float scale_x, float scale_y, bool scale_position)
+{
+    if (!self || !self->initialized)
+    {
+        return;
+    }
+    self->scale_x = scale_x;
+    self->scale_y = scale_y;
+    self->scale_set = self->scale_x != 1.0f || self->scale_y != 1.0f;
+    self->scale_position = scale_position;
+}
 
 static uint16_t lcd_scale_x(lcd_mp_obj_t *self, uint16_t v)
 {
@@ -2206,13 +2218,7 @@ mp_obj_t lcd_mp_set_scaling(size_t n_args, const mp_obj_t *args)
     {
         mp_raise_ValueError(MP_ERROR_TEXT("LCD object is not initialized"));
     }
-    self->scale_x = mp_obj_get_float(args[1]);
-    self->scale_y = mp_obj_get_float(args[2]);
-    self->scale_set = self->scale_x != 1.0f || self->scale_y != 1.0f;
-    if (n_args == 4)
-    {
-        self->scale_position = mp_obj_is_true(args[3]);
-    }
+    lcd_mp_set_scale(self, mp_obj_get_float(args[1]), mp_obj_get_float(args[2]), n_args == 4 ? mp_obj_is_true(args[3]) : self->scale_position);
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(lcd_mp_set_scaling_obj, 3, 4, lcd_mp_set_scaling);

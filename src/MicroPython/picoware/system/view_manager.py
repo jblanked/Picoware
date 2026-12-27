@@ -530,7 +530,10 @@ class ViewManager(view_manager.ViewManager):
         from utime import ticks_ms
 
         start_time = ticks_ms()
-        app_view = View(app_name, app_module.run, app_module.start, app_module.stop)
+        device_id = app_module.DEVICE_ID if hasattr(app_module, "DEVICE_ID") else -1
+        app_view = View(
+            app_name, app_module.run, app_module.start, app_module.stop, device_id
+        )
         if log_transition:
             self.log(
                 "[ViewManager]: Created view for app %s after %d ms"

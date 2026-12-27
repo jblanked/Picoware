@@ -179,7 +179,7 @@ void PicoGTAWeapon::update(Game *game)
     if (!held)
     {
         // Rotate the facing direction in place so the mesh spins continuously.
-        const float rotSpeed = SPEED_SCALE(0.4f);
+        const float rotSpeed = SPEED_SCALE(0.2f);
         const float oldX = direction.x;
         direction.x = direction.x * cosf(-rotSpeed) - direction.y * sinf(-rotSpeed);
         direction.y = oldX * sinf(-rotSpeed) + direction.y * cosf(-rotSpeed);

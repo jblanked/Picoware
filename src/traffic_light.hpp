@@ -46,7 +46,7 @@ public:
 
 private:
     static int phaseFor(int intersectionX, int intersectionZ, uint32_t frame);
-    static Sprite3D *sharedTextureSource(PicoGTATrafficLightState state);
+    Sprite3D *sharedTextureSource(PicoGTATrafficLightState state);
     void applyStateTexture(PicoGTATrafficLightState state);
 
     PicoGTA *city;

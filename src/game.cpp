@@ -514,6 +514,14 @@ PicoGTA::~PicoGTA()
     shouldExit = true;
     HTTP_WEBSOCKET_STOP();
     stopGame();
+    for (int i = 0; i < 3; ++i)
+    {
+        if (trafficLightTextures[i])
+        {
+            ENGINE_MEM_DELETE trafficLightTextures[i];
+            trafficLightTextures[i] = nullptr;
+        }
+    }
     if (player)
     {
         ENGINE_MEM_DELETE player;
@@ -2169,7 +2177,8 @@ void PicoGTA::updateCameraDistance()
     game->getCamera()->distance =
         landscape.insideBuilding(player->position.x, player->position.y)
             ? cameraIndoorDistance
-            : hasEquippedWeapon() ? 2.0f : cameraDistance;
+        : hasEquippedWeapon() ? 2.0f
+                              : cameraDistance;
 }
 
 void PicoGTA::tickWorld()

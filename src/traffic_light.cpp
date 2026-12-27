@@ -36,30 +36,28 @@ PicoGTATrafficLightState PicoGTATrafficLight::stateForAxis(
 
 Sprite3D *PicoGTATrafficLight::sharedTextureSource(PicoGTATrafficLightState state)
 {
-    // One shared source per state for all 4 lights per intersection;
-    // retained for the process lifetime so lights can shareTexture() it.
-    static Sprite3D *sources[3] = {};
-    if (sources[state])
-        return sources[state];
+    if (!city)
+        return nullptr;
+    // One shared source per state, owned by PicoGTA so it stays
+    // reachable; statics are not GC roots on device.
+    if (city->trafficLightTextures[state])
+        return city->trafficLightTextures[state];
     static const char *paths[3] = {
         ASSETS_FOLDER "/traffic-light-red.rgb565",
         ASSETS_FOLDER "/traffic-light-yellow.rgb565",
         ASSETS_FOLDER "/traffic-light-green.rgb565",
     };
-    sources[state] = ENGINE_MEM_NEW Sprite3D();
-    if (!sources[state] ||
-        !sources[state]->fromTexturePath(paths[state], 64, 64))
+    Sprite3D *source = ENGINE_MEM_NEW Sprite3D();
+    if (!source || !source->fromTexturePath(paths[state], 64, 64))
     {
         ENGINE_LOG_INFO("[PicoGTATrafficLight] Failed to load texture: %s\n",
                         paths[state]);
-        if (sources[state])
-        {
-            ENGINE_MEM_DELETE sources[state];
-            sources[state] = nullptr;
-        }
+        if (source)
+            ENGINE_MEM_DELETE source;
         return nullptr;
     }
-    return sources[state];
+    city->trafficLightTextures[state] = source;
+    return source;
 }
 
 void PicoGTATrafficLight::applyStateTexture(PicoGTATrafficLightState state)
@@ -135,7 +133,7 @@ PicoGTATrafficLight::~PicoGTATrafficLight()
         ENGINE_MEM_DELETE sprite_3d;
         sprite_3d = nullptr;
     }
-    // Shared texture sources are retained process-wide.
+    // Shared texture sources are owned by PicoGTA.
 }
 
 void PicoGTATrafficLight::render(Draw *draw, Game *game)

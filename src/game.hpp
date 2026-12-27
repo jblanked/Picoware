@@ -64,6 +64,7 @@ public:
 private:
     friend class PicoGTAPedestrian;
     friend class PicoGTAProjectile;
+    friend class PicoGTATrafficLight;
 
     enum
     {
@@ -311,6 +312,7 @@ private:
     Sprite3D *pedestrianUnitModels[2] = {};
     Sprite3D *pedestrianSharedModels[2] = {};
     Sprite3D *pedestrianOutfitTextures[9] = {};
+    Sprite3D *trafficLightTextures[3] = {};
     const PicoGTAPedestrian *pedestrianPoseOwners[2] = {};
     int pedestrianModelUsers[2] = {};
     int pedestrianOutfitUsers[9] = {};

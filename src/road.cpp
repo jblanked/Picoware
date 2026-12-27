@@ -8,9 +8,14 @@
 #include "pico-game-engine/engine/sprite3d.hpp"
 #include <math.h>
 
-namespace
+static constexpr float ROAD_PI = 3.14159265358979323846f;
+
+bool PicoGTARoad::load(Level *newLevel)
 {
-    constexpr float ROAD_PI = 3.14159265358979323846f;
+    if (!newLevel)
+        return false;
+    if (isLoaded())
+        return level == newLevel;
 
     const char *const meshPaths[] = {
         ASSETS_FOLDER "/road-flat-straight.sprite3d",
@@ -19,19 +24,6 @@ namespace
         ASSETS_FOLDER "/road-flat-hill-1.sprite3d",
         ASSETS_FOLDER "/road-flat-hill-2.sprite3d",
         ASSETS_FOLDER "/road-flat-hill-3.sprite3d"};
-
-    int templateIndex(PicoGTAMap::RoadSegmentType type)
-    {
-        return type == PicoGTAMap::RoadSegmentType::BEND ? 1 : 0;
-    }
-}
-
-bool PicoGTARoad::load(Level *newLevel)
-{
-    if (!newLevel)
-        return false;
-    if (isLoaded())
-        return level == newLevel;
 
     for (int i = 0; i < 2 + HILL_PARTS; ++i)
     {
@@ -84,7 +76,7 @@ bool PicoGTARoad::isLoaded() const
 }
 
 bool PicoGTARoad::samplePath(const PicoGTAMap &map, int axis, int line, float along,
-                      float lateralOffset, PicoGTARoadLocation &out) const
+                             float lateralOffset, PicoGTARoadLocation &out) const
 {
     if (axis != 0 && axis != 1)
         return false;
@@ -227,7 +219,7 @@ bool PicoGTARoad::surfaceAt(const PicoGTAMap &map, float x, float z, PicoGTARoad
 }
 
 float PicoGTARoad::gradeAt(const PicoGTAMap &map, float x, float z,
-                    float directionX, float directionZ) const
+                           float directionX, float directionZ) const
 {
     PicoGTARoadLocation location;
     if (!surfaceAt(map, x, z, location))
@@ -239,7 +231,7 @@ float PicoGTARoad::gradeAt(const PicoGTAMap &map, float x, float z,
 }
 
 void PicoGTARoad::render(const PicoGTAMap &map, Draw *draw, Game *game,
-                  const Camera &camera, bool drawShadow) const
+                         const Camera &camera, bool drawShadow) const
 {
     if (!isLoaded() || !level || !draw || !game)
         return;
@@ -257,8 +249,8 @@ void PicoGTARoad::render(const PicoGTAMap &map, Draw *draw, Game *game,
 }
 
 void PicoGTARoad::renderSegment(const PicoGTAMap &map, int axis, int line, int segment,
-                         Draw *draw, Game *game, const Camera &camera,
-                         bool drawShadow) const
+                                Draw *draw, Game *game, const Camera &camera,
+                                bool drawShadow) const
 {
     PicoGTAMap::RoadProfile profile;
     if (!map.roadProfile(axis, line, segment, 0.5f, profile))
@@ -272,8 +264,8 @@ void PicoGTARoad::renderSegment(const PicoGTAMap &map, int axis, int line, int s
 }
 
 void PicoGTARoad::renderSegmentPart(const PicoGTAMap &map, int axis, int line, int segment,
-                             int part, Draw *draw, Game *game,
-                             const Camera &camera, bool drawShadow) const
+                                    int part, Draw *draw, Game *game,
+                                    const Camera &camera, bool drawShadow) const
 {
     if (!isLoaded() || !level || !draw || !game)
         return;
@@ -293,7 +285,7 @@ void PicoGTARoad::renderSegmentPart(const PicoGTAMap &map, int axis, int line, i
     {
         if (part != 0)
             return;
-        sprite = templates[templateIndex(profile.type)];
+        sprite = templates[profile.type == PicoGTAMap::RoadSegmentType::BEND ? 1 : 0];
     }
 
     const Vector screen = draw->getDisplaySize();

@@ -6,109 +6,6 @@
 #include <stdio.h>
 #include <string.h>
 
-namespace
-{
-    struct RoadSceneryBounds
-    {
-        float minX;
-        float maxX;
-        float minZ;
-        float maxZ;
-    };
-
-    RoadSceneryBounds getRoadSceneryBounds(int axis, int line, int segment,
-                                           const PicoGTAMap::RoadProfile &profile,
-                                           int part)
-    {
-        const float sidewalkEdge =
-            PicoGTALandscape::SIDEWALK_OFFSET + PicoGTALandscape::SIDEWALK_WIDTH * 0.5f;
-        float lateralExtent = sidewalkEdge;
-        if (profile.type == PicoGTAMap::RoadSegmentType::BEND)
-            lateralExtent += PicoGTAMap::ROAD_BEND_AMPLITUDE;
-        else if (profile.type == PicoGTAMap::RoadSegmentType::HILL)
-            lateralExtent = PicoGTAMap::ROAD_HILL_BANK_HALF_WIDTH;
-
-        const float lineCenter = line * PicoGTALandscape::ROAD_SPACING;
-        const float segmentStart = segment * PicoGTALandscape::ROAD_SPACING;
-        const float segmentEnd = segmentStart + PicoGTALandscape::ROAD_SPACING;
-        const int worldPart = PicoGTARoad::worldPartForAxis(axis, part);
-        const float partStart =
-            profile.type == PicoGTAMap::RoadSegmentType::HILL
-                ? segmentStart +
-                      PicoGTALandscape::ROAD_SPACING * worldPart / PicoGTARoad::HILL_PARTS
-                : segmentStart;
-        const float partEnd =
-            profile.type == PicoGTAMap::RoadSegmentType::HILL
-                ? segmentStart +
-                      PicoGTALandscape::ROAD_SPACING * (worldPart + 1) /
-                          PicoGTARoad::HILL_PARTS
-                : segmentEnd;
-        return {
-            axis == 0 ? lineCenter - lateralExtent : partStart,
-            axis == 0 ? lineCenter + lateralExtent : partEnd,
-            axis == 0 ? partStart : lineCenter - lateralExtent,
-            axis == 0 ? partEnd : lineCenter + lateralExtent};
-    }
-
-    bool buildingIntersectsHill(const PicoGTAMap &map, float x, float z,
-                                float width, float depth)
-    {
-        const float minX = x - width * 0.5f;
-        const float maxX = x + width * 0.5f;
-        const float minZ = z - depth * 0.5f;
-        const float maxZ = z + depth * 0.5f;
-        const float bankHalfWidth = PicoGTAMap::ROAD_HILL_BANK_HALF_WIDTH;
-        const float spacing = PicoGTALandscape::ROAD_SPACING;
-
-        for (int axis = 0; axis < 2; ++axis)
-        {
-            const float acrossMin = axis == 0 ? minX : minZ;
-            const float acrossMax = axis == 0 ? maxX : maxZ;
-            const float alongMin = axis == 0 ? minZ : minX;
-            const float alongMax = axis == 0 ? maxZ : maxX;
-            int firstLine =
-                (int)floorf((acrossMin - bankHalfWidth) / spacing);
-            int lastLine =
-                (int)floorf((acrossMax + bankHalfWidth) / spacing);
-            int firstSegment = (int)floorf(alongMin / spacing);
-            int lastSegment = (int)floorf(alongMax / spacing);
-
-            if (firstLine < -PicoGTAMap::ROAD_GRID_LIMIT)
-                firstLine = -PicoGTAMap::ROAD_GRID_LIMIT;
-            if (lastLine > PicoGTAMap::ROAD_GRID_LIMIT)
-                lastLine = PicoGTAMap::ROAD_GRID_LIMIT;
-            if (firstSegment < -PicoGTAMap::ROAD_GRID_LIMIT)
-                firstSegment = -PicoGTAMap::ROAD_GRID_LIMIT;
-            if (lastSegment >= PicoGTAMap::ROAD_GRID_LIMIT)
-                lastSegment = PicoGTAMap::ROAD_GRID_LIMIT - 1;
-
-            for (int line = firstLine; line <= lastLine; ++line)
-            {
-                const float lineCenter = line * spacing;
-                if (acrossMin > lineCenter + bankHalfWidth ||
-                    acrossMax < lineCenter - bankHalfWidth)
-                    continue;
-
-                for (int segment = firstSegment;
-                     segment <= lastSegment; ++segment)
-                {
-                    const float segmentStart = segment * spacing;
-                    const float segmentEnd = segmentStart + spacing;
-                    if (alongMin > segmentEnd || alongMax < segmentStart)
-                        continue;
-
-                    PicoGTAMap::RoadProfile profile;
-                    if (map.roadProfile(axis, line, segment, 0.5f, profile) &&
-                        profile.type == PicoGTAMap::RoadSegmentType::HILL)
-                        return true;
-                }
-            }
-        }
-
-        return false;
-    }
-}
-
 PicoGTALandscape::PicoGTALandscape()
     : anchorX(0.0f),
       anchorZ(0.0f),
@@ -183,6 +80,64 @@ int PicoGTALandscape::maximumBuildingSlotsInView(float halfExtent) const
     }
 
     return maxPositions[0] * maxPositions[1];
+}
+
+bool PicoGTALandscape::buildingIntersectsHill(const PicoGTAMap &map, float x, float z,
+                                              float width, float depth) const
+{
+    const float minX = x - width * 0.5f;
+    const float maxX = x + width * 0.5f;
+    const float minZ = z - depth * 0.5f;
+    const float maxZ = z + depth * 0.5f;
+    const float bankHalfWidth = PicoGTAMap::ROAD_HILL_BANK_HALF_WIDTH;
+    const float spacing = PicoGTALandscape::ROAD_SPACING;
+
+    for (int axis = 0; axis < 2; ++axis)
+    {
+        const float acrossMin = axis == 0 ? minX : minZ;
+        const float acrossMax = axis == 0 ? maxX : maxZ;
+        const float alongMin = axis == 0 ? minZ : minX;
+        const float alongMax = axis == 0 ? maxZ : maxX;
+        int firstLine =
+            (int)floorf((acrossMin - bankHalfWidth) / spacing);
+        int lastLine =
+            (int)floorf((acrossMax + bankHalfWidth) / spacing);
+        int firstSegment = (int)floorf(alongMin / spacing);
+        int lastSegment = (int)floorf(alongMax / spacing);
+
+        if (firstLine < -PicoGTAMap::ROAD_GRID_LIMIT)
+            firstLine = -PicoGTAMap::ROAD_GRID_LIMIT;
+        if (lastLine > PicoGTAMap::ROAD_GRID_LIMIT)
+            lastLine = PicoGTAMap::ROAD_GRID_LIMIT;
+        if (firstSegment < -PicoGTAMap::ROAD_GRID_LIMIT)
+            firstSegment = -PicoGTAMap::ROAD_GRID_LIMIT;
+        if (lastSegment >= PicoGTAMap::ROAD_GRID_LIMIT)
+            lastSegment = PicoGTAMap::ROAD_GRID_LIMIT - 1;
+
+        for (int line = firstLine; line <= lastLine; ++line)
+        {
+            const float lineCenter = line * spacing;
+            if (acrossMin > lineCenter + bankHalfWidth ||
+                acrossMax < lineCenter - bankHalfWidth)
+                continue;
+
+            for (int segment = firstSegment;
+                 segment <= lastSegment; ++segment)
+            {
+                const float segmentStart = segment * spacing;
+                const float segmentEnd = segmentStart + spacing;
+                if (alongMin > segmentEnd || alongMax < segmentStart)
+                    continue;
+
+                PicoGTAMap::RoadProfile profile;
+                if (map.roadProfile(axis, line, segment, 0.5f, profile) &&
+                    profile.type == PicoGTAMap::RoadSegmentType::HILL)
+                    return true;
+            }
+        }
+    }
+
+    return false;
 }
 
 bool PicoGTALandscape::create(Level *level)
@@ -314,8 +269,42 @@ bool PicoGTALandscape::create(Level *level)
     return true;
 }
 
+PicoGTALandscape::RoadSceneryBounds PicoGTALandscape::getRoadSceneryBounds(int axis, int line, int segment,
+                                                                           const PicoGTAMap::RoadProfile &profile,
+                                                                           int part) const
+{
+    const float sidewalkEdge =
+        PicoGTALandscape::SIDEWALK_OFFSET + PicoGTALandscape::SIDEWALK_WIDTH * 0.5f;
+    float lateralExtent = sidewalkEdge;
+    if (profile.type == PicoGTAMap::RoadSegmentType::BEND)
+        lateralExtent += PicoGTAMap::ROAD_BEND_AMPLITUDE;
+    else if (profile.type == PicoGTAMap::RoadSegmentType::HILL)
+        lateralExtent = PicoGTAMap::ROAD_HILL_BANK_HALF_WIDTH;
+
+    const float lineCenter = line * PicoGTALandscape::ROAD_SPACING;
+    const float segmentStart = segment * PicoGTALandscape::ROAD_SPACING;
+    const float segmentEnd = segmentStart + PicoGTALandscape::ROAD_SPACING;
+    const int worldPart = PicoGTARoad::worldPartForAxis(axis, part);
+    const float partStart =
+        profile.type == PicoGTAMap::RoadSegmentType::HILL
+            ? segmentStart +
+                  PicoGTALandscape::ROAD_SPACING * worldPart / PicoGTARoad::HILL_PARTS
+            : segmentStart;
+    const float partEnd =
+        profile.type == PicoGTAMap::RoadSegmentType::HILL
+            ? segmentStart +
+                  PicoGTALandscape::ROAD_SPACING * (worldPart + 1) /
+                      PicoGTARoad::HILL_PARTS
+            : segmentEnd;
+    return {
+        axis == 0 ? lineCenter - lateralExtent : partStart,
+        axis == 0 ? lineCenter + lateralExtent : partEnd,
+        axis == 0 ? partStart : lineCenter - lateralExtent,
+        axis == 0 ? partEnd : lineCenter + lateralExtent};
+}
+
 void PicoGTALandscape::sceneryCallback(int index, Draw *draw, Game *game,
-                                const Camera &camera, void *context)
+                                       const Camera &camera, void *context)
 {
     PicoGTALandscape *landscape = static_cast<PicoGTALandscape *>(context);
     if (!landscape || index < 0)
@@ -361,7 +350,7 @@ void PicoGTALandscape::sceneryCallback(int index, Draw *draw, Game *game,
         if (landscape->flatRoadsDrawn)
             return;
         const RoadSceneryBounds bounds =
-            getRoadSceneryBounds(axis, line, segment, profile, part);
+            landscape->getRoadSceneryBounds(axis, line, segment, profile, part);
         const float keyX[] = {bounds.minX, bounds.minX,
                               bounds.maxX, bounds.maxX};
         const float keyZ[] = {bounds.minZ, bounds.maxZ,
@@ -396,7 +385,7 @@ void PicoGTALandscape::sceneryCallback(int index, Draw *draw, Game *game,
 }
 
 void PicoGTALandscape::drawRoadPart(int axis, int line, int segment, int part,
-                             Draw *draw, Game *game, const Camera &camera)
+                                    Draw *draw, Game *game, const Camera &camera)
 {
     const bool shadow = level->getShadowColor() != 0 &&
                         level->getLightDirection().y > 0.01f;
@@ -404,7 +393,7 @@ void PicoGTALandscape::drawRoadPart(int axis, int line, int segment, int part,
 }
 
 void PicoGTALandscape::drawFlatRoads(Draw *draw, Game *game, const Camera &camera,
-                              PicoGTARoad::HillShadowCallback hillShadows, void *context)
+                                     PicoGTARoad::HillShadowCallback hillShadows, void *context)
 {
     // Flat road and sidewalk meshes receive shadows. Hills retain their normal
     // depth order so a raised road can still occlude actors and their shadows.
@@ -563,7 +552,7 @@ void PicoGTALandscape::update(const Entity *player)
 }
 
 bool PicoGTALandscape::sampleRoad(int axis, int line, float along, float lateralOffset,
-                           PicoGTARoadLocation &out) const
+                                  PicoGTARoadLocation &out) const
 {
     return road.samplePath(map, axis, line, along, lateralOffset, out);
 }
@@ -575,7 +564,7 @@ float PicoGTALandscape::groundHeightAt(float x, float z) const
 }
 
 float PicoGTALandscape::roadGradeAt(float x, float z,
-                             float directionX, float directionZ) const
+                                    float directionX, float directionZ) const
 {
     return road.gradeAt(map, x, z, directionX, directionZ);
 }
@@ -600,7 +589,7 @@ void PicoGTALandscape::applyRoadElevation(Entity *entity) const
 }
 
 bool PicoGTALandscape::blocked(float x, float z, bool isCar,
-                        float fromX, float fromZ) const
+                               float fromX, float fromZ) const
 {
     const float radius = isCar ? CAR_RADIUS : WALKER_RADIUS;
     const float limit = WORLD_HALF - radius;
@@ -872,7 +861,7 @@ void PicoGTALandscape::addBlocks(float centerX, float centerZ)
 }
 
 void PicoGTALandscape::addBlock(int col, int row, float blockX, float blockZ,
-                         float centerX, float centerZ)
+                                float centerX, float centerZ)
 {
     for (int index = 0; index < BLOCK_SLOTS; ++index)
     {
@@ -904,7 +893,7 @@ void PicoGTALandscape::addBlock(int col, int row, float blockX, float blockZ,
 }
 
 bool PicoGTALandscape::makeBuildingSpec(int col, int row, int index, float x, float z,
-                                 PicoGTABuildingSpecRAM &spec) const
+                                        PicoGTABuildingSpecRAM &spec) const
 {
     constexpr float buildingHeightScale = 1.5f;
     const uint32_t detail = map.cellHash(col, row, index + 2);

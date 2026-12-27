@@ -14,6 +14,7 @@ public:
     PicoGTAPlayer(const char *userName, const char *userPass);
     ~PicoGTAPlayer();
     void collision(Entity *other, Game *game) override;
+    void increaseXP(uint16_t amount);
     void render(Draw *canvas, Game *game) override;
     void setCity(PicoGTA *city) { this->city = city; }
     void update(Game *game) override;

@@ -1,6 +1,6 @@
 """Desktop - Animated desktop home screen."""
 
-from utime import ticks_ms
+from utime import ticks_ms, ticks_diff
 
 
 class PicowareAnimation:
@@ -174,6 +174,7 @@ _desktop_request_cancelled = False
 _desktop_update_available = False
 _desktop_time = None
 _desktop_low_power_mode = False
+_desktop_wifi_retry_time = None
 
 
 def start(view_manager) -> bool:
@@ -188,9 +189,10 @@ def start(view_manager) -> bool:
     from picoware.gui.desktop import Desktop
 
     global _desktop, _desktop_picoware, _has_wifi, _desktop_request_cancelled, _desktop_update_fetched, _desktop_update_parsed, _desktop_update_available, _desktop_time
-    global _desktop_time_updated, _desktop_low_power_mode
+    global _desktop_time_updated, _desktop_low_power_mode, _desktop_wifi_retry_time
 
     _desktop_time = ticks_ms()
+    _desktop_wifi_retry_time = _desktop_time
 
     if _desktop is None:
         _desktop = Desktop(
@@ -254,6 +256,8 @@ def run(view_manager) -> None:
     from picoware.system.buttons import BUTTON_LEFT, BUTTON_CENTER, BUTTON_UP
 
     global _desktop_time_updated, _desktop_update_fetched, _desktop_update_parsed, _desktop_http, _desktop_update_available, _desktop_low_power_mode, _desktop_time
+
+    global _desktop_wifi_retry_time
 
     button: int = view_manager.button
 
@@ -334,9 +338,16 @@ def run(view_manager) -> None:
     is_connected = False if wifi is None else wifi.is_connected()
     _time = view_manager.time
     if not is_connected:
-        if wifi.state in (0, 4):  # WIFI_STATE_IDLE, WIFI_STATE_TIMEOUT
+        from picoware.system.wifi import WIFI_STATE_IDLE, WIFI_STATE_TIMEOUT, WIFI_STATE_ISSUE
+
+        now = ticks_ms()
+        if wifi is not None and wifi.state in (WIFI_STATE_IDLE, WIFI_STATE_TIMEOUT, WIFI_STATE_ISSUE) and (
+            _desktop_wifi_retry_time is None
+            or ticks_diff(now, _desktop_wifi_retry_time) >= 5000
+        ):
             from picoware.applications.wifi.utils import connect_to_saved_wifi
 
+            _desktop_wifi_retry_time = now
             connect_to_saved_wifi(view_manager)
     elif _time is not None:
         if _desktop_time_updated:

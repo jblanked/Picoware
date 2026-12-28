@@ -12,6 +12,32 @@ WIFI_STATE_ISSUE = const(3)
 WIFI_STATE_TIMEOUT = const(4)
 
 
+class _ConnectionGate:
+    """Serialize connection changes and callbacks, allowing callback reentry."""
+
+    def __init__(self):
+        from _thread import allocate_lock, get_ident
+
+        self._lock = allocate_lock()
+        self._get_ident = get_ident
+        self._owner = None
+        self._depth = 0
+
+    def __enter__(self):
+        owner = self._get_ident()
+        if self._owner != owner:
+            self._lock.acquire()
+            self._owner = owner
+        self._depth += 1
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        self._depth -= 1
+        if self._depth == 0:
+            self._owner = None
+            self._lock.release()
+
+
 class WiFi:
     """Class to manage WiFi functionality on a MicroPython device.
 
@@ -37,10 +63,12 @@ class WiFi:
         self._is_flipper = BOARD_ID == BOARD_FLIPPER_ZERO
 
         self._thread_lock = None
+        self._connection_gate = None
         if not self._is_flipper:
             try:
                 from _thread import allocate_lock
 
+                self._connection_gate = _ConnectionGate()
                 self._thread_lock = allocate_lock()
             except ImportError:
                 pass
@@ -74,6 +102,7 @@ class WiFi:
         self._thread_running = False
         self._thread_manager = view_manager.thread_manager
         self._current_task = None
+        self._connection_attempt = 0
         #
         self._callback_connect: callable = None
 
@@ -81,16 +110,20 @@ class WiFi:
         """Destructor to clean up resources."""
         self.__deinit()
 
-    def __close_thread(self):
-        """Internal method to close the background thread."""
-        if self._is_flipper or self._thread_lock is None:
-            return
-        with self._thread_lock:
-            if self._current_task:
-                self._current_task.stop()
-                self._current_task = None
-            self._thread_running = False
-            self._thread = None
+    def __close_thread_locked(self):
+        """Stop the current task while holding the Wi-Fi lock."""
+        if self._current_task:
+            self._current_task.stop()
+            self._current_task = None
+        self._thread_running = False
+        self._thread = None
+
+    def __cancel_connection_locked(self):
+        """Invalidate a queued or active attempt before releasing the lock."""
+        self._connection_attempt += 1
+        self.__close_thread_locked()
+        self._state = WIFI_STATE_IDLE
+        self.connection_start_time = None
 
     def __deinit(self):
         """Deinitialize the Wi-Fi interface."""
@@ -99,11 +132,36 @@ class WiFi:
             del self._wifi_uart
             self._wifi_uart = None
             return
-        self.disconnect()
-        self.reset()
-        del self.wlan
-        self.wlan = None
-        self.callback_connect = None
+        # Stop queued or running work before releasing the interface.
+        if self._thread_lock is not None:
+            with self._connection_gate, self._thread_lock:
+                self.__cancel_connection_locked()
+                self.__reset_wlan_locked()
+                self.wlan = None
+                self._callback_connect = None
+        else:
+            self.__power_down_wlan()
+            self.wlan = None
+
+    def __power_down_wlan(self):
+        if self.wlan is not None:
+            # Preserve dev's disconnect-before-power-down and settling delay.
+            try:
+                self.wlan.disconnect()
+                sleep_ms(100)
+            except Exception:
+                pass
+            try:
+                self.wlan.active(False)
+            except Exception:
+                pass
+
+    def __reset_wlan_locked(self):
+        self.__power_down_wlan()
+        self.ssid = ""
+        self.password = ""
+        self.connection_timeout = 10
+        self.error = ""
 
     def _should_continue(self) -> bool:
         """Check if the operation should continue running."""
@@ -136,7 +194,7 @@ class WiFi:
         if self._is_flipper or self._thread_lock is None:
             return
 
-        with self._thread_lock:
+        with self._connection_gate, self._thread_lock:
             self._callback_connect = func
 
     @property
@@ -248,47 +306,17 @@ class WiFi:
 
         _mode = STA_IF if sta_mode else AP_IF
 
-        # sync
         if _mode == STA_IF:
-            try:
-                self._thread_running = True
-                self._state = WIFI_STATE_CONNECTING
-                self.connection_start_time = ticks_ms()
-                self.wlan.active(False)
-                self.wlan.active(True)
-                if not self.wlan.isconnected():
-                    self.wlan.connect(ssid, password)
-                    while not self.wlan.isconnected() and self._thread_running:
-                        if self.connection_start_time and (
-                            ticks_ms() - self.connection_start_time
-                        ) > (self.connection_timeout * 1000):
-                            self._state = WIFI_STATE_TIMEOUT
-                            self.wlan.disconnect()
-                            self.connection_start_time = None
-                            self.error = "Connection timed out."
-                            if self._callback_connect:
-                                self._callback_connect(self._state, self.error)
-                            self.__close_thread()
-                            return False
-                        if not self._should_continue():
-                            self.wlan.active(False)
-                            self.__close_thread()
-                            return False
-                        sleep(0.1)
-                self.mode = _mode
-                self.ssid = ssid
-                self.password = password
-                self._state = WIFI_STATE_CONNECTED
-                self.connection_start_time = None
-                self.error = ""
-                if self._callback_connect:
-                    self._callback_connect(self._state, self.error)
-                self.__close_thread()
-                return True
-            except Exception as e:
-                self.error = "Error: %s" % str(e)
-                self.__close_thread()
+            if self._thread_lock is None:
+                self.error = "Threading not available."
+                self._state = WIFI_STATE_ISSUE
                 return False
+            with self._connection_gate, self._thread_lock:
+                if self.wlan is None:
+                    return False
+                self.__cancel_connection_locked()
+                attempt = self._connection_attempt
+            return self.__connect_station(ssid, password, attempt)
 
         try:
             self.wlan.config(ssid=ssid, password=password)
@@ -300,6 +328,111 @@ class WiFi:
         except Exception as e:
             self.error = "Failed to set up Access Point: %s" % str(e)
             return False
+
+    def __same_station_locked(self, ssid, password):
+        """Reuse only a verified, still-current station association."""
+        if self._state != WIFI_STATE_CONNECTED or self.ssid != ssid or self.password != password:
+            return False
+        try:
+            from network import STA_IF
+
+            return self.mode == STA_IF and self.wlan.isconnected()
+        except Exception:
+            return False
+
+    def __connect_station(self, ssid, password, attempt):
+        """Run one station attempt; stale workers cannot change a new attempt."""
+        callback = None
+        state = WIFI_STATE_IDLE
+        error = ""
+        submitted = False
+        try:
+            with self._thread_lock:
+                if attempt != self._connection_attempt or self.wlan is None:
+                    return False
+                if self._current_task is not None and self._current_task.should_stop:
+                    self._state = WIFI_STATE_IDLE
+                    return False
+                self._thread_running = True
+                self._state = WIFI_STATE_CONNECTING
+                self.connection_start_time = ticks_ms()
+                # A previous or still-disconnecting association must not be
+                # mistaken for success on the requested network. Power down
+                # before replacing an earlier request, even if not connected.
+                self.wlan.active(False)
+            while True:
+                with self._thread_lock:
+                    if attempt != self._connection_attempt or self.wlan is None:
+                        return False
+                    if not self._thread_running or (
+                        self._current_task is not None and self._current_task.should_stop
+                    ):
+                        self._state = WIFI_STATE_IDLE
+                        self.wlan.disconnect()
+                        self.wlan.active(False)
+                        break
+                    connected = self.wlan.isconnected()
+                    if not submitted and not connected:
+                        self.wlan.active(True)
+                        if self.wlan.isconnected():
+                            self._state = WIFI_STATE_ISSUE
+                            self.error = "Previous Wi-Fi association is still active."
+                            break
+                        self.wlan.connect(ssid, password)
+                        submitted = True
+                        connected = self.wlan.isconnected()
+                    if submitted and connected:
+                        from network import STA_IF
+
+                        self.mode = STA_IF
+                        self.ssid = ssid
+                        self.password = password
+                        self._state = WIFI_STATE_CONNECTED
+                        self.error = ""
+                        break
+                    if ticks_diff(ticks_ms(), self.connection_start_time) > self.connection_timeout * 1000:
+                        self._state = WIFI_STATE_TIMEOUT
+                        self.wlan.disconnect()
+                        self.error = "Connection timed out."
+                        break
+                sleep(0.1)
+        except Exception as e:
+            with self._thread_lock:
+                if attempt != self._connection_attempt or self.wlan is None:
+                    return False
+                self._state = WIFI_STATE_ISSUE
+                self.error = "Error: %s" % str(e)
+        finally:
+            with self._thread_lock:
+                if attempt == self._connection_attempt:
+                    self.connection_start_time = None
+                    if self._state == WIFI_STATE_CONNECTING:
+                        self._state = WIFI_STATE_IDLE
+                    state = self._state
+                    error = self.error
+                    if state != WIFI_STATE_IDLE:
+                        callback = self._callback_connect
+                    self.__close_thread_locked()
+
+        # Serialize delivery with cancellation, but release the WLAN lock so
+        # callbacks can read state or initiate another connection themselves.
+        # The reentrant gate prevents a different thread from invalidating
+        # the selected result between validation and invocation.
+        with self._connection_gate:
+            with self._thread_lock:
+                if attempt != self._connection_attempt or self.wlan is None:
+                    return False
+                if callback is not self._callback_connect:
+                    callback = None
+            if callback is not None:
+                try:
+                    callback(state, error)
+                except Exception as e:
+                    with self._thread_lock:
+                        if attempt == self._connection_attempt:
+                            self.error = "Error: %s" % str(e)
+                    return False
+            return state == WIFI_STATE_CONNECTED
 
     def connect_async(
         self, ssid: str, password: str = "", sta_mode: bool = True
@@ -323,6 +456,39 @@ class WiFi:
                 self._state = WIFI_STATE_CONNECTED
                 return True
             return False
+        if sta_mode and self._thread_lock is not None:
+            with self._connection_gate, self._thread_lock:
+                if self.wlan is None:
+                    return False
+                try:
+                    if self.__same_station_locked(ssid, password):
+                        return True
+                    self.__cancel_connection_locked()
+                    attempt = self._connection_attempt
+                    self._state = WIFI_STATE_CONNECTING
+                    if self._thread_manager:
+                        from picoware.system.thread import ThreadTask
+
+                        task = ThreadTask(
+                            "WiFi",
+                            function=self.__connect_station,
+                            args=(ssid, password, attempt),
+                        )
+                        self._current_task = task
+                        self._thread_manager.add_task(task)
+                    else:
+                        import _thread
+
+                        self._thread = _thread.start_new_thread(
+                            self.__connect_station, (ssid, password, attempt)
+                        )
+                    return True
+                except Exception as e:
+                    self.__cancel_connection_locked()
+                    self._state = WIFI_STATE_ISSUE
+                    self.error = "Failed to start WiFi connection thread: %s" % str(e)
+                    return False
+
         if self.wlan is None:
             return False
         try:
@@ -441,9 +607,15 @@ class WiFi:
             return
         if self._thread_lock is None or self.wlan is None:
             return
-        with self._thread_lock:
-            self._thread_running = False
+        with self._connection_gate, self._thread_lock:
+            if self.wlan is None:
+                return
+            connecting = self._state == WIFI_STATE_CONNECTING
+            self.__cancel_connection_locked()
+            self.error = ""
             self.wlan.disconnect()
+            if connecting:
+                self.wlan.active(False)
 
     def is_connected(self):
         """Check if the device is connected to a Wi-Fi network."""
@@ -454,7 +626,7 @@ class WiFi:
         if self._thread_lock is None or self.wlan is None:
             return False
         with self._thread_lock:
-            return self.wlan.isconnected()
+            return self.wlan is not None and self.wlan.isconnected()
 
     def scan(self) -> list:
         """Scan for available Wi-Fi networks."""
@@ -520,23 +692,11 @@ class WiFi:
             if self._wifi_uart:
                 self._wifi_uart.reset()
             return
-        if self._thread_lock is None or self.wlan is None:
+        if self._thread_lock is None:
             return
-        with self._thread_lock:
-            if self.wlan:
-                self.wlan.disconnect()
-                sleep_ms(100)
-                try:
-                    self.wlan.active(False)
-                except Exception:
-                    pass
-            self.ssid = ""
-            self.password = ""
-            self._state = WIFI_STATE_IDLE
-            self.connection_start_time = None
-            self.connection_timeout = 10  # seconds
-            self.error = ""
-        self.__close_thread()
+        with self._connection_gate, self._thread_lock:
+            self.__cancel_connection_locked()
+            self.__reset_wlan_locked()
 
 
 class WiFiUART:

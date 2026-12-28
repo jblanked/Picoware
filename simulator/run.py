@@ -807,6 +807,9 @@ def _run_sim_check(opts):
         check_websocket,
     )
 
+    from wifi_checks import check_wifi_cancellation
+
+    check_wifi_cancellation()
     check_scheduler()
     check_app_tasks()
     check_fixture_socket()

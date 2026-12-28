@@ -550,6 +550,7 @@ class WebSocketAsync:
         self._on_start: callable = on_start
         self._on_tick: callable = on_tick
         self._on_close: callable = on_close
+        self._error = ""
 
     def __del__(self):
         """Destructor to clean up resources."""
@@ -573,9 +574,9 @@ class WebSocketAsync:
     @property
     def error(self) -> str:
         """Get the last error message, if any."""
-        if self._ws:
+        if self._ws and self._ws.error:
             return self._ws.error
-        return ""
+        return self._error
 
     @property
     def is_connected(self) -> bool:
@@ -624,6 +625,7 @@ class WebSocketAsync:
             return True  # Already running
 
         self.__close_thread()
+        self._error = ""
 
         def _thread_func():
             """Run the WebSocket receive loop in a thread."""
@@ -659,6 +661,7 @@ class WebSocketAsync:
                     except OSError:
                         pass
             except Exception as e:
+                self._error = "%s: %s" % (type(e).__name__, e)
                 if self._on_receive:
                     self._on_receive(e)
             finally:
@@ -681,8 +684,19 @@ class WebSocketAsync:
             else:
                 import _thread
 
-                self._thread = _thread.start_new_thread(_thread_func, ())
+                # The default thread stack (4 KB on RP2) is too small for a TLS
+                # handshake: it fails with "maximum recursion depth exceeded".
+                # Desktop builds already default to a larger stack.
+                import sys
+
+                size = self._stack_size if sys.platform in ("rp2", "esp32") else 0
+                previous = _thread.stack_size(size)
+                try:
+                    self._thread = _thread.start_new_thread(_thread_func, ())
+                finally:
+                    _thread.stack_size(previous)
         except Exception as e:
+            self._error = "%s: %s" % (type(e).__name__, e)
             self._running = False
             if self._on_receive:
                 self._on_receive(e)

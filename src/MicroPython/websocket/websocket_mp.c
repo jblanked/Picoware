@@ -6,7 +6,12 @@ Source: https://github.com/jblanked/Picoware
 
 #include "websocket_mp.h"
 #include "py/nlr.h"
+#include "../log/log_mp.h"
 #include <stdio.h>
+
+// Stack for the connection thread. A TLS handshake needs about 4 KB, and Wi-Fi
+// interrupts can run on top of it. HTTP requests use the same size.
+#define WEBSOCKET_STACK_SIZE (8 * 1024)
 
 // GC root slots — scanned by the GC on every collection, no runtime
 // register/deregister needed.  Mirror variables keep the local fast-path.
@@ -53,6 +58,21 @@ static bool websocket_mp_init(void)
     return true;
 }
 
+// Write the reason a connection failed to the log.
+static void websocket_mp_log_error(void)
+{
+    nlr_buf_t nlr;
+    if (nlr_push(&nlr) == 0)
+    {
+        mp_obj_t error = mp_load_attr(websocket_mp_instance, MP_QSTR_error);
+        if (mp_obj_is_str(error) && mp_obj_is_true(error))
+        {
+            LOG_MESSAGE("[WebSocket] %s\n", mp_obj_str_get_str(error));
+        }
+        nlr_pop();
+    }
+}
+
 bool http_websocket_start(const char *url, uint16_t port)
 {
     if (!websocket_mp_init())
@@ -73,16 +93,25 @@ bool http_websocket_start(const char *url, uint16_t port)
         return false;
     }
 
-    // instance = WebSocketAsync(url)
-    mp_obj_t url_obj = mp_obj_new_str(url, strlen(url));
-    websocket_mp_instance = MP_STATE_VM(websocket_mp_instance) = mp_call_function_1(websocket_mp_class, url_obj);
+    // instance = WebSocketAsync(url, stack_size=WEBSOCKET_STACK_SIZE)
+    mp_obj_t args[] = {
+        mp_obj_new_str(url, strlen(url)),
+        MP_OBJ_NEW_QSTR(MP_QSTR_stack_size),
+        MP_OBJ_NEW_SMALL_INT(WEBSOCKET_STACK_SIZE),
+    };
+    websocket_mp_instance = MP_STATE_VM(websocket_mp_instance) = mp_call_function_n_kw(websocket_mp_class, 1, 1, args);
 
     // instance.connect()
     mp_obj_t connect_method = mp_load_attr(websocket_mp_instance, MP_QSTR_connect);
-    mp_call_function_0(connect_method);
-
+    bool started = mp_obj_is_true(mp_call_function_0(connect_method));
     nlr_pop();
-    return true;
+
+    if (!started)
+    {
+        websocket_mp_log_error();
+        websocket_mp_deinit();
+    }
+    return started;
 }
 
 bool http_websocket_stop(void)
@@ -91,6 +120,8 @@ bool http_websocket_stop(void)
     {
         return false; // no active instance
     }
+
+    websocket_mp_log_error();
 
     nlr_buf_t nlr;
     if (nlr_push(&nlr) != 0)

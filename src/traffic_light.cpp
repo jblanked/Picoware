@@ -60,62 +60,53 @@ Sprite3D *PicoGTATrafficLight::sharedTextureSource(PicoGTATrafficLightState stat
     return source;
 }
 
-void PicoGTATrafficLight::applyStateTexture(PicoGTATrafficLightState state)
+Sprite3D *PicoGTATrafficLight::sharedModel()
 {
-    Sprite3D *source = sharedTextureSource(state);
-    if (!sprite_3d || !source)
-        return;
-    if (!sprite_3d->shareTexture(source))
+    if (!city)
+        return nullptr;
+    // One mesh and UV map for every light, owned by PicoGTA. Each light
+    // binds its own position, rotation and texture just before drawing.
+    if (city->trafficLightModel)
+        return city->trafficLightModel;
+    Sprite3D *mesh = ENGINE_MEM_NEW Sprite3D();
+    if (!mesh || !mesh->fromPath(ASSETS_FOLDER "/traffic-light.sprite3d", false) ||
+        !mesh->fromUVPath(ASSETS_FOLDER "/traffic-light.uv") ||
+        !mesh->shareTexture(sharedTextureSource(PICO_GTA_TRAFFIC_LIGHT_RED)))
     {
-        ENGINE_LOG_INFO("[PicoGTATrafficLight] Failed to apply %d texture\n",
-                        (int)state);
+        ENGINE_LOG_INFO("[PicoGTATrafficLight] Failed to load model\n");
+        if (mesh)
+            ENGINE_MEM_DELETE mesh;
+        return nullptr;
     }
+    mesh->setDepthSortEnabled(false);
+    mesh->setWireframe(false);
+    city->trafficLightModel = mesh;
+    // Load the other colours now: drawing must never wait for the SD card.
+    sharedTextureSource(PICO_GTA_TRAFFIC_LIGHT_YELLOW);
+    sharedTextureSource(PICO_GTA_TRAFFIC_LIGHT_GREEN);
+    return mesh;
 }
 
-PicoGTATrafficLight::PicoGTATrafficLight(PicoGTA *city, Vector position,
-                                         int intersectionX, int intersectionZ,
-                                         int axis, float facingRotation)
-    : Entity("TrafficLight", ENTITY_3D_SPRITE, position,
+PicoGTATrafficLight::PicoGTATrafficLight(PicoGTA *city, int axis, float facingRotation)
+    : Entity("TrafficLight", ENTITY_3D_SPRITE, Vector(0.0f, 0.0f),
              Vector(0.56f, 4.55f, 0.36f), nullptr, nullptr, nullptr,
              CallbackEntityGame(), CallbackEntityGame(), CallbackEntityGame(),
              CallbackEntityDrawGame(), CallbackEntityEntityGame(), false,
              SPRITE_3D_CUSTOM, 0x0000),
       city(city),
-      intersectionX(intersectionX),
-      intersectionZ(intersectionZ),
-      axis(axis),
-      displayedState(PICO_GTA_TRAFFIC_LIGHT_RED)
+      intersectionX(0),
+      intersectionZ(0),
+      axis(axis == 1 ? 1 : 0),
+      displayedState(PICO_GTA_TRAFFIC_LIGHT_RED),
+      placed(false)
 {
-    axis = axis == 1 ? 1 : 0;
-    Sprite3D *mesh = ENGINE_MEM_NEW Sprite3D();
-    if (!mesh)
+    is_visible = false;
+    sprite_3d = sharedModel();
+    if (!sprite_3d)
     {
-        ENGINE_LOG_INFO("[PicoGTATrafficLight] Failed to create Sprite3D\n");
+        sprite_3d_type = SPRITE_3D_NONE;
         return;
     }
-    if (!mesh->fromPath(ASSETS_FOLDER "/traffic-light.sprite3d", false))
-    {
-        ENGINE_LOG_INFO("[PicoGTATrafficLight] Failed to load mesh\n");
-        ENGINE_MEM_DELETE mesh;
-        return;
-    }
-    if (!mesh->fromUVPath(ASSETS_FOLDER "/traffic-light.uv"))
-    {
-        ENGINE_LOG_INFO("[PicoGTATrafficLight] Failed to load UV map\n");
-        ENGINE_MEM_DELETE mesh;
-        return;
-    }
-
-    if (!mesh->shareTexture(sharedTextureSource(PICO_GTA_TRAFFIC_LIGHT_RED)))
-    {
-        ENGINE_LOG_INFO("[PicoGTATrafficLight] Failed to apply red texture\n");
-        ENGINE_MEM_DELETE mesh;
-        return;
-    }
-    mesh->setDepthSortEnabled(false);
-    mesh->setWireframe(false);
-    mesh->setPosition(position);
-    sprite_3d = mesh;
     sprite_3d_type = SPRITE_3D_CUSTOM;
     // Face the approaching driver: rotation maps to (sin, -cos) in (x, z).
     direction.x = sinf(facingRotation);
@@ -123,17 +114,41 @@ PicoGTATrafficLight::PicoGTATrafficLight(PicoGTA *city, Vector position,
     plane.x = -0.72f;
     plane.y = 0.0f;
     set3DSpriteRotation(facingRotation);
-    is_visible = true;
 }
 
 PicoGTATrafficLight::~PicoGTATrafficLight()
 {
-    if (sprite_3d != nullptr)
-    {
-        ENGINE_MEM_DELETE sprite_3d;
-        sprite_3d = nullptr;
-    }
-    // Shared texture sources are owned by PicoGTA.
+    // The model and textures are shared and owned by PicoGTA.
+    sprite_3d = nullptr;
+    sprite_3d_type = SPRITE_3D_NONE;
+}
+
+void PicoGTATrafficLight::place(int newIntersectionX, int newIntersectionZ,
+                                float x, float z)
+{
+    intersectionX = newIntersectionX;
+    intersectionZ = newIntersectionZ;
+    placed = true;
+    position_set(x, z);
+    aabb_dirty = true;
+}
+
+void PicoGTATrafficLight::unplace()
+{
+    placed = false;
+    is_visible = false;
+}
+
+// Bind the shared model to this light
+void PicoGTATrafficLight::update3DSpritePosition()
+{
+    if (!sprite_3d)
+        return;
+    sprite_3d->setPosition(position);
+    sprite_3d->setRotation(sprite_rotation);
+    Sprite3D *texture = city->trafficLightTextures[displayedState];
+    if (texture)
+        sprite_3d->shareTexture(texture);
 }
 
 void PicoGTATrafficLight::render(Draw *draw, Game *game)
@@ -147,18 +162,15 @@ void PicoGTATrafficLight::update(Game *game)
     (void)game;
     if (!city)
         return;
-    const PicoGTATrafficLightState state =
+    if (!placed)
+        return;
+    displayedState =
         stateForAxis(intersectionX, intersectionZ, axis, city->getFrameClock());
-    if (state != displayedState)
-    {
-        displayedState = state;
-        applyStateTexture(state);
-    }
     const PicoGTAPlayer *player = city->getPlayer();
     if (player)
     {
         const float dx = position.x - player->position.x;
         const float dz = position.y - player->position.y;
-        is_visible = dx * dx + dz * dz <= 60.0f * 60.0f;
+        is_visible = dx * dx + dz * dz <= VIEW_DISTANCE * VIEW_DISTANCE;
     }
 }

@@ -49,7 +49,8 @@ public:
     void updateTraffic(PicoGTAVehicle *car);
     void setMessage(const char *message, int frames);
     void spawnTraffic(int index);
-    void spawnTrafficLights(Level *level);
+    bool spawnTrafficLights(Level *level); // creates the pooled traffic lights
+    void placeTrafficLights();             // moves them to the intersections around the player
     uint32_t getFrameClock() const { return frameClock; }
     bool trafficLightStop(int axis, int line, float along, float targetAlong,
                           int direction, float &stopAlong) const;
@@ -234,6 +235,8 @@ private:
     int scaleX(Draw *canvas, float value) const;
     int scaleY(Draw *canvas, float value) const;
     void setMultiplayerError(const char *message);
+    bool canBeKilled(const Entity *entity) const; // only pooled traffic and pedestrians
+    void respawnKilled(Entity *entity);           // reuses a killed car or pedestrian elsewhere
     void spawnPerson(int index);
     void spawnWeapon(int index);
     bool startGame();
@@ -264,8 +267,28 @@ private:
     Draw *draw;
     GameEngine *engine;
     uint32_t frameClock;
-    // 81 intersections x 4 approaches (one light per road opening).
-    PicoGTATrafficLight *trafficLights[81 * 4] = {};
+    // Only the 2 x 2 intersections around the player can be in view, so four
+    // lights (one per road opening) are pooled for each of them.
+    static constexpr int TRAFFIC_LIGHT_COUNT = 2 * 2 * 4;
+    PicoGTATrafficLight *trafficLights[TRAFFIC_LIGHT_COUNT] = {};
+    // axis, corner (x, z) offsets, facing rotation toward the approaching driver.
+    // Axis 0 = north-south road; axis 1 = east-west road.
+    // Each entry serves one direction on its axis from that corner.
+    struct TrafficLightApproach
+    {
+        int axis;
+        float x;
+        float z;
+        float rotation;
+    };
+    static constexpr float trafficLightOffset = 4.0f; // one corner per road opening
+    static constexpr float trafficLightPi = 3.14159265358979323846f;
+    static constexpr TrafficLightApproach trafficLightApproaches[4] = {
+        {0, -trafficLightOffset, -trafficLightOffset, 0.0f},                  // southbound, from north-west
+        {0, trafficLightOffset, trafficLightOffset, trafficLightPi},          // northbound, from south-east
+        {1, -trafficLightOffset, trafficLightOffset, -trafficLightPi * 0.5f}, // eastbound, from south-west
+        {1, trafficLightOffset, -trafficLightOffset, trafficLightPi * 0.5f},  // westbound, from north-east
+    };
     PicoGTATime *gameTime;
     float heading;
     HttpAction httpAction;
@@ -312,6 +335,7 @@ private:
     Sprite3D *pedestrianUnitModels[2] = {};
     Sprite3D *pedestrianSharedModels[2] = {};
     Sprite3D *pedestrianOutfitTextures[9] = {};
+    Sprite3D *trafficLightModel = nullptr;
     Sprite3D *trafficLightTextures[3] = {};
     const PicoGTAPedestrian *pedestrianPoseOwners[2] = {};
     int pedestrianModelUsers[2] = {};

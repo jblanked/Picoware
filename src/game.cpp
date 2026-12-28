@@ -514,6 +514,11 @@ PicoGTA::~PicoGTA()
     shouldExit = true;
     HTTP_WEBSOCKET_STOP();
     stopGame();
+    if (trafficLightModel)
+    {
+        ENGINE_MEM_DELETE trafficLightModel;
+        trafficLightModel = nullptr;
+    }
     for (int i = 0; i < 3; ++i)
     {
         if (trafficLightTextures[i])
@@ -782,6 +787,8 @@ bool PicoGTA::startGame()
         ENGINE_MEM_DELETE game;
         game = nullptr;
         playerCar = nullptr;
+        for (int i = 0; i < TRAFFIC_LIGHT_COUNT; ++i)
+            trafficLights[i] = nullptr;
         for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
             traffic[i] = nullptr;
         for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
@@ -869,7 +876,11 @@ bool PicoGTA::startGame()
     playerCar->setFacingDirection(parked.tangentX, parked.tangentZ);
     landscape.applyRoadElevation(playerCar);
 
-    spawnTrafficLights(level);
+    if (!spawnTrafficLights(level))
+    {
+        ENGINE_LOG_INFO("[PicoGTA:startGame] Failed to create traffic lights\n");
+        return failStart();
+    }
     for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
     {
         const bool police = i >= 4;
@@ -977,7 +988,7 @@ void PicoGTA::stopGame()
     landscape.release();
     // Detach before the engine deletes levels
     playerCar = nullptr;
-    for (int i = 0; i < 81 * 4; ++i)
+    for (int i = 0; i < TRAFFIC_LIGHT_COUNT; ++i)
         trafficLights[i] = nullptr;
     for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
         traffic[i] = nullptr;
@@ -1451,56 +1462,60 @@ bool PicoGTA::personBlocked(float x, float z, int skipIndex,
     return false;
 }
 
-void PicoGTA::spawnTrafficLights(Level *level)
+bool PicoGTA::spawnTrafficLights(Level *level)
 {
-    if (!level)
+    for (int i = 0; i < TRAFFIC_LIGHT_COUNT; ++i)
+    {
+        const TrafficLightApproach &approach = trafficLightApproaches[i % 4];
+        PicoGTATrafficLight *light = ENGINE_MEM_NEW PicoGTATrafficLight(
+            this, approach.axis, approach.rotation);
+        if (!light || !light->sprite_3d)
+        {
+            ENGINE_MEM_DELETE light;
+            return false;
+        }
+        if (!addEntityToLevel(level, light))
+            return false;
+        trafficLights[i] = light;
+    }
+    placeTrafficLights();
+    return true;
+}
+
+void PicoGTA::placeTrafficLights()
+{
+    if (!player)
         return;
     const float spacing = PicoGTALandscape::ROAD_SPACING;
-    const float offset = 4.0f; // one corner per road opening
-    const float pi = 3.14159265358979323846f;
-    // axis, corner (x, z) offsets, facing rotation toward the approaching driver.
-    // Axis 0 = north-south road; axis 1 = east-west road.
-    // Each entry serves one direction on its axis from that corner.
-    struct Approach
+    static_assert(PicoGTATrafficLight::VIEW_DISTANCE + trafficLightOffset <
+                      PicoGTALandscape::ROAD_SPACING,
+                  "a visible light must be at one of the four nearest intersections");
+    const int limit = PicoGTAMap::ROAD_GRID_LIMIT - 1; // the outermost roads have no lights
+    const int baseX = (int)floorf(player->position.x / spacing);
+    const int baseZ = (int)floorf(player->position.y / spacing);
+    for (int ix = baseX; ix <= baseX + 1; ++ix)
     {
-        int axis;
-        float x;
-        float z;
-        float rotation;
-    };
-    const Approach approaches[4] = {
-        {0, -offset, -offset, 0.0f},      // southbound, from north-west
-        {0, offset, offset, pi},          // northbound, from south-east
-        {1, -offset, offset, -pi * 0.5f}, // eastbound, from south-west
-        {1, offset, -offset, pi * 0.5f},  // westbound, from north-east
-    };
-    int slot = 0;
-    for (int iz = -4; iz <= 4; ++iz)
-    {
-        for (int ix = -4; ix <= 4; ++ix)
+        for (int iz = baseZ; iz <= baseZ + 1; ++iz)
         {
-            for (const Approach &approach : approaches)
+            // Neighbouring intersections always differ in parity, so a light
+            // keeps its place until its intersection is out of range.
+            const int first = ((ix & 1) * 2 + (iz & 1)) * 4;
+            const bool inCity = ix >= -limit && ix <= limit &&
+                                iz >= -limit && iz <= limit;
+            for (int i = 0; i < 4; ++i)
             {
-                if (slot >= 81 * 4)
-                    return;
-                PicoGTATrafficLight *light = ENGINE_MEM_NEW PicoGTATrafficLight(
-                    this, Vector(ix * spacing + approach.x, iz * spacing + approach.z),
-                    ix, iz, approach.axis, approach.rotation);
-                if (!light || !light->sprite_3d)
+                PicoGTATrafficLight *light = trafficLights[first + i];
+                if (!light || light->isPlacedAt(ix, iz))
+                    continue;
+                if (!inCity)
                 {
-                    ENGINE_MEM_DELETE light;
-                    ++slot;
+                    light->unplace();
                     continue;
                 }
-                if (!addEntityToLevel(level, light))
-                {
-                    ENGINE_MEM_DELETE light;
-                    ++slot;
-                    continue;
-                }
+                light->place(ix, iz,
+                             ix * spacing + trafficLightApproaches[i].x,
+                             iz * spacing + trafficLightApproaches[i].z);
                 landscape.applyRoadElevation(light);
-                trafficLights[slot] = light;
-                ++slot;
             }
         }
     }
@@ -1661,6 +1676,39 @@ void PicoGTA::spawnTraffic(int index)
     traffic[index]->direction.y = directionZ;
     traffic[index]->setFacingDirection(directionX, directionZ);
     traffic[index]->is_visible = true;
+}
+
+bool PicoGTA::canBeKilled(const Entity *entity) const
+{
+    if (!entity)
+        return false;
+    for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
+        if (traffic[i] == entity)
+            return true;
+    for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
+        if (people[i] == entity)
+            return true;
+    return false;
+}
+
+void PicoGTA::respawnKilled(Entity *entity)
+{
+    if (!entity)
+        return;
+    entity->state = ENTITY_IDLE;
+    entity->health = entity->max_health;
+    for (int i = 0; i < PICO_GTA_TRAFFIC_COUNT; ++i)
+        if (traffic[i] == entity)
+        {
+            spawnTraffic(i);
+            return;
+        }
+    for (int i = 0; i < PICO_GTA_PERSON_COUNT; ++i)
+        if (people[i] == entity)
+        {
+            spawnPerson(i);
+            return;
+        }
 }
 
 void PicoGTA::spawnPerson(int index)
@@ -2225,6 +2273,8 @@ void PicoGTA::tickWorld()
     recyclePoolEntities();
 
     tickColdSpawner();
+
+    placeTrafficLights();
 }
 
 void PicoGTA::recyclePoolEntities()

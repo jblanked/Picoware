@@ -7,11 +7,10 @@ SRC_USERMOD_CXX := $(filter-out $(PICO_GTA_MOD_DIR)/pico_gta_mp.cpp,$(SRC_USERMO
 SRC_USERMOD_CXX += $(DESKTOP_PICO_GTA_MOD_DIR)/binding.cpp
 CXXFLAGS_USERMOD += -I$(DESKTOP_PICO_GTA_MOD_DIR)
 
-# Match the firmware CMake source list until the shared Makefile includes it.
-DESKTOP_PICO_GTA_LIGHT := $(PICO_GTA_MOD_DIR)/PicoGTA/src/traffic_light.cpp
-ifeq ($(filter $(DESKTOP_PICO_GTA_LIGHT),$(SRC_USERMOD_LIB_CXX)),)
-SRC_USERMOD_LIB_CXX += $(DESKTOP_PICO_GTA_LIGHT)
-endif
+# Include firmware sources still missing from the shared Makefile.
+DESKTOP_PICO_GTA_EXTRA := $(addprefix $(PICO_GTA_MOD_DIR)/PicoGTA/src/,projectile.cpp traffic_light.cpp weapon.cpp)
+DESKTOP_PICO_GTA_MISSING := $(filter-out $(SRC_USERMOD_LIB_CXX),$(DESKTOP_PICO_GTA_EXTRA))
+SRC_USERMOD_LIB_CXX += $(DESKTOP_PICO_GTA_MISSING)
 
 # Reuse shared engine, HTTP/WebSocket, JSON, and host audio services.
 DESKTOP_PICO_GTA_SOURCES := $(filter $(PICO_GTA_MOD_DIR)/PicoGTA/src/%.cpp,$(SRC_USERMOD_LIB_CXX))

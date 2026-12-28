@@ -34,6 +34,7 @@ picoware/apps/games/
         __init__.py
         assets.mpy
         game.mpy
+        palette.py              # native RGB565 blending
         sound.mpy
         sprites.mpy
         art.bin
@@ -64,8 +65,11 @@ picoware/apps/games/
         effects-5.bin
 ```
 
-The repository contains Python sources, not compiled application files.
-The existing freeze/copy workflow compiles them and preserves binary assets.
+When upgrading a compiled installation, move the old `game.py` out of
+`gorillas_game/` after installing `game.mpy` and `palette.py`. MicroPython
+loads `game.py` first if both files are present.
+
+The freeze/copy workflow compiles the sources and preserves binary assets.
 Simulator memory tests should use compiled applications too. Keep the artwork
 beside `sprites.py` or `sprites.mpy`; boards without SD need the same files in
 their accessible filesystem.
@@ -194,9 +198,9 @@ methods, avoiding a Python dispatch per rectangle. Sprite records are clipped
 before taking payload views and call the bytearray method directly, without a
 separate per-patch wrapper. Integer conversion happens at scene geometry
 boundaries rather than again inside rectangle, circle and text submission.
-Palette blending uses `@micropython.native` directly. `freeze-all.sh` keeps
-this module as `.py` so each board compiles its native code for its own
-architecture when the module is imported.
+`freeze-all.sh` precompiles the main game into `game.mpy`. Only the small
+`palette.py` helper uses `@micropython.native`, so the board can compile
+the blend function without compiling the entire game at startup.
 
 Small displays and heaps with less than 192 KiB free when the renderer is
 constructed use direct drawing without retained scene commands. This trades
@@ -204,7 +208,9 @@ rendering speed for memory headroom, not terrain accuracy. Limits are:
 
 - At most 12 KiB of art caching, in separate 2 KiB pages; compact displays use
   one 512-byte page. Cache capacity is also reduced according to free memory.
-- A reusable art scratch buffer of 4,629 bytes, or 1,127 on compact displays.
+- A reusable art scratch buffer of 4,645 bytes. Compact displays and short
+  color displays using scale 1 with direct drawing use 1,127 bytes and
+  read the artwork index on demand.
 - One reusable explosion record buffer, sized during scene loading: 3,629 bytes
   for PicoCalc scale 2, up to 18,941 for the largest supported art scale.
 - At most 1,024 retained drawing commands, reduced according to free memory,

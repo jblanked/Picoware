@@ -366,6 +366,36 @@ def keyboard_required(func: callable) -> callable:
     return wrapper
 
 
+def memory_required(amount: int):
+    """Decorator to check if sufficient memory is available.
+
+    Args:
+        amount (int): The required amount of memory in bytes.
+
+    Returns:
+        callable: The wrapped function, or a stub that raises when memory is insufficient.
+
+    Raises:
+        RuntimeError: If the decorated function is called without sufficient memory.
+    """
+    import gc
+
+    def decorator(func: callable) -> callable:
+        def wrapper(*args, **kwargs):
+            gc.collect()
+            mem_free = gc.mem_free()
+            if mem_free < amount:
+                raise RuntimeError(
+                    "%s requires at least %d bytes of free memory but you have %d"
+                    % (func.__name__, amount, mem_free)
+                )
+            return func(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
+
+
 def timed_function(func: callable) -> callable:
     """Decorator to measure the execution time of a function in milliseconds: https://docs.micropython.org/en/latest/reference/speed_python.html#id10
 

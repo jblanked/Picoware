@@ -10,7 +10,7 @@ void view_mp_print(const mp_print_t *print, mp_obj_t self_in, mp_print_kind_t ki
 mp_obj_t view_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw, const mp_obj_t *args)
 {
     // Arguments: name (str), start (function), run (function), stop (function)
-    mp_arg_check_num(n_args, n_kw, 4, 4, true);
+    mp_arg_check_num(n_args, n_kw, 4, 5, true);
     view_mp_obj_t *self = mp_obj_malloc_with_finaliser(view_mp_obj_t, &view_mp_type);
     self->base.type = &view_mp_type;
     const char *name = mp_obj_str_get_str(args[0]);

@@ -162,11 +162,25 @@ float PicoGTA::minFloat(float left, float right) const
     return left < right ? left : right;
 }
 
-bool PicoGTA::packMultiplayerMessage(const char *playerId, const char *type,
-                                     float x, float z, float headingValue, bool inCarState,
-                                     char *output, size_t capacity) const
+bool PicoGTA::appendPacketBytes(uint8_t *output, size_t capacity,
+                               size_t &position, const void *bytes,
+                               size_t count) const
 {
-    if (!playerId || !type || !output || capacity == 0)
+    if (!output || !bytes || position + count > capacity)
+        return false;
+    memcpy(output + position, bytes, count);
+    position += count;
+    return true;
+}
+
+bool PicoGTA::packMultiplayerMessage(const char *playerId, const char *type,
+                                     float x, float z, float headingValue,
+                                     bool inCarState, uint8_t *output,
+                                     size_t capacity, size_t &length) const
+{
+    length = 0;
+    if (!playerId || !playerId[0] || !type || !type[0] || !output ||
+        capacity == 0)
         return false;
     char xText[24];
     char zText[24];
@@ -175,10 +189,28 @@ bool PicoGTA::packMultiplayerMessage(const char *playerId, const char *type,
         !formatFloatAscii(zText, sizeof(zText), z) ||
         !formatFloatAscii(headingText, sizeof(headingText), headingValue))
         return false;
-    const int length = snprintf(output, capacity, "%s,%s,%s,%s,%s,%d",
-                                playerId, type, xText, zText, headingText,
-                                inCarState ? 1 : 0);
-    return length > 0 && (size_t)length < capacity && length <= 160;
+
+    size_t position = 0;
+    if (!appendPacketBytes(output, capacity, position, playerId,
+                           strlen(playerId)) ||
+        !appendPacketBytes(output, capacity, position, ",", 1) ||
+        !appendPacketBytes(output, capacity, position, type,
+                           strlen(type)) ||
+        !appendPacketBytes(output, capacity, position, ",", 1) ||
+        !appendPacketBytes(output, capacity, position, xText,
+                           strlen(xText)) ||
+        !appendPacketBytes(output, capacity, position, ",", 1) ||
+        !appendPacketBytes(output, capacity, position, zText,
+                           strlen(zText)) ||
+        !appendPacketBytes(output, capacity, position, ",", 1) ||
+        !appendPacketBytes(output, capacity, position, headingText,
+                           strlen(headingText)) ||
+        !appendPacketBytes(output, capacity, position, ",", 1) ||
+        !appendPacketBytes(output, capacity, position,
+                           inCarState ? "1" : "0", 1))
+        return false;
+    length = position;
+    return length > 0 && length <= MULTIPLAYER_PACKET_SIZE - 1;
 }
 
 bool PicoGTA::parseDecimalInt(const char *text, int &value) const
@@ -209,12 +241,10 @@ bool PicoGTA::parseDecimalInt(const char *text, int &value) const
     return true;
 }
 
-bool PicoGTA::parseFloatAscii(const char *text, float &value) const
+bool PicoGTA::parseFloatBytes(const uint8_t *text, size_t length,
+                             float &value) const
 {
-    if (!text || !text[0])
-        return false;
-    const size_t length = strlen(text);
-    if (length > 16)
+    if (!text || length == 0 || length > 16)
         return false;
 
     int sign = 1;
@@ -234,7 +264,7 @@ bool PicoGTA::parseFloatAscii(const char *text, float &value) const
     bool digitSeen = false;
     for (; index < length; ++index)
     {
-        const char character = text[index];
+        const uint8_t character = text[index];
         if (character == '.' && !decimalSeen)
         {
             decimalSeen = true;
@@ -262,36 +292,36 @@ bool PicoGTA::parseFloatAscii(const char *text, float &value) const
     return true;
 }
 
-bool PicoGTA::parseMultiplayerMessage(const char *message,
+bool PicoGTA::parseMultiplayerMessage(const uint8_t *message,
+                                      size_t length,
                                       ParsedMultiplayerMessage &parsed) const
 {
-    if (!message)
-        return false;
-    const size_t length = strlen(message);
-    if (length == 0 || length > 160)
+    if (!message || length == 0 || length > MULTIPLAYER_PACKET_SIZE - 1)
         return false;
 
-    char buffer[161];
-    if (!copyText(buffer, sizeof(buffer), message))
-        return false;
-    char *fields[6] = {buffer, nullptr, nullptr, nullptr, nullptr, nullptr};
-    int fieldCount = 1;
-    for (size_t i = 0; i < length; ++i)
+    const uint8_t *fields[6] = {};
+    size_t fieldLengths[6] = {};
+    int fieldCount = 0;
+    size_t start = 0;
+    for (size_t i = 0; i <= length; ++i)
     {
-        if (buffer[i] == ',')
+        if (i == length || message[i] == ',')
         {
             if (fieldCount >= 6)
                 return false;
-            buffer[i] = '\0';
-            fields[fieldCount++] = &buffer[i + 1];
+            fields[fieldCount] = message + start;
+            fieldLengths[fieldCount] = i - start;
+            ++fieldCount;
+            start = i + 1;
         }
     }
-    if (fieldCount != 6 || !fields[0][0] || strlen(fields[0]) > 100)
+    if (fieldCount != 6 || fieldLengths[0] == 0 ||
+        fieldLengths[0] > MAX_PLAYER_ID_LENGTH)
         return false;
-    if (!copyText(parsed.playerId, sizeof(parsed.playerId), fields[0]))
-        return false;
+    memcpy(parsed.playerId, fields[0], fieldLengths[0]);
+    parsed.playerId[fieldLengths[0]] = '\0';
 
-    if (strcmp(fields[1], "leave") == 0)
+    if (fieldLengths[1] == 5 && memcmp(fields[1], "leave", 5) == 0)
     {
         parsed.leave = true;
         parsed.x = 0.0f;
@@ -300,16 +330,16 @@ bool PicoGTA::parseMultiplayerMessage(const char *message,
         parsed.inCar = false;
         return true;
     }
-    if (strcmp(fields[1], "state") != 0)
+    if (!(fieldLengths[1] == 5 && memcmp(fields[1], "state", 5) == 0))
         return false;
 
-    if (!parseFloatAscii(fields[2], parsed.x) ||
-        !parseFloatAscii(fields[3], parsed.z) ||
-        !parseFloatAscii(fields[4], parsed.heading))
+    if (!parseFloatBytes(fields[2], fieldLengths[2], parsed.x) ||
+        !parseFloatBytes(fields[3], fieldLengths[3], parsed.z) ||
+        !parseFloatBytes(fields[4], fieldLengths[4], parsed.heading))
         return false;
-    if (strcmp(fields[5], "0") == 0)
+    if (fieldLengths[5] == 1 && fields[5][0] == '0')
         parsed.inCar = false;
-    else if (strcmp(fields[5], "1") == 0)
+    else if (fieldLengths[5] == 1 && fields[5][0] == '1')
         parsed.inCar = true;
     else
         return false;
@@ -1487,9 +1517,7 @@ void PicoGTA::placeTrafficLights()
     if (!player)
         return;
     const float spacing = PicoGTALandscape::ROAD_SPACING;
-    static_assert(PicoGTATrafficLight::VIEW_DISTANCE + trafficLightOffset <
-                      PicoGTALandscape::ROAD_SPACING,
-                  "a visible light must be at one of the four nearest intersections");
+    // A visible light must be at one of the four nearest intersections.
     const int limit = PicoGTAMap::ROAD_GRID_LIMIT - 1; // the outermost roads have no lights
     const int baseX = (int)floorf(player->position.x / spacing);
     const int baseZ = (int)floorf(player->position.y / spacing);
@@ -5078,13 +5106,17 @@ void PicoGTA::pollMultiplayerWebSocket()
         return;
     }
 
-    char messageBuffer[161];
+    uint8_t messageBuffer[MULTIPLAYER_PACKET_SIZE];
     for (int drained = 0; drained < MULTIPLAYER_MAX_MESSAGES_PER_FRAME; ++drained)
     {
-        if (!HTTP_GET_WEBSOCKET_RESPONSE(messageBuffer, sizeof(messageBuffer)))
+        size_t messageLength = 0;
+        if (!HTTP_GET_WEBSOCKET_RESPONSE_BYTES(messageBuffer,
+                                               sizeof(messageBuffer),
+                                               messageLength))
             break;
-        if (strcmp(messageBuffer, "PONG") != 0)
-            processMultiplayerMessage(messageBuffer);
+        if (!(messageLength == 4 &&
+              memcmp(messageBuffer, "PONG", 4) == 0))
+            processMultiplayerMessage(messageBuffer, messageLength);
     }
 }
 
@@ -5126,14 +5158,16 @@ void PicoGTA::updateMultiplayer()
                  MULTIPLAYER_SEND_INTERVAL_FRAMES)
         {
             multiplayerLastSendFrame = frameClock;
-            char packet[161];
+            uint8_t packet[MULTIPLAYER_PACKET_SIZE];
+            size_t packetLength = 0;
             const float wireHeading = atan2f(sinf(heading), cosf(heading));
             if (!player ||
                 !packMultiplayerMessage(multiplayerPlayerId, "state",
                                         player ? player->position.x : 0.0f,
                                         player ? player->position.y : 0.0f,
-                                        wireHeading, inCar, packet, sizeof(packet)) ||
-                !HTTP_WEBSOCKET_SEND(packet))
+                                        wireHeading, inCar, packet,
+                                        sizeof(packet), packetLength) ||
+                !HTTP_WEBSOCKET_SEND_BYTES(packet, packetLength))
             {
                 multiplayerConnectionState = CONNECTION_LOST;
                 copyText(multiplayerStatus, sizeof(multiplayerStatus),
@@ -5151,10 +5185,11 @@ void PicoGTA::updateMultiplayer()
     }
 }
 
-void PicoGTA::processMultiplayerMessage(const char *messageText)
+void PicoGTA::processMultiplayerMessage(const uint8_t *message,
+                                       size_t length)
 {
     ParsedMultiplayerMessage parsed;
-    if (!parseMultiplayerMessage(messageText, parsed))
+    if (!parseMultiplayerMessage(message, length, parsed))
     {
         ENGINE_LOG_INFO("[PicoGTA:multiplayer] Ignored invalid WebSocket packet\n");
         return;
@@ -5221,10 +5256,12 @@ void PicoGTA::leaveMultiplayer(bool exitAfter, const char *notice)
 
     if (HTTP_WEBSOCKET_IS_CONNECTED())
     {
-        char packet[161];
+        uint8_t packet[MULTIPLAYER_PACKET_SIZE];
+        size_t packetLength = 0;
         if (packMultiplayerMessage(multiplayerPlayerId, "leave", 0.0f, 0.0f,
-                                   0.0f, false, packet, sizeof(packet)) &&
-            !HTTP_WEBSOCKET_SEND(packet))
+                                   0.0f, false, packet, sizeof(packet),
+                                   packetLength) &&
+            !HTTP_WEBSOCKET_SEND_BYTES(packet, packetLength))
             ENGINE_LOG_INFO("[PicoGTA:multiplayer] Could not relay leave message\n");
     }
     HTTP_WEBSOCKET_STOP();

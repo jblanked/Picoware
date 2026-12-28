@@ -1,5 +1,6 @@
 #pragma once
 #include <stddef.h>
+#include <stdint.h>
 #include "config.hpp"
 #include "pico-game-engine/engine/engine.hpp"
 #include "general.hpp"
@@ -79,6 +80,7 @@ private:
         MULTIPLAYER_MAX_MESSAGES_PER_FRAME = 8,
         MULTIPLAYER_REMOTE_TIMEOUT_FRAMES = 900,
         MULTIPLAYER_SEND_INTERVAL_FRAMES = 6,
+        MULTIPLAYER_PACKET_SIZE = 161,
 #ifndef PICO_GTA_PERSON_COUNT
         PICO_GTA_PERSON_COUNT = 8,
 #endif
@@ -146,6 +148,9 @@ private:
     };
 
     float absoluteFloat(float value) const;
+    bool appendPacketBytes(uint8_t *output, size_t capacity,
+                          size_t &position, const void *bytes,
+                          size_t count) const;
     bool addEntityToLevel(Level *level, Entity *entity) const;
     bool appendJsonQuoted(char *output, size_t capacity, size_t &position,
                           const char *text) const;
@@ -216,10 +221,12 @@ private:
     float minFloat(float left, float right) const;
     bool packMultiplayerMessage(const char *playerId, const char *type,
                                 float x, float z, float heading, bool inCar,
-                                char *output, size_t capacity) const;
+                                uint8_t *output, size_t capacity,
+                                size_t &length) const;
     bool parseDecimalInt(const char *text, int &value) const;
-    bool parseFloatAscii(const char *text, float &value) const;
-    bool parseMultiplayerMessage(const char *message,
+    bool parseFloatBytes(const uint8_t *text, size_t length,
+                        float &value) const;
+    bool parseMultiplayerMessage(const uint8_t *message, size_t length,
                                  ParsedMultiplayerMessage &parsed) const;
     bool playerLightApproach(float x, float z, float directionX,
                              float directionZ, PicoGTATrafficLightState &state,
@@ -229,7 +236,7 @@ private:
                          float directionZ) const;
     void pollMultiplayerHttp();
     void pollMultiplayerWebSocket();
-    void processMultiplayerMessage(const char *message);
+    void processMultiplayerMessage(const uint8_t *message, size_t length);
     void removeAllRemotePlayers();
     void removeRemotePlayer(const char *playerId);
     int scaleX(Draw *canvas, float value) const;

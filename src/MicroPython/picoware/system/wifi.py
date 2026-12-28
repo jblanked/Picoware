@@ -101,13 +101,8 @@ class WiFi:
             return
         self.disconnect()
         self.reset()
-        if self.wlan:
-            try:
-                self.wlan.active(False)
-            except Exception:
-                pass
-            del self.wlan
-            self.wlan = None
+        del self.wlan
+        self.wlan = None
         self.callback_connect = None
 
     def _should_continue(self) -> bool:
@@ -255,18 +250,15 @@ class WiFi:
 
         # sync
         if _mode == STA_IF:
-            # check if already connected
-            if self.wlan.isconnected() and ssid == self.ssid:
-                self._state = WIFI_STATE_CONNECTED
-                return True
             try:
                 self._thread_running = True
                 self._state = WIFI_STATE_CONNECTING
                 self.connection_start_time = ticks_ms()
+                self.wlan.active(False)
                 self.wlan.active(True)
                 if not self.wlan.isconnected():
                     self.wlan.connect(ssid, password)
-                    while not self.wlan.isconnected():
+                    while not self.wlan.isconnected() and self._thread_running:
                         if self.connection_start_time and (
                             ticks_ms() - self.connection_start_time
                         ) > (self.connection_timeout * 1000):
@@ -279,6 +271,7 @@ class WiFi:
                             self.__close_thread()
                             return False
                         if not self._should_continue():
+                            self.wlan.active(False)
                             self.__close_thread()
                             return False
                         sleep(0.1)
@@ -531,6 +524,8 @@ class WiFi:
             return
         with self._thread_lock:
             if self.wlan:
+                self.wlan.disconnect()
+                sleep_ms(100)
                 try:
                     self.wlan.active(False)
                 except Exception:

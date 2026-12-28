@@ -40,6 +40,32 @@ void view_manager_mp_set_scale(view_manager_mp_obj_t *self, int device_id)
     }
     else
     {
+        switch (device_id)
+        {
+            // PicoCalc's have the same screen...
+        case BOARD_PICOCALC_PICO:
+        case BOARD_PICOCALC_PICOW:
+        case BOARD_PICOCALC_PICO_2:
+        case BOARD_PICOCALC_PICO_2W:
+        case BOARD_PICOCALC_ESP32_P4:
+        {
+            switch (BOARD_ID)
+            {
+            case BOARD_PICOCALC_PICO:
+            case BOARD_PICOCALC_PICOW:
+            case BOARD_PICOCALC_PICO_2:
+            case BOARD_PICOCALC_PICO_2W:
+            case BOARD_PICOCALC_ESP32_P4:
+                lcd_mp_set_scale(lcd, 1.0f, 1.0f, false);
+                return;
+            default:
+                break;
+            };
+            break;
+        }
+        default:
+            break;
+        }
         const float current_width = (float)LCD_MP_WIDTH;
         const float current_height = (float)LCD_MP_HEIGHT;
         mp_obj_t size_tuple = picoware_boards_get_display_size(mp_obj_new_int(device_id));

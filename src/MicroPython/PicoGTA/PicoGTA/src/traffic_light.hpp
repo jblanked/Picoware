@@ -29,9 +29,20 @@ public:
         return state == PICO_GTA_TRAFFIC_LIGHT_RED;
     }
 
-    PicoGTATrafficLight(PicoGTA *city, Vector position, int intersectionX,
-                        int intersectionZ, int axis, float facingRotation);
+    // Lights beyond this distance from the player are never drawn.
+    static constexpr float VIEW_DISTANCE = 60.0f;
+
+    PicoGTATrafficLight(PicoGTA *city, int axis, float facingRotation);
     ~PicoGTATrafficLight() override;
+
+    // Move this pooled light to an intersection.
+    void place(int intersectionX, int intersectionZ, float x, float z);
+    // Take this pooled light out of the world.
+    void unplace();
+    bool isPlacedAt(int x, int z) const
+    {
+        return placed && intersectionX == x && intersectionZ == z;
+    }
 
     int getIntersectionX() const { return intersectionX; }
     int getIntersectionZ() const { return intersectionZ; }
@@ -43,15 +54,17 @@ public:
     }
     void render(Draw *draw, Game *game) override;
     void update(Game *game) override;
+    void update3DSpritePosition() override;
 
 private:
     static int phaseFor(int intersectionX, int intersectionZ, uint32_t frame);
     Sprite3D *sharedTextureSource(PicoGTATrafficLightState state);
-    void applyStateTexture(PicoGTATrafficLightState state);
+    Sprite3D *sharedModel();
 
     PicoGTA *city;
     int intersectionX;
     int intersectionZ;
     int axis;
     PicoGTATrafficLightState displayedState;
+    bool placed;
 };

@@ -62,6 +62,9 @@ void PicoGTAProjectile::collision(Entity *other, Game *game)
         return;
     case ENTITY_ENEMY:
     {
+        // The player's own car and other players' cars cannot be destroyed.
+        if (!city || !city->canBeKilled(other))
+            break;
         other->health -= this->strength;
         other->move_timer = SPEED_SCALE(20.0f); // add a short move cooldown to enemies hit by projectiles
         other->elapsed_move_timer = 0;          // reset move timer to start cooldown immediately
@@ -79,12 +82,9 @@ void PicoGTAProjectile::collision(Entity *other, Game *game)
 
         if (otherHasDied)
         {
-            // remove the enemy from the level
-            other->is_active = false;
-            if (city)
-            {
-                //  city->onGhoulDied(other->name);
-            }
+            // Traffic and pedestrians are pooled: the city keeps pointers to
+            // them, so reuse the entity instead of letting the level delete it.
+            city->respawnKilled(other);
         }
         break;
     }

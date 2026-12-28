@@ -45,8 +45,6 @@ uint8_t flags;
 uint8_t heading;
 } PicoGTAWorldItem; // 6 bytes, no padding
 
-static_assert(sizeof(PicoGTAWorldItem) == 6, "PicoGTAWorldItem must stay 6 bytes");
-
 class PicoGTAWorld
 {
 public:

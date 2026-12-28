@@ -76,7 +76,7 @@ void PicoGTAWeapon::setHeld(bool held)
 
 void PicoGTAWeapon::addAmmo(uint16_t amount)
 {
-    ammo = (uint16_t)std::min<uint16_t>(maxAmmo, (uint16_t)(ammo + amount));
+    ammo = ammo + amount > maxAmmo ? maxAmmo : (uint16_t)(ammo + amount);
 }
 
 void PicoGTAWeapon::addMaxAmmo(uint16_t amount)

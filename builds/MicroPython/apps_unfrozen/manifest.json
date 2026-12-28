@@ -1455,5 +1455,37 @@
             "picoware/apps_unfrozen/games/chess_game/render_compact.py"
         ],
         "version": "1.1"
+    },
+    {
+        "title": "TesseraGrid",
+        "description": "Interactive 64 x 64 cellular automata laboratory with Conway Life, HighLife and Seeds. Edit cells, adjust simulation speed, choose edge behavior and watch distinct color palettes evolve offline. (by James Temple / Honey Badger Universe LLC)",
+        "file_structure": [
+            "picoware/apps_unfrozen/TesseraGrid.py"
+        ],
+        "version": "0.1.2"
+    },
+    {
+        "title": "HB PILOT",
+        "description": "A small offline interpreter for the historic PILOT educational programming language. Run three example lessons, answer a quiz, edit your own programs, and save and load the current lesson. (by James Temple / Honey Badger Universe LLC)",
+        "file_structure": [
+            "picoware/apps_unfrozen/HB_PILOT.py"
+        ],
+        "version": "0.1.0"
+    },
+    {
+        "title": "HB Olbers",
+        "description": "A compact original CHIP-8 interpreter with a built-in diagnostic ROM, local .ch8 ROM selection, run/pause, single-step, reset and adjustable execution speed. (by James Temple / Honey Badger Universe LLC)",
+        "file_structure": [
+            "picoware/apps_unfrozen/HB_Olbers_Micro.py"
+        ],
+        "version": "0.1.0"
+    },
+    {
+        "title": "Pebble Pal",
+        "description": "A friendly offline pocket pet with seven care activities, a bond meter, levels and local progress. Two checksummed save slots protect your pal against a damaged save. (by James Temple / Honey Badger Universe LLC)",
+        "file_structure": [
+            "picoware/apps_unfrozen/Pebble_Pal_Micro.py"
+        ],
+        "version": "0.1.0"
     }
 ]

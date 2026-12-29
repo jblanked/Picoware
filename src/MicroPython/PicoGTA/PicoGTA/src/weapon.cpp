@@ -124,6 +124,28 @@ bool PicoGTAWeapon::fire(Level *level, PicoGTA *city)
         currentProjectile->updateAABB();
     }
     ammo--;
+    // Play the shot sound.
+    const char *soundPath = nullptr;
+    switch (weaponType)
+    {
+    case PICO_GTA_WEAPON_PISTOL:
+        soundPath = ASSETS_FOLDER "pistol.wav";
+        break;
+    case PICO_GTA_WEAPON_SUBMACHINE_GUN:
+        soundPath = ASSETS_FOLDER "sub-machine-gun.wav";
+        break;
+    case PICO_GTA_WEAPON_ASSAULT_RIFLE:
+        soundPath = ASSETS_FOLDER "rifle.wav";
+        break;
+    default:
+        break;
+    }
+    if (soundPath)
+    {
+        Game *game = level->getGame();
+        if (game && game->getSound())
+            game->getSound()->playWAV(soundPath);
+    }
     return true;
 }
 

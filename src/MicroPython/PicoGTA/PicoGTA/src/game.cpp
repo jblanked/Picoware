@@ -4580,6 +4580,10 @@ void PicoGTA::handleMenuInput()
 
     if (!multiplayerMenuOriginTitle)
     {
+        // Play menu-click sound.
+        Game *game = getGame();
+        if (game && game->getSound())
+            game->getSound()->playWAV(ASSETS_FOLDER "menu-click.wav");
         // section menu navigation
         if (key == INPUT_KEY_BACK)
         {

@@ -87,13 +87,15 @@ def __get_asset_list() -> list:
     ]
 
 
-def __init_ghouls() -> bool:
+def __init_ghouls(view_manager) -> bool:
     """Initialize the Ghouls game.
 
     Returns:
         bool: True on success.
     """
     global _ghouls
+
+    _ = view_manager.audio  # start audio subsystem
 
     # requires username, password, soundEnabled
     _ghouls = Ghouls(_username, _password, True)
@@ -145,7 +147,7 @@ def start(view_manager) -> bool:
     if __is_assets_loaded(view_manager):
         _state = STATE_PLAYING
         view_manager.freq(True, 210000000)  # set to 210MHz
-        return __init_ghouls()
+        return __init_ghouls(view_manager)
 
     if view_manager.alert(
         "Ghouls requires downloading assets on first run. This may take up to 15 minutes... Continue?",
@@ -242,7 +244,7 @@ def run(view_manager) -> None:
                 _loading = None
             _state = STATE_PLAYING
             view_manager.freq(True, 210000000)  # set to 210MHz
-            if not __init_ghouls():
+            if not __init_ghouls(view_manager):
                 view_manager.alert("Failed to initialize Ghouls", False)
                 view_manager.back()
 

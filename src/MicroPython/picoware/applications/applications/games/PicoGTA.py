@@ -326,13 +326,16 @@ def __get_asset_list() -> list:
         "woman.uv",
     ]
 
-def __init_pico_gta() -> bool:
+
+def __init_pico_gta(view_manager) -> bool:
     """Initialize the PicoGTA game.
 
     Returns:
         bool: True on success.
     """
     global _pico_gta
+
+    _ = view_manager.audio  # start audio subsystem
 
     # requires username, password
     _pico_gta = PicoGTA(_username, _password)
@@ -397,7 +400,7 @@ def start(view_manager) -> bool:
         d._text(10, 10, "Starting PicoGTA...", view_manager.foreground_color)
         d.swap()
         _state = STATE_PLAYING
-        return __init_pico_gta()
+        return __init_pico_gta(view_manager)
 
     if view_manager.alert(
         "PicoGTA requires downloading assets on first run. This may take up to 15 minutes... Continue?",
@@ -419,7 +422,7 @@ def start(view_manager) -> bool:
         asset_info = __next_asset(storage)
         if asset_info is None:
             _state = STATE_PLAYING
-            return __init_pico_gta()
+            return __init_pico_gta(view_manager)
 
         _loading = Loading(
             view_manager.draw,

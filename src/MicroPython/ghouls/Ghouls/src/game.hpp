@@ -1,10 +1,10 @@
 #pragma once
 #include "config.hpp"
 #include "pico-game-engine/engine/engine.hpp"
+#include "pico-game-engine/engine/sound.hpp"
 #include "general.hpp"
 #include "player.hpp"
 #include "time.hpp"
-#include "sound.hpp"
 #include "enemy.hpp"
 
 #if SKY_RENDER_ALLOWED
@@ -24,7 +24,6 @@ private:
     bool dayJustSwitched = true;                                       // Flag to track if day/night just switched
     Draw *draw = nullptr;                                              // Draw instance
     GameEngine *engine = nullptr;                                      // Engine instance
-    Sound *gameSound = nullptr;                                        // Sound instance
     Time *gameTime = nullptr;                                          // Game time instance
     uint16_t ghoulCountCurrent = 0;                                    // current number of ghouls in the level
     uint16_t ghoulCountSpawned = 0;                                    // number of ghouls spawned so far for the current night
@@ -75,22 +74,25 @@ public:
     Draw *getDraw() const { return draw; }                // Get the Draw instance
     Game *getGame() const;                                // Get the Game instance
     Player *getPlayer() const { return player; }          // Get the player instance
-    Sound *getGameSound() const { return gameSound; }     // Get the Sound instance
     bool initDraw();                                      // Initialize the Draw instance (moved here for Flipper app; must call lcd_init_canvas first)
     bool isActive() const { return shouldExit == false; } // Check if the game is active
     bool isDay() const;                                   // Check if it's currently day time in the game
     bool isRunning() const { return isGameRunning; }      // Check if the game engine is running
     bool isOnlineGame() const { return isOnline; }        // Check if the game is online
     void onGhoulDied(const char *ghoulName = nullptr);    // Called when a ghoul dies; spawns a replacement if round total not yet reached
-    void resetInput() { lastInput = -1; frameInput = -1; } // Reset input after processing
-    void run();                                           // Run one application frame
-    void setSelectedMapFile(const char *filename);        // set the map file to use when starting the next local game
-    bool soundAllowed() const;                            // Check if sound is allowed based on player settings
-    bool startGame();                                     // start the actual game
-    bool startGameOnline();                               // start the online multiplayer game
-    void update();                                        // update active game systems
-    void updateDraw();                                    // update and draw the game
-    void updateInput(int key, bool held);                 // update input for the game
+    void resetInput()
+    {
+        lastInput = -1;
+        frameInput = -1;
+    } // Reset input after processing
+    void run();                                    // Run one application frame
+    void setSelectedMapFile(const char *filename); // set the map file to use when starting the next local game
+    bool soundAllowed() const;                     // Check if sound is allowed based on player settings
+    bool startGame();                              // start the actual game
+    bool startGameOnline();                        // start the online multiplayer game
+    void update();                                 // update active game systems
+    void updateDraw();                             // update and draw the game
+    void updateInput(int key, bool held);          // update input for the game
 
 private:
     bool activateLevel(GhoulsLevel *level);

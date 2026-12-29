@@ -27,17 +27,6 @@ GhoulsGame::GhoulsGame(const char *username, const char *password, bool soundEna
         player = nullptr;
         return;
     }
-
-    gameSound = ENGINE_MEM_NEW Sound();
-    if (!gameSound)
-    {
-        ENGINE_LOG_INFO("[GhoulsGame:GhoulsGame] Failed to create Sound instance\n");
-        ENGINE_MEM_DELETE gameTime;
-        gameTime = nullptr;
-        ENGINE_MEM_DELETE player;
-        player = nullptr;
-        return;
-    }
 }
 
 GhoulsGame::~GhoulsGame()
@@ -58,11 +47,6 @@ GhoulsGame::~GhoulsGame()
     {
         ENGINE_MEM_DELETE gameTime;
         gameTime = nullptr;
-    }
-    if (gameSound)
-    {
-        ENGINE_MEM_DELETE gameSound;
-        gameSound = nullptr;
     }
     if (draw)
     {
@@ -684,11 +668,18 @@ bool GhoulsGame::startGame()
         return false;
     }
 
-    GhoulsLevel *initialLevel = spawnLevel(getGame());
+    Game *gameInstance = getGame();
+    if (!gameInstance)
+    {
+        ENGINE_LOG_INFO("[GhoulsGame:startGame] Failed to get Game instance\n");
+        return false;
+    }
+
+    GhoulsLevel *initialLevel = spawnLevel(gameInstance);
     if (!initialLevel)
     {
         if (startupLevel && player)
-            player->start(getGame());
+            player->start(gameInstance);
         ENGINE_LOG_INFO("[GhoulsGame:startGame] Failed to spawn initial level\n");
         return false;
     }
@@ -703,8 +694,12 @@ bool GhoulsGame::startGame()
     gameTime->reset();    // ensure day starts at 0
     if (soundAllowed())
     {
-        gameSound->stop();
-        gameSound->playWAV(ASSETS_FOLDER "ambience.wav");
+        Sound *gameSound = gameInstance->getSound();
+        if (gameSound)
+        {
+            gameSound->stop();
+            gameSound->playWAV(ASSETS_FOLDER "ambience.wav");
+        }
     }
     player->showAlert("Find weapons before the night..", 120);
     return true;
@@ -734,11 +729,12 @@ bool GhoulsGame::startGameOnline()
     {
         player->clearPendingGhoulKills();
     }
-    GhoulsLevel *initialLevel = spawnLevel(getGame(), "Online", true);
+    Game *gameInstance = getGame();
+    GhoulsLevel *initialLevel = spawnLevel(gameInstance, "Online", true);
     if (!initialLevel)
     {
         if (startupLevel && player)
-            player->start(getGame());
+            player->start(gameInstance);
         ENGINE_LOG_INFO("[GhoulsGame:startGameOnline] Failed to spawn initial level\n");
         return false;
     }
@@ -814,11 +810,10 @@ void GhoulsGame::run()
 
 void GhoulsGame::update()
 {
-    if (!isGameRunning || !gameTime || !gameSound || !player)
+    if (!isGameRunning || !gameTime || !player)
         return;
 
     gameTime->tick();
-    gameSound->tick();
 
     /*
     During the day:
@@ -846,10 +841,15 @@ void GhoulsGame::update()
                 // im not deleting here since I want the player
                 // to see the ghouls walking back to their spawns
                 makeGhoulsGoHome();
-                if (soundAllowed())
+                Game *game = getGame();
+                if (game && soundAllowed())
                 {
-                    gameSound->stop();
-                    gameSound->playWAV(ASSETS_FOLDER "ambience.wav");
+                    Sound *gameSound = game->getSound();
+                    if (gameSound)
+                    {
+                        gameSound->stop();
+                        gameSound->playWAV(ASSETS_FOLDER "ambience.wav");
+                    }
                 }
                 player->showAlert("You survived the night.. for now");
             }
@@ -887,11 +887,16 @@ void GhoulsGame::update()
                 makeGhoulsGoToPlayer();
                 currentRound++;  // Increment round (for next night)
                 refreshPlayer(); // refresh player state to update weapon and health displays after day ends
-                if (soundAllowed())
+                Game *game = getGame();
+                if (game && soundAllowed())
                 {
-                    gameSound->stop();
-                    gameSound->playWAV(ASSETS_FOLDER "ambience.wav");
-                    gameSound->playWAV(ASSETS_FOLDER "ghouls-growling.wav");
+                    Sound *gameSound = game->getSound();
+                    if (gameSound)
+                    {
+                        gameSound->stop();
+                        gameSound->playWAV(ASSETS_FOLDER "ambience.wav");
+                        gameSound->playWAV(ASSETS_FOLDER "ghouls-growling.wav");
+                    }
                 }
                 player->showAlert("The ghouls are coming...");
             }

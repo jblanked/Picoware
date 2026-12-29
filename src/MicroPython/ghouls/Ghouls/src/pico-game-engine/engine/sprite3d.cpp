@@ -683,14 +683,10 @@ bool Sprite3D::shareTexture(const Sprite3D *source)
     uint16_t width = 0;
     uint16_t height = 0;
     source->getTexture(pixels, width, height);
-#ifdef ENGINE_USE_PSRAM
-    if (!pixels && !psramAllowed)
-        return false;
-#endif
     if (textureData && !textureShared)
         ENGINE_MEM_FREE(textureData);
     textureData = const_cast<uint16_t *>(pixels);
-    textureShared = pixels != nullptr;
+    textureShared = true;
     texturePsramAddress = pixels ? 0xFFFFFFFFu : source->getTexturePsramAddress();
     textureWidth = width;
     textureHeight = height;

@@ -1,5 +1,5 @@
 #pragma once
-#include "config.hpp"
+#include "../engine_config.hpp"
 
 typedef struct
 {

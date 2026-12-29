@@ -65,7 +65,7 @@ void Player::collision(Entity *other, Game *game)
         {
             if (ghoulsGame)
             {
-                Sound *sound = ghoulsGame->getGameSound();
+                Sound *sound = game->getSound();
                 if (sound)
                 {
                     sound->playWAV(ASSETS_FOLDER "ghouls-growl-loud.wav");
@@ -103,7 +103,7 @@ void Player::collision(Entity *other, Game *game)
         }
         if (soundToggle == ToggleOn && ghoulsGame)
         {
-            Sound *sound = ghoulsGame->getGameSound();
+            Sound *sound = game->getSound();
             if (sound)
             {
                 sound->playWAV(ASSETS_FOLDER "weapon-pickup.wav");
@@ -215,7 +215,7 @@ void Player::drawGameLocalView(Draw *canvas)
             {
                 if (pendingStatsUpdate)
                 {
-                    Sound *sound = ghoulsGame->getGameSound();
+                    Sound *sound = engine->getGame()->getSound();
                     if (sound)
                     {
                         sound->stop();
@@ -259,9 +259,10 @@ void Player::drawGameOnlineView(Draw *canvas)
 {
     if (shouldLeaveGame())
     {
-        if (pendingStatsUpdate)
+        if (pendingStatsUpdate && ghoulsGame)
         {
-            Sound *sound = ghoulsGame->getGameSound();
+            Game *game = ghoulsGame->getGame();
+            Sound *sound = game ? game->getSound() : nullptr;
             if (sound)
             {
                 sound->stop();
@@ -498,7 +499,8 @@ void Player::drawGameOnlineView(Draw *canvas)
                 if (og && og->current_level)
                 {
                     Camera *cam = og->getCamera();
-                    Vector ss = og->draw->getDisplaySize(); // 128 x 64
+                    Draw *draw = og->getDraw();
+                    Vector ss = draw->getDisplaySize(); // 128 x 64
                     float vh = cam->height;
                     int entityCount = og->current_level->getEntityCount();
                     for (int i = 0; i < entityCount; i++)
@@ -531,8 +533,8 @@ void Player::drawGameOnlineView(Draw *canvas)
                         int ty = (int)sy;
                         if (tx < 0)
                             tx = 0;
-                        og->draw->setFont(FONT_SIZE_SMALL);
-                        og->draw->text(tx, ty, ent->name);
+                        draw->setFont(FONT_SIZE_SMALL);
+                        draw->text(tx, ty, ent->name);
                     }
                 }
             }
@@ -1720,7 +1722,7 @@ void Player::handleMenu(Draw *draw, Game *game)
     // Play menu-click sound for any navigation key press in the in-game menu
     if (shouldPlaySound)
     {
-        Sound *sound = ghoulsGame->getGameSound();
+        Sound *sound = game->getSound();
         if (sound)
         {
             sound->playWAV(ASSETS_FOLDER "menu-click.wav");
@@ -1825,7 +1827,8 @@ void Player::processInput()
     // Play menu-click sound for navigation in pre-game menu views
     if (soundToggle == ToggleOn && ghoulsGame->isRunning() && currentMainView == GameViewSystemMenu)
     {
-        Sound *sound = ghoulsGame->getGameSound();
+        Game *game = ghoulsGame->getGame();
+        Sound *sound = game ? game->getSound() : nullptr;
         if (sound)
         {
             sound->playWAV(ASSETS_FOLDER "menu-click.wav");
@@ -2245,7 +2248,7 @@ void Player::render(Draw *canvas, Game *game)
             // draw crosshair
             Vector aim_point = Vector(position.x + direction.x * 10.0f, WEAPON_VIEW_HEIGHT, position.y + direction.y * 10.0f);
             Vector crosshair_pos;
-            game->current_level->project3DTo2D(aim_point, position, direction, game->camera->height, canvas->getDisplaySize(), crosshair_pos);
+            game->current_level->project3DTo2D(aim_point, position, direction, game->getCamera()->height, canvas->getDisplaySize(), crosshair_pos);
             canvas->circle(sw / 2, crosshair_pos.y, 2, color);
         }
 
@@ -2464,7 +2467,7 @@ void Player::update(Game *game)
                 this->showAlert(alert_buf, 10);
                 if (soundToggle == ToggleOn && ghoulsGame)
                 {
-                    Sound *sound = ghoulsGame->getGameSound();
+                    Sound *sound = game->getSound();
                     if (sound)
                     {
                         const char *wav = nullptr;

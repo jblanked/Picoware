@@ -466,7 +466,7 @@ void Level::entity_remove(Entity *entity)
 
 Draw *Level::getDraw() const
 {
-    return gameRef ? gameRef->draw : nullptr;
+    return gameRef ? gameRef->getDraw() : nullptr;
 }
 
 Entity *Level::getEntity(int index) const
@@ -677,10 +677,12 @@ Vector Level::projectTexturedVertex(const Vector &vertex, const Vector &screen)
 // Render all active entities
 void Level::render(Game *game, bool clamp)
 {
+    Draw *draw = game->getDraw();
+
     // clear the screen and render the entities
     if (clearAllowed)
     {
-        game->draw->fillScreen(game->bg_color);
+        draw->fillScreen(game->bg_color);
     }
 
     Camera *gameCamera = game->getCamera();
@@ -787,7 +789,7 @@ void Level::render(Game *game, bool clamp)
         }
     }
 
-    const Vector screenSize = game->draw->getDisplaySize();
+    const Vector screenSize = draw->getDisplaySize();
     const bool drawShadow = shadowColor != 0 && lightDirection.y > 0.01f;
     Camera entityCamera = *gameCamera;
     if (gameCamera->perspective == CAMERA_FIRST_PERSON && player != nullptr)
@@ -810,8 +812,8 @@ void Level::render(Game *game, bool clamp)
         if (!ent->billboard && ent->type != ENTITY_3D_SPRITE && !isOnScreen(ent, entityCamera, screenSize, game->pos))
             continue;
 
-        scenery.drawBefore(ent->position, game->draw, game);
-        ent->render(game->draw, game);
+        scenery.drawBefore(ent->position, draw, game);
+        ent->render(draw, game);
         if (ent->billboard)
         {
             const float facing = atan2f(entityCamera.position.y - ent->position.y, entityCamera.position.x - ent->position.x) - atan2f(ent->direction.y, ent->direction.x);
@@ -822,13 +824,13 @@ void Level::render(Game *game, bool clamp)
                 uint16_t bw, bh;
                 if (projectBillboard(entityCamera, ent->position, ent->billboard_world_height, bx, by, bw, bh))
                 {
-                    img->renderMasked(game->draw, bx, by, bw, bh);
+                    img->renderMasked(draw, bx, by, bw, bh);
                 }
             }
             continue;
         }
         if (ent->sprite != nullptr)
-            ent->sprite->render(game->draw, ent->position.x - game->pos.x,
+            ent->sprite->render(draw, ent->position.x - game->pos.x,
                                 ent->position.y - game->pos.y);
         if (!ent->has3DSprite())
             continue;
@@ -836,24 +838,24 @@ void Level::render(Game *game, bool clamp)
         if (gameCamera->perspective == CAMERA_FIRST_PERSON)
         {
             if (ent->is_player)
-                render3DSprite(ent->sprite_3d, game->draw, ent->position, ent->direction,
+                render3DSprite(ent->sprite_3d, draw, ent->position, ent->direction,
                                gameCamera->height, clamp, drawShadow);
             else if (player != nullptr)
-                render3DSprite(ent->sprite_3d, game->draw, player->position, player->direction,
+                render3DSprite(ent->sprite_3d, draw, player->position, player->direction,
                                gameCamera->height, clamp, drawShadow);
         }
         else if (gameCamera->perspective == CAMERA_THIRD_PERSON)
         {
-            render3DSprite(ent->sprite_3d, game->draw, gameCamera->position, gameCamera->direction,
+            render3DSprite(ent->sprite_3d, draw, gameCamera->position, gameCamera->direction,
                            gameCamera->height, clamp, drawShadow);
         }
     }
-    scenery.finish(game->draw, game);
+    scenery.finish(draw, game);
 
     if (clearAllowed)
     {
         // send newly drawn pixels to the display
-        game->draw->swap();
+        draw->swap();
     }
 }
 
@@ -1286,7 +1288,7 @@ bool Level::projectBillboard(const Camera &cam, const Vector &epos, float world_
     if (!(camera_z > 0.1f && camera_z <= 60.0f))
         return false;
 
-    const Vector screenSize = gameRef->draw->getDisplaySize();
+    const Vector screenSize = gameRef->getDraw()->getDisplaySize();
     const float scale = screenSize.y / camera_z;
     const float sx = camera_x * scale + screenSize.x * 0.5f;
     const float feet = cam.height * scale + screenSize.y * 0.5f;

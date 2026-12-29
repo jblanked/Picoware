@@ -4,6 +4,7 @@
 #include "level.hpp"
 #include "vector.hpp"
 #include "callback.hpp"
+#include "sound.hpp"
 
 #define MAX_LEVELS 10
 
@@ -16,14 +17,17 @@ public:
         Draw *draw,                      // drawing object for rendering
         uint16_t fg_color = 0x0000,      // Foreground color
         uint16_t bg_color = 0xFFFF,      // Background color
-        Camera *cameraContext = nullptr, // Camera context for rendering
+        Camera *cameraContext = nullptr, // Camera context for rendering (owned by the game)
         CallbackVoid start = {},         // Callback function for when the game starts
         CallbackVoid stop = {},          // Callback function for when the game stops
         CallbackVoid update = {});       // Callback function for when the game updates
+
     virtual ~Game();
 
     void clamp(float &value, float min, float max); // Clamp a value between a lower and upper bound.
     Camera *getCamera() const { return camera; };   // Get current camera
+    Draw *getDraw() const { return draw; };         // Get the draw object for rendering
+    Sound *getSound() const { return sound; };      // Get the sound system
     void level_add(Level *level);                   // Add a level to the game
     void level_remove(Level *level);                // Remove a level from the game
     void level_switch(const char *name);            // Switch to a level by name
@@ -37,19 +41,20 @@ public:
     const char *name;          // Name of the game
     Level *levels[MAX_LEVELS]; // Array of levels
     Level *current_level;      // Current level
-    Draw *draw;                // Draw object for rendering
     int input;                 // Last input (e.g., one of the BUTTON_ constants)
-    Camera *camera;            // Camera context
     Vector pos;                // Player position
     Vector old_pos;            // Previous position
     Vector size;               // Game/World size
     bool is_active;            // Whether the game is active
     uint16_t bg_color;         // Background color
     uint16_t fg_color;         // Foreground color
-    CallbackVoid _start;
-    CallbackVoid _stop;
-    CallbackVoid _update;
-    bool should_stop;
+    bool should_stop;          // Whether the game should stop
 
 private:
+    CallbackVoid _start;  // Callback function for when the game starts
+    CallbackVoid _stop;   // Callback function for when the game stops
+    CallbackVoid _update; // Callback function for when the game updates
+    Camera *camera;       // Camera context
+    Draw *draw;           // Draw object for rendering
+    Sound *sound;         // The sound system.
 };

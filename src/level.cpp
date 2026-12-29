@@ -284,7 +284,8 @@ void GhoulsLevel::render(Game *game, bool clamp)
     (void)clamp;
     Camera *gameCamera = game->getCamera();
     Player *player = ghoulsGame->getPlayer();
-    Vector ss = game->draw->getDisplaySize();
+    Draw *draw = game->getDraw();
+    Vector ss = draw->getDisplaySize();
 
     // Sun position and shadow color
     Time *gt = ghoulsGame->getGameTime();
@@ -347,13 +348,13 @@ void GhoulsLevel::render(Game *game, bool clamp)
     // sky
 #if SKY_RENDER_ALLOWED
     if (renderEnv && sky)
-        sky->render(game->draw);
+        sky->render(draw);
 #endif
 
     // ground
 #if GROUND_RENDER_ALLOWED
     if (renderEnv && ground)
-        ground->render(game->draw);
+        ground->render(draw);
 #endif
 
     // build combined render list
@@ -456,14 +457,14 @@ void GhoulsLevel::render(Game *game, bool clamp)
         {
             // House
             houseSprite->setPosition(mapData.housePositions[idx]);
-            render3DSprite(houseSprite, game->draw, camPos, camDir, gameCamera->height);
+            render3DSprite(houseSprite, draw, camPos, camDir, gameCamera->height);
         }
         else if (idx < mapData.houseCount + mapData.treeCount)
         {
             // Tree
             uint8_t ti = idx - mapData.houseCount;
             treeSprite->setPosition(mapData.treePositions[ti]);
-            render3DSprite(treeSprite, game->draw, camPos, camDir, gameCamera->height);
+            render3DSprite(treeSprite, draw, camPos, camDir, gameCamera->height);
         }
         else if (idx < renderEntityOffset)
         {
@@ -474,7 +475,7 @@ void GhoulsLevel::render(Game *game, bool clamp)
             uint8_t wi = idx - renderWallOffset;
             Sprite3D *wallSpr = (wi < mapData.hWallCount) ? wallSprite : vWallSprite;
             wallSpr->setPosition((wi < mapData.hWallCount) ? mapData.hWallPositions[wi] : mapData.vWallPositions[wi - mapData.hWallCount]);
-            render3DSprite(wallSpr, game->draw, camPos, camDir, gameCamera->height);
+            render3DSprite(wallSpr, draw, camPos, camDir, gameCamera->height);
         }
         else
         {
@@ -484,23 +485,23 @@ void GhoulsLevel::render(Game *game, bool clamp)
             if (!ent || !ent->is_active)
                 continue;
 
-            ent->render(game->draw, game);
+            ent->render(draw, game);
 
             if (!ent->is_visible)
                 continue;
 
             if (ent->sprite != nullptr)
-                ent->sprite->render(game->draw, ent->position.x - game->pos.x, ent->position.y - game->pos.y);
+                ent->sprite->render(draw, ent->position.x - game->pos.x, ent->position.y - game->pos.y);
 
             if (ent->has3DSprite())
             {
                 if (gameCamera->perspective == CAMERA_FIRST_PERSON)
                 {
-                    render3DSprite(ent->sprite_3d, game->draw, player->position, player->direction, gameCamera->height);
+                    render3DSprite(ent->sprite_3d, draw, player->position, player->direction, gameCamera->height);
                 }
                 else // CAMERA_THIRD_PERSON
                 {
-                    render3DSprite(ent->sprite_3d, game->draw, camPos, camDir, gameCamera->height);
+                    render3DSprite(ent->sprite_3d, draw, camPos, camDir, gameCamera->height);
                 }
 
                 if (ent->type == ENTITY_ENEMY)
@@ -525,8 +526,8 @@ void GhoulsLevel::render(Game *game, bool clamp)
                     int ty = (int)sy;
                     if (tx < 0)
                         tx = 0;
-                    game->draw->setFont(FONT_SIZE_SMALL);
-                    game->draw->text(tx, ty, healthstr, ENEMY_MINIMAP_COLOR);
+                    draw->setFont(FONT_SIZE_SMALL);
+                    draw->text(tx, ty, healthstr, ENEMY_MINIMAP_COLOR);
                 }
             }
         }

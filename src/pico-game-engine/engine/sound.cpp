@@ -1,29 +1,30 @@
 #include "sound.hpp"
 
-#ifdef SOUND_INCLUDE
-#include SOUND_INCLUDE
+#ifdef ENGINE_SOUND_INCLUDE
+#include ENGINE_SOUND_INCLUDE
 #endif
 
 Sound::Sound()
 {
-#ifdef SOUND_INIT
-    SOUND_INIT();
+#ifdef ENGINE_SOUND_INIT
+    ENGINE_SOUND_INIT();
 #endif
 }
 
 Sound::~Sound()
 {
-#ifdef SOUND_DEINIT
-    SOUND_DEINIT();
+    stop();
+#ifdef ENGINE_SOUND_DEINIT
+    ENGINE_SOUND_DEINIT();
 #endif
 }
 
 void Sound::playNote(const SoundNote &note)
 {
-#ifdef SOUND_PLAY_STEREO_FREQUENCY
-    SOUND_PLAY_STEREO_FREQUENCY(note.leftFrequency, note.rightFrequency, note.durationMs);
-#elif defined(SOUND_PLAY_MONO_FREQUENCY)
-    SOUND_PLAY_MONO_FREQUENCY(note.leftFrequency, note.durationMs);
+#ifdef ENGINE_SOUND_PLAY_STEREO_FREQUENCY
+    ENGINE_SOUND_PLAY_STEREO_FREQUENCY(note.leftFrequency, note.rightFrequency, note.durationMs);
+#elif defined(ENGINE_SOUND_PLAY_MONO_FREQUENCY)
+    ENGINE_SOUND_PLAY_MONO_FREQUENCY(note.leftFrequency, note.durationMs);
 #else
     (void)note;
 #endif
@@ -31,8 +32,8 @@ void Sound::playNote(const SoundNote &note)
 
 void Sound::playPCMSample(const int16_t *samples, int count)
 {
-#ifdef SOUND_PLAY_PCM
-    SOUND_PLAY_PCM(samples, count);
+#ifdef ENGINE_SOUND_PLAY_PCM
+    ENGINE_SOUND_PLAY_PCM(samples, count);
 #else
     (void)samples;
     (void)count;
@@ -41,8 +42,8 @@ void Sound::playPCMSample(const int16_t *samples, int count)
 
 void Sound::playWAV(const char *path)
 {
-#ifdef SOUND_PLAY_WAV
-    SOUND_PLAY_WAV(path);
+#ifdef ENGINE_SOUND_PLAY_WAV
+    ENGINE_SOUND_PLAY_WAV(path);
 #else
     (void)path;
 #endif
@@ -50,8 +51,8 @@ void Sound::playWAV(const char *path)
 
 void Sound::stop()
 {
-#ifdef SOUND_STOP
-    SOUND_STOP();
+#ifdef ENGINE_SOUND_STOP
+    ENGINE_SOUND_STOP();
 #endif
 }
 
@@ -71,5 +72,5 @@ void Sound::tick()
         return; // No song or finished
     }
 
-    // will come back here
+    // will come back to here later
 }

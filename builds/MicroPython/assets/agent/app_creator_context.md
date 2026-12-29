@@ -131,6 +131,7 @@ def stop(view_manager):
   - [picoware.engine.image](#picoware-engine-image)
   - [picoware.engine.level](#picoware-engine-level)
   - [picoware.engine.scenery](#picoware-engine-scenery)
+  - [picoware.engine.sound](#picoware-engine-sound)
   - [picoware.engine.sprite3d](#picoware-engine-sprite3d)
   - [picoware.engine.triangle3d](#picoware-engine-triangle3d)
 
@@ -1135,8 +1136,9 @@ The engine module provides classes and functions for managing 3D game logic, ren
 #### picoware-engine-game
 - `Game(name, size, foreground_color=0xFFFF, background_color=0x0000, camera_context=None, start=None, stop=None, update=None, draw=None)`: Create a game. `camera_context` is an optional `Camera`; when omitted, the wrapper creates one. `draw` is an optional `Draw` instance, exposed via the read-only `draw` attribute.
 - Writable attributes: `name`, `position`, `size`, `is_active`, `should_stop`, `foreground_color`, `background_color`, `camera`, `input`, and `current_level`; `draw` is read-only. `camera` is a `Camera`, while `camera_context` is only a constructor argument.
-- Methods: `set_camera`, `set_input`, `level_add`, `level_remove` (removes and deletes the native level), `level_switch(index_or_name)`, `set_name`, `set_position`, `set_size`, `set_is_active`, `set_should_stop`, `set_foreground_color`, `set_background_color`, `set_current_level(level_or_none)`, and `level_exists(name)`. `MAX_LEVELS` is 10.
-- Optional `start` and `stop` callbacks are supported; bound methods receive no arguments and plain functions receive the `Game`. Starting, updating, rendering, and stopping are driven by `GameEngine`, not exposed as direct `Game` methods.
+- Methods: `set_camera`, `set_input`, `level_add`, `level_remove` (removes and deletes the native level), `level_switch(index_or_name)`, `set_name`, `set_position`, `set_size`, `set_is_active`, `set_should_stop`, `set_foreground_color`, `set_background_color`, `set_current_level(level_or_none)`, and `level_exists(name)`. 
+- Other: `MAX_LEVELS` is 10 and represents the maximum number of levels a game can have. `sound` is a `Sound` instance associated with the game (see `picoware-engine-sound`).
+- Optional `start`, `stop`, and `update` callbacks are supported; bound methods receive no arguments and plain functions receive the `Game`. Starting, updating, rendering, and stopping are driven by `GameEngine`, not exposed as direct `Game` methods.
 
 #### picoware-engine-level
 - `Level(name, size, game, start=None, stop=None)`: Create a level associated with a `Game`. Bound `start`/`stop` callbacks receive no arguments; plain functions receive the `Level`.
@@ -1159,6 +1161,11 @@ The engine module provides classes and functions for managing 3D game logic, ren
 - `clear()`: Remove all items; capacity is preserved.
 - `release()`: Free the backing storage and reset capacity and count.
 - `set_draw(callback)`: Set the per-item draw callback; returns True. Bound methods receive `(index, draw, game, camera)`; plain functions receive `(scenery, index, draw, game, camera)`. Without a callback, items draw nothing.
+
+#### picoware-engine-sound
+- `Sound()`: Create a sound manager instance; no arguments.
+- Methods: `play_wav(filename: str)`, `play_note(left_frequency: int, right_frequency: int, duration_ms: int)`, and `stop()`.
+- `__del__()`: Release the native sound resources.
 
 #### picoware-engine-sprite3d
 - `SPRITE_HUMANOID` (0), `SPRITE_TREE` (1), `SPRITE_HOUSE` (2), `SPRITE_PILLAR` (3), `SPRITE_CUSTOM` (4): Constants for 3D sprite template types.

@@ -30,6 +30,7 @@ class Game(engine.Game):
         draw (Draw): Native drawing context. Read-only.
         current_level (Level or None): Current level. Writable.
         MAX_LEVELS (int): Maximum number of tracked levels.
+        sound (Sound): Sound context associated with the game. Read-only.
 
     Methods:
         - set_camera(camera): Set the camera context.

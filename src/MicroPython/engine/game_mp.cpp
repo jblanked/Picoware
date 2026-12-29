@@ -2,6 +2,7 @@
 #include "camera_mp.h"
 #include "level_mp.h"
 #include "pico-game-engine/engine/game.hpp"
+#include "sound_mp.h"
 #include <string.h>
 
 static inline Game *game_get_context(game_mp_obj_t *self)
@@ -330,6 +331,9 @@ void game_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
                     self->current_level_obj = self->level_objs[i];
                 destination[0] = self->current_level_obj != MP_OBJ_NULL ? self->current_level_obj : mp_const_none;
             }
+            break;
+        case MP_QSTR_sound:
+            destination[0] = sound_mp_init(ctx->getSound());
             break;
         case MP_QSTR___del__:
             destination[0] = MP_OBJ_FROM_PTR(&game_mp_del_obj);

@@ -11,6 +11,7 @@ target_sources(usermod_engine INTERFACE
     ${CMAKE_CURRENT_LIST_DIR}/image_mp.cpp
     ${CMAKE_CURRENT_LIST_DIR}/level_mp.cpp
     ${CMAKE_CURRENT_LIST_DIR}/scenery_mp.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sound_mp.cpp
     ${CMAKE_CURRENT_LIST_DIR}/sprite3d_mp.cpp
     ${CMAKE_CURRENT_LIST_DIR}/triangle3d_mp.cpp
     ${CMAKE_CURRENT_LIST_DIR}/pico-game-engine/engine/billboard.cpp

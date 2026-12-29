@@ -128,3 +128,14 @@
 #define ENGINE_INPUT_READ() (input_char_to_button(INPUT_MP_READ()))
 
 #define ENGINE_TEXTURE_CACHE_SLOTS 3
+
+// sound
+#include "../../picoware_boards/picoware_boards.h"
+#if BOARD_HAS_AUDIO == 1
+#define ENGINE_SOUND_INCLUDE "../../audio/audio.h"
+// #define ENGINE_SOUND_PLAY_MONO_FREQUENCY sound_play_mono_frequency     // (int frequency, int duration_ms)
+#define ENGINE_SOUND_PLAY_STEREO_FREQUENCY audio_play_sound_blocking // (int left_freq, int right_freq, int duration_ms)
+#define ENGINE_SOUND_PLAY_PCM audio_push_samples                     // (const int16_t *samples, int count)
+#define ENGINE_SOUND_PLAY_WAV audio_play_wav                         // (const char *path)
+#define ENGINE_SOUND_STOP audio_stop                                 // () -> void
+#endif

@@ -98,7 +98,7 @@ void game_get(struct mjs *mjs)
     }
     if (strcmp(name, "camera") == 0)
     {
-        mjs_return(mjs, camera_get_object(mjs, game_instance->camera));
+        mjs_return(mjs, camera_get_object(mjs, game_instance->getCamera()));
         return;
     }
     if (strcmp(name, "currentLevel") == 0)

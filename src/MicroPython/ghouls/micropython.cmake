@@ -14,7 +14,6 @@ target_sources(usermod_ghouls INTERFACE
     ${CMAKE_CURRENT_LIST_DIR}/Ghouls/src/player.cpp
     ${CMAKE_CURRENT_LIST_DIR}/Ghouls/src/projectile.cpp
     ${CMAKE_CURRENT_LIST_DIR}/Ghouls/src/sky.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/Ghouls/src/sound.cpp
     ${CMAKE_CURRENT_LIST_DIR}/Ghouls/src/time.cpp
     ${CMAKE_CURRENT_LIST_DIR}/Ghouls/src/weapon.cpp
 ) 

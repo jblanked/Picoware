@@ -76,19 +76,20 @@ void game_mp_print(const mp_print_t *print, mp_obj_t self_in, mp_print_kind_t ki
     mp_print_str(print, ", background_color=");
     mp_obj_print_helper(print, mp_obj_new_int(ctx->bg_color), PRINT_REPR);
     mp_print_str(print, ", camera_perspective=");
-    if (ctx->camera != nullptr)
+    Camera *camera = ctx->getCamera();
+    if (camera != nullptr)
     {
-        if (ctx->camera->perspective == CAMERA_FIRST_PERSON)
+        if (camera->perspective == CAMERA_FIRST_PERSON)
         {
             mp_print_str(print, "first_person");
         }
-        else if (ctx->camera->perspective == CAMERA_THIRD_PERSON)
+        else if (camera->perspective == CAMERA_THIRD_PERSON)
         {
             mp_print_str(print, "third_person");
         }
         else
         {
-            mp_obj_print_helper(print, mp_obj_new_int(ctx->camera->perspective), PRINT_REPR);
+            mp_obj_print_helper(print, mp_obj_new_int(camera->perspective), PRINT_REPR);
         }
     }
     else

@@ -11,7 +11,6 @@ target_sources(usermod_pico_gta INTERFACE
     ${CMAKE_CURRENT_LIST_DIR}/PicoGTA/src/player.cpp
     ${CMAKE_CURRENT_LIST_DIR}/PicoGTA/src/projectile.cpp
     ${CMAKE_CURRENT_LIST_DIR}/PicoGTA/src/road.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/PicoGTA/src/sound.cpp
     ${CMAKE_CURRENT_LIST_DIR}/PicoGTA/src/time.cpp
     ${CMAKE_CURRENT_LIST_DIR}/PicoGTA/src/traffic_light.cpp
     ${CMAKE_CURRENT_LIST_DIR}/PicoGTA/src/vehicle.cpp

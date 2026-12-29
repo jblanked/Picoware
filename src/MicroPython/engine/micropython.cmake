@@ -19,6 +19,7 @@ target_sources(usermod_engine INTERFACE
     ${CMAKE_CURRENT_LIST_DIR}/pico-game-engine/engine/game.cpp
     ${CMAKE_CURRENT_LIST_DIR}/pico-game-engine/engine/image.cpp
     ${CMAKE_CURRENT_LIST_DIR}/pico-game-engine/engine/level.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/pico-game-engine/engine/sound.cpp
     ${CMAKE_CURRENT_LIST_DIR}/pico-game-engine/engine/sprite3d.cpp
     ${CMAKE_CURRENT_LIST_DIR}/pico-game-engine/engine/triangle3d.cpp
     ${CMAKE_CURRENT_LIST_DIR}/pico-game-engine/engine/vector.cpp

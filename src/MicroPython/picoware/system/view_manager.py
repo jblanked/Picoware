@@ -395,6 +395,7 @@ class ViewManager(view_manager.ViewManager):
             del self._wifi
             self._wifi = None
         if self._audio is not None:
+            self._audio.deinit()
             del self._audio
             self._audio = None
         if self._time:

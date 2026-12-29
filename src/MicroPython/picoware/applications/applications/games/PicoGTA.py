@@ -16,10 +16,10 @@ except ImportError:
 STATE_DOWNLOADING = const(0)
 STATE_PLAYING = const(1)
 
-_TOTAL_ASSETS = const(106)
+_TOTAL_ASSETS = const(110)
 
 # Pinned commit; upstream mesh edits break hardcoded ranges.
-_ASSET_COMMIT = "3ec1ebba75bf527abd9306e0135413da72b6c630"
+_ASSET_COMMIT = "6ead9526473a72bcc5f5a082f84af0a671f85afc"
 
 _ASSET_PATH = "picoware/apps/games/pico_gta/assets/"
 
@@ -64,9 +64,12 @@ def __get_asset_manifest() -> dict:
         "man.rgb565": (16384, 773648705),
         "man.sprite3d": (8880, 1442599888),
         "man.uv": (5328, 151404300),
+        "menu-click.wav": (67248, 3946633348),
         "office.rgb565": (16384, 1831303032),
         "office.sprite3d": (6480, 444570968),
         "office.uv": (3888, 616952818),
+        "pistol.wav": (132152, 2565781541),
+        "rifle.wav": (132152, 1533586655),
         "road-flat-bend.sprite3d": (7840, 2381214078),
         "road-flat-hill-0.sprite3d": (7680, 537891770),
         "road-flat-hill-1.sprite3d": (9200, 3035032689),
@@ -76,6 +79,7 @@ def __get_asset_manifest() -> dict:
         "shop.rgb565": (16384, 3032624969),
         "shop.sprite3d": (560, 3350151583),
         "shop.uv": (336, 543384049),
+        "sub-machine-gun.wav": (132152, 3513186520),
         "traffic-light-green.rgb565": (8192, 484074483),
         "traffic-light-red.rgb565": (8192, 1560181206),
         "traffic-light-yellow.rgb565": (8192, 323966996),
@@ -238,9 +242,12 @@ def __get_asset_list() -> list:
         "man.rgb565",
         "man.sprite3d",
         "man.uv",
+        "menu-click.wav",
         "office.rgb565",
         "office.sprite3d",
         "office.uv",
+        "pistol.wav",
+        "rifle.wav",
         "road-flat-bend.sprite3d",
         "road-flat-hill-0.sprite3d",
         "road-flat-hill-1.sprite3d",
@@ -250,6 +257,7 @@ def __get_asset_list() -> list:
         "shop.rgb565",
         "shop.sprite3d",
         "shop.uv",
+        "sub-machine-gun.wav",
         "traffic-light-green.rgb565",
         "traffic-light-red.rgb565",
         "traffic-light-yellow.rgb565",
@@ -325,7 +333,6 @@ def __get_asset_list() -> list:
         "woman.sprite3d",
         "woman.uv",
     ]
-
 
 def __init_pico_gta(view_manager) -> bool:
     """Initialize the PicoGTA game.

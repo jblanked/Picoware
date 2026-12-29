@@ -62,7 +62,6 @@ void sound_mp_attr(mp_obj_t self_in, qstr attribute, mp_obj_t *destination)
     sound_mp_obj_t *self = static_cast<sound_mp_obj_t *>(MP_OBJ_TO_PTR(self_in));
     if (!self)
         return;
-    Sound *sound = sound_get_context(self);
     if (destination[0] == MP_OBJ_NULL)
     {
         // Load attributes

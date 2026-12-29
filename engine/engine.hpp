@@ -102,7 +102,7 @@ public:
         game->stop();
 
         // clear the screen
-        game->draw->fillScreen(game->bg_color);
+        game->getDraw()->fillScreen(game->bg_color);
 
         ENGINE_MEM_DELETE game;
         game = nullptr;

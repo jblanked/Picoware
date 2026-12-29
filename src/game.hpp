@@ -8,7 +8,6 @@
 #include "map.hpp"
 #include "pedestrian.hpp"
 #include "player.hpp"
-#include "sound.hpp"
 #include "time.hpp"
 #include "traffic_light.hpp"
 #include "vehicle.hpp"
@@ -149,8 +148,8 @@ private:
 
     float absoluteFloat(float value) const;
     bool appendPacketBytes(uint8_t *output, size_t capacity,
-                          size_t &position, const void *bytes,
-                          size_t count) const;
+                           size_t &position, const void *bytes,
+                           size_t count) const;
     bool addEntityToLevel(Level *level, Entity *entity) const;
     bool appendJsonQuoted(char *output, size_t capacity, size_t &position,
                           const char *text) const;
@@ -225,7 +224,7 @@ private:
                                 size_t &length) const;
     bool parseDecimalInt(const char *text, int &value) const;
     bool parseFloatBytes(const uint8_t *text, size_t length,
-                        float &value) const;
+                         float &value) const;
     bool parseMultiplayerMessage(const uint8_t *message, size_t length,
                                  ParsedMultiplayerMessage &parsed) const;
     bool playerLightApproach(float x, float z, float directionX,

@@ -410,7 +410,9 @@ def start(view_manager) -> bool:
         d._text(10, 10, "Starting PicoGTA...", view_manager.foreground_color)
         d.swap()
         _state = STATE_PLAYING
-        return __init_pico_gta(view_manager)
+        result = __init_pico_gta(view_manager)
+        view_manager.collect()
+        return result
 
     if view_manager.alert(
         "PicoGTA requires downloading assets on first run. This may take up to 15 minutes... Continue?",
@@ -432,7 +434,9 @@ def start(view_manager) -> bool:
         asset_info = __next_asset(storage)
         if asset_info is None:
             _state = STATE_PLAYING
-            return __init_pico_gta(view_manager)
+            result = __init_pico_gta(view_manager)
+            view_manager.collect()
+            return result
 
         _loading = Loading(
             view_manager.draw,
@@ -521,9 +525,10 @@ def run(view_manager) -> None:
                 _loading.stop()
                 _loading = None
             _state = STATE_PLAYING
-            if not __init_pico_gta():
+            if not __init_pico_gta(view_manager):
                 view_manager.alert("Failed to initialize PicoGTA", False)
                 view_manager.back()
+            view_manager.collect()
             return
 
         from picoware.gui.loading import Loading

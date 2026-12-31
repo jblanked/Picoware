@@ -120,7 +120,7 @@ Image::~Image()
 {
 #if defined(ENGINE_STORAGE_FILE_OPEN) && defined(ENGINE_STORAGE_FILE_SEEK) && defined(ENGINE_STORAGE_READ_FILE_CHUNK)
     if (storageFile && storageOwned)
-        storage_file_close(storageFile);
+        storageFileClose(storageFile);
 #endif
     if (owned_data)
         ENGINE_MEM_FREE(owned_data);
@@ -208,7 +208,7 @@ bool Image::setPath(const char *source)
 {
 #if defined(ENGINE_STORAGE_FILE_OPEN) && defined(ENGINE_STORAGE_FILE_SEEK) && defined(ENGINE_STORAGE_READ_FILE_CHUNK)
     if (storageFile && storageOwned)
-        storage_file_close(storageFile);
+        storageFileClose(storageFile);
     storageFile = nullptr;
     storageOwned = false;
 #endif
@@ -238,7 +238,7 @@ bool Image::setPath(const char *source)
 bool Image::setStorageFile(StorageFile *file)
 {
     if (storageFile && storageOwned)
-        storage_file_close(storageFile);
+        storageFileClose(storageFile);
     storageFile = file;
     storageOwned = false;
     useStorage = true;
@@ -248,10 +248,10 @@ bool Image::setStorageFile(StorageFile *file)
 bool Image::openStorage(const char *path, size_t buffer_size, void *buffer, void *handle)
 {
     if (storageFile && storageOwned)
-        storage_file_close(storageFile);
+        storageFileClose(storageFile);
     storageFile = nullptr;
     storageOwned = false;
-    StorageFile *file = storage_file_open(path, buffer_size, buffer, handle);
+    StorageFile *file = storageFileOpen(path, buffer_size, buffer, handle);
     if (!file)
         return false;
     storageFile = file;
@@ -357,7 +357,7 @@ bool Image::getData(void *buffer, size_t buffer_size) const
         }
         if (!storageFile)
         {
-            StorageFile *file = storage_file_open(path, 2048, nullptr, nullptr);
+            StorageFile *file = storageFileOpen(path, 2048, nullptr, nullptr);
             if (!file)
             {
                 ENGINE_LOG_INFO("Image::getData failed to open storage file\n");
@@ -374,7 +374,7 @@ bool Image::getData(void *buffer, size_t buffer_size) const
             size_t chunk = storageFile->size ? storageFile->size : 2048;
             if (chunk > data_size - offset)
                 chunk = data_size - offset;
-            const size_t bytes = storage_file_read(storageFile, offset, chunk);
+            const size_t bytes = storageFileRead(storageFile, offset, chunk);
             if (bytes != chunk)
             {
                 ENGINE_LOG_INFO("Image::getData failed to stream complete image\n");

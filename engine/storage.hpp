@@ -24,6 +24,13 @@ typedef struct
 
 inline StorageFile *storageFileOpen(const char *file_path, size_t size, void *buffer, void *handle)
 {
+#ifndef ENGINE_STORAGE_INCLUDE
+    (void)file_path;
+    (void)size;
+    (void)buffer;
+    (void)handle;
+    return nullptr;
+#endif
     if (!size)
         size = ENGINE_STORAGE_BUFFER_DEFAULT;
     if (!file_path && !handle)
@@ -91,12 +98,12 @@ inline void storageFileClose(StorageFile *file)
 
 inline size_t storageFileRead(StorageFile *file, size_t offset, size_t length = 0)
 {
-#if !defined(ENGINE_STORAGE_READ_FILE_CHUNK) || !defined(ENGINE_STORAGE_FILE_SEEK)
+#if !defined(ENGINE_STORAGE_INCLUDE) || !defined(ENGINE_STORAGE_READ_FILE_CHUNK) || !defined(ENGINE_STORAGE_FILE_SEEK)
     (void)file;
     (void)offset;
     (void)length;
     return 0;
-#endif
+#else
     if (!file || !file->handle || !file->buffer || !file->size)
         return 0;
     if (!length)
@@ -106,4 +113,5 @@ inline size_t storageFileRead(StorageFile *file, size_t offset, size_t length = 
     if (!ENGINE_STORAGE_FILE_SEEK(file->handle, offset))
         return 0;
     return ENGINE_STORAGE_READ_FILE_CHUNK(file->handle, file->buffer, length);
+#endif
 }

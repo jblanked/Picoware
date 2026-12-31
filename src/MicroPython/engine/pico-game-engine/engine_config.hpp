@@ -86,10 +86,14 @@
 #define ENGINE_STORAGE_INCLUDE "../../../sd/storage.h"
 #endif
 #ifdef ENGINE_STORAGE_INCLUDE
-#define ENGINE_STORAGE_READ storage_file_read      // (const char *file_path, void *buffer, size_t buffer_size) -> size_t
-#define ENGINE_STORAGE_WRITE storage_file_write    // (const char *file_path, const void *data, size_t data_size) -> bool
-#define ENGINE_STORAGE_FILE_LIST storage_file_list // (const char *pattern, char filenames[][256], uint16_t skip, uint16_t max_count) -> uint16_t
-#define ENGINE_STORAGE_SIZE storage_file_size      // (const char *file_path) -> size_t
+#define ENGINE_STORAGE_READ storage_file_read                       // (const char *file_path, void *buffer, size_t buffer_size) -> size_t
+#define ENGINE_STORAGE_WRITE storage_file_write                     // (const char *file_path, const void *data, size_t data_size) -> bool
+#define ENGINE_STORAGE_FILE_LIST storage_file_list                  // (const char *pattern, char filenames[][256], uint16_t skip, uint16_t max_count) -> uint16_t
+#define ENGINE_STORAGE_SIZE storage_file_size                       // (const char *file_path) -> size_t
+#define ENGINE_STORAGE_FILE_OPEN storage_file_open                  // (const char *filename) -> void*
+#define ENGINE_STORAGE_FILE_CLOSE storage_file_close                // (void *handle) -> void
+#define ENGINE_STORAGE_FILE_SEEK storage_file_seek                  // (void *handle, size_t offset) -> bool
+#define ENGINE_STORAGE_READ_FILE_CHUNK storage_file_read_file_chunk // (void *handle, void *buffer, size_t buffer_size) -> size_t
 #endif
 
 // psram

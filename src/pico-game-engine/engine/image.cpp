@@ -37,15 +37,27 @@ Image::Image()
       is_8bit(false), path(""), owned_data(nullptr), owned_data_size(0),
       owned_mask(nullptr), owned_mask_size(0), owned_path(nullptr),
       psram_address(0xFFFFFFFFu), psram_mask_address(0xFFFFFFFFu)
+#if defined(ENGINE_STORAGE_FILE_OPEN) && defined(ENGINE_STORAGE_FILE_SEEK) && defined(ENGINE_STORAGE_READ_FILE_CHUNK)
+      ,
+      storageFile(nullptr), storageOwned(false)
+#endif
+      ,
+      useStorage(false)
 {
 }
 
-Image::Image(const Vector &image_size, bool image_is_8bit, const void *image_data, const char *image_path)
+Image::Image(const Vector &image_size, bool image_is_8bit, const void *image_data, const char *image_path, bool useStorage)
     : size(image_size), data(nullptr), mask(nullptr),
       is_8bit(image_is_8bit), path(""),
       owned_data(nullptr), owned_data_size(0), owned_mask(nullptr),
       owned_mask_size(0), owned_path(nullptr),
       psram_address(0xFFFFFFFFu), psram_mask_address(0xFFFFFFFFu)
+#if defined(ENGINE_STORAGE_FILE_OPEN) && defined(ENGINE_STORAGE_FILE_SEEK) && defined(ENGINE_STORAGE_READ_FILE_CHUNK)
+      ,
+      storageFile(nullptr), storageOwned(false)
+#endif
+      ,
+      useStorage(useStorage)
 {
     if (image_data && !setData(image_data, getDataSize()))
         ENGINE_LOG_INFO("Image failed to copy pixel data\n");
@@ -53,12 +65,18 @@ Image::Image(const Vector &image_size, bool image_is_8bit, const void *image_dat
         ENGINE_LOG_INFO("Image failed to copy path\n");
 }
 
-Image::Image(const Vector &image_size, const void *image_data, const char *image_path, const uint8_t *image_mask)
+Image::Image(const Vector &image_size, const void *image_data, const char *image_path, const uint8_t *image_mask, bool useStorage)
     : size(image_size), data(nullptr), mask(nullptr),
       is_8bit(true), path(""),
       owned_data(nullptr), owned_data_size(0), owned_mask(nullptr),
       owned_mask_size(0), owned_path(nullptr),
       psram_address(0xFFFFFFFFu), psram_mask_address(0xFFFFFFFFu)
+#if defined(ENGINE_STORAGE_FILE_OPEN) && defined(ENGINE_STORAGE_FILE_SEEK) && defined(ENGINE_STORAGE_READ_FILE_CHUNK)
+      ,
+      storageFile(nullptr), storageOwned(false)
+#endif
+      ,
+      useStorage(useStorage)
 {
     if (image_data && !setData(image_data, getDataSize()))
         ENGINE_LOG_INFO("Image failed to copy pixel data\n");
@@ -68,26 +86,42 @@ Image::Image(const Vector &image_size, const void *image_data, const char *image
         ENGINE_LOG_INFO("Image failed to copy transparency mask\n");
 }
 
-Image::Image(const Vector &size, bool is_8bit, uint32_t psram_address)
+Image::Image(const Vector &size, bool is_8bit, uint32_t psram_address, bool useStorage)
     : size(size), data(nullptr), mask(nullptr),
       is_8bit(is_8bit), path(""),
       owned_data(nullptr), owned_data_size(0), owned_mask(nullptr),
       owned_mask_size(0), owned_path(nullptr), psram_address(psram_address),
       psram_mask_address(0xFFFFFFFFu)
+#if defined(ENGINE_STORAGE_FILE_OPEN) && defined(ENGINE_STORAGE_FILE_SEEK) && defined(ENGINE_STORAGE_READ_FILE_CHUNK)
+      ,
+      storageFile(nullptr), storageOwned(false)
+#endif
+      ,
+      useStorage(useStorage)
 {
 }
 
-Image::Image(const Vector &size, uint32_t psram_data_address, uint32_t psram_mask_address)
+Image::Image(const Vector &size, uint32_t psram_data_address, uint32_t psram_mask_address, bool useStorage)
     : size(size), data(nullptr), mask(nullptr),
       is_8bit(true), path(""),
       owned_data(nullptr), owned_data_size(0), owned_mask(nullptr),
       owned_mask_size(0), owned_path(nullptr), psram_address(psram_data_address),
       psram_mask_address(psram_mask_address)
+#if defined(ENGINE_STORAGE_FILE_OPEN) && defined(ENGINE_STORAGE_FILE_SEEK) && defined(ENGINE_STORAGE_READ_FILE_CHUNK)
+      ,
+      storageFile(nullptr), storageOwned(false)
+#endif
+      ,
+      useStorage(useStorage)
 {
 }
 
 Image::~Image()
 {
+#if defined(ENGINE_STORAGE_FILE_OPEN) && defined(ENGINE_STORAGE_FILE_SEEK) && defined(ENGINE_STORAGE_READ_FILE_CHUNK)
+    if (storageFile && storageOwned)
+        storage_file_close(storageFile);
+#endif
     if (owned_data)
         ENGINE_MEM_FREE(owned_data);
     if (owned_mask)
@@ -139,6 +173,10 @@ bool Image::setData(const void *source, size_t length)
 
 bool Image::hasData() const
 {
+#if defined(ENGINE_STORAGE_FILE_OPEN) && defined(ENGINE_STORAGE_FILE_SEEK) && defined(ENGINE_STORAGE_READ_FILE_CHUNK)
+    if (storageFile != nullptr || (useStorage && path != nullptr && path[0] != '\0'))
+        return true;
+#endif
     return data != nullptr || psram_address != 0xFFFFFFFFu;
 }
 
@@ -168,6 +206,12 @@ bool Image::setMask(const uint8_t *source, size_t length)
 
 bool Image::setPath(const char *source)
 {
+#if defined(ENGINE_STORAGE_FILE_OPEN) && defined(ENGINE_STORAGE_FILE_SEEK) && defined(ENGINE_STORAGE_READ_FILE_CHUNK)
+    if (storageFile && storageOwned)
+        storage_file_close(storageFile);
+    storageFile = nullptr;
+    storageOwned = false;
+#endif
     if (!source || source[0] == '\0')
     {
         if (owned_path)
@@ -189,6 +233,33 @@ bool Image::setPath(const char *source)
     path = owned_path;
     return true;
 }
+
+#if defined(ENGINE_STORAGE_FILE_OPEN) && defined(ENGINE_STORAGE_FILE_SEEK) && defined(ENGINE_STORAGE_READ_FILE_CHUNK)
+bool Image::setStorageFile(StorageFile *file)
+{
+    if (storageFile && storageOwned)
+        storage_file_close(storageFile);
+    storageFile = file;
+    storageOwned = false;
+    useStorage = true;
+    return true;
+}
+
+bool Image::openStorage(const char *path, size_t buffer_size, void *buffer, void *handle)
+{
+    if (storageFile && storageOwned)
+        storage_file_close(storageFile);
+    storageFile = nullptr;
+    storageOwned = false;
+    StorageFile *file = storage_file_open(path, buffer_size, buffer, handle);
+    if (!file)
+        return false;
+    storageFile = file;
+    storageOwned = true;
+    useStorage = true;
+    return true;
+}
+#endif
 
 Image *Image::copyOwned() const
 {
@@ -260,7 +331,6 @@ bool Image::getData(void *buffer, size_t buffer_size) const
         return true;
 #else
         ENGINE_LOG_INFO("Image::getData PSRAM not available\n");
-        return false;
 #endif
     }
 
@@ -269,11 +339,53 @@ bool Image::getData(void *buffer, size_t buffer_size) const
         if (data == owned_data && owned_data && owned_data_size < data_size)
         {
             ENGINE_LOG_INFO("Image::getData image data is smaller than its declared size\n");
+        }
+        else
+        {
+            memcpy(buffer, this->data, data_size);
+            return true;
+        }
+    }
+
+#if defined(ENGINE_STORAGE_FILE_OPEN) && defined(ENGINE_STORAGE_FILE_SEEK) && defined(ENGINE_STORAGE_READ_FILE_CHUNK)
+    if (useStorage || storageFile)
+    {
+        if (!storageFile && (path == nullptr || path[0] == '\0'))
+        {
+            ENGINE_LOG_INFO("Image::getData called but image path is null or empty\n");
             return false;
         }
-        memcpy(buffer, this->data, data_size);
+        if (!storageFile)
+        {
+            StorageFile *file = storage_file_open(path, 2048, nullptr, nullptr);
+            if (!file)
+            {
+                ENGINE_LOG_INFO("Image::getData failed to open storage file\n");
+                return false;
+            }
+            storageFile = file;
+            storageOwned = true;
+        }
+        if (!storageFile->buffer)
+            return false;
+        size_t offset = 0;
+        while (offset < data_size)
+        {
+            size_t chunk = storageFile->size ? storageFile->size : 2048;
+            if (chunk > data_size - offset)
+                chunk = data_size - offset;
+            const size_t bytes = storage_file_read(storageFile, offset, chunk);
+            if (bytes != chunk)
+            {
+                ENGINE_LOG_INFO("Image::getData failed to stream complete image\n");
+                return false;
+            }
+            memcpy(static_cast<uint8_t *>(buffer) + offset, storageFile->buffer, bytes);
+            offset += bytes;
+        }
         return true;
     }
+#endif
 
     if (path == nullptr || path[0] == '\0')
     {
@@ -309,7 +421,6 @@ bool Image::getMask(void *buffer, size_t buffer_size) const
         return true;
 #else
         ENGINE_LOG_INFO("Image::getMask PSRAM not available\n");
-        return false;
 #endif
     }
 
@@ -436,6 +547,32 @@ void Image::renderMasked(Draw *draw, int16_t x, int16_t y, uint16_t dst_width, u
         return;
     }
 
+#if defined(ENGINE_STORAGE_FILE_OPEN) && defined(ENGINE_STORAGE_FILE_SEEK) && defined(ENGINE_STORAGE_READ_FILE_CHUNK)
+    if ((useStorage || storageFile) && mask != nullptr)
+    {
+        const size_t mask_size = getMaskSize();
+        uint8_t *data_buffer = static_cast<uint8_t *>(ENGINE_MEM_MALLOC(data_size));
+        uint8_t *mask_buffer = static_cast<uint8_t *>(ENGINE_MEM_MALLOC(mask_size));
+        if (!data_buffer || !mask_buffer)
+        {
+            ENGINE_MEM_FREE(data_buffer);
+            ENGINE_MEM_FREE(mask_buffer);
+            ENGINE_LOG_INFO("Image::renderMasked failed to allocate memory for storage image data\n");
+            return;
+        }
+        if (!getData(data_buffer, data_size) || !getMask(mask_buffer, mask_size))
+        {
+            ENGINE_MEM_FREE(data_buffer);
+            ENGINE_MEM_FREE(mask_buffer);
+            ENGINE_LOG_INFO("Image::renderMasked failed to stream storage image data\n");
+            return;
+        }
+        draw->imageMasked(x, y, dst_width, dst_height, size.x, size.y, data_buffer, mask_buffer);
+        ENGINE_MEM_FREE(data_buffer);
+        ENGINE_MEM_FREE(mask_buffer);
+        return;
+    }
+#endif
     if (psram_address != 0xFFFFFFFFu && psram_mask_address != 0xFFFFFFFFu)
     {
         const size_t mask_size = getMaskSize();

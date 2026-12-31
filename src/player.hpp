@@ -123,6 +123,9 @@ private:
     GhoulsGame *ghoulsGame = nullptr;                                       // Reference to the main game instance
     GameState gameState = GameStatePlaying;                                 // current game state
     int lastInput = -1;                                                     // Last input key
+    int lastTurnKey = -1;                                                   // Last turn key seen
+    float moveSpeed = 0.0f;                                                 // Smoothed forward/back speed
+    float turnPending = 0.0f;                                               // Queued turn, drained per frame
     int gameplayInput = -1;                                                 // Per-player gameplay input (multiplayer server)
     ToggleState leaveGame = ToggleOff;                                      // leave game toggle state
     Loading *loading = nullptr;                                             // loading animation instance
@@ -179,7 +182,7 @@ private:
     void updateEntitiesFromServer(const char *json);                                                   // parse server entity state and update local entity positions
     void updateEntityFromServerLine(Level *currentLevel, const char *line);                            // process one server entity line
     void updateCollisionAABB();
-    bool isPendingGhoulKill(const char *ghoulName) const;                                              // check if a ghoul was killed locally
-    void removePendingGhoulKill(const char *ghoulName);                                                // clear a server-confirmed ghoul kill
-    void sendOnlineFireEvent(Weapon *weapon);                                                          // notify the server the player fired
+    bool isPendingGhoulKill(const char *ghoulName) const; // check if a ghoul was killed locally
+    void removePendingGhoulKill(const char *ghoulName);   // clear a server-confirmed ghoul kill
+    void sendOnlineFireEvent(Weapon *weapon);             // notify the server the player fired
 };

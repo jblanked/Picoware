@@ -63,4 +63,9 @@ private:
     uint16_t renderEntityOffset = 0;
     uint16_t renderItemsMax = 0;
     uint8_t renderWallOffset = 0;
+    float camDirX = 1.0f; // Smoothed camera direction
+    float camDirY = 0.0f;
+    float camPlaneX = 0.0f; // Smoothed camera plane
+    float camPlaneY = 0.66f;
+    bool camInit = false; // Camera heading not yet seeded
 };

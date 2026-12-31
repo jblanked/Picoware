@@ -100,6 +100,14 @@ void PicoGTAPlayer::collision(Entity *other, Game *game)
             return; // already held
         }
         city->equipWeapon(weapon);
+        Sound *sound = game->getSound();
+        if (sound)
+        {
+            sound->playWAV(ASSETS_FOLDER "weapon-pickup.wav");
+        }
+        char alertMsg[64];
+        snprintf(alertMsg, sizeof(alertMsg), "Picked up %s!", weapon->name);
+        city->setMessage(alertMsg, 120);
         break;
     }
     case ENTITY_3D_SPRITE: // map walls, houses, trees, etc (collide with)

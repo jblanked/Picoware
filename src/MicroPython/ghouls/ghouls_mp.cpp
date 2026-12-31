@@ -1,5 +1,6 @@
 #include "ghouls_mp.h"
 #include "Ghouls/src/game.hpp"
+#include "../http/http_mp.h"
 
 static inline GhoulsGame *ghouls_get_context(ghouls_mp_obj_t *self)
 {
@@ -49,6 +50,7 @@ mp_obj_t ghouls_mp_del(mp_obj_t self_in)
     {
         return mp_const_none;
     }
+    http_deinit();
     GhoulsGame *ctx = ghouls_get_context(self);
     if (ctx)
     {

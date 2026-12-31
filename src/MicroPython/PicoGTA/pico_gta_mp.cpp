@@ -1,5 +1,6 @@
 #include "pico_gta_mp.h"
 #include "PicoGTA/src/game.hpp"
+#include "../http/http_mp.h"
 
 static inline PicoGTA *pico_gta_get_context(pico_gta_mp_obj_t *self)
 {
@@ -51,6 +52,7 @@ mp_obj_t pico_gta_mp_del(mp_obj_t self_in)
     {
         return mp_const_none;
     }
+    http_deinit();
     PicoGTA *ctx = pico_gta_get_context(self);
     if (ctx)
     {

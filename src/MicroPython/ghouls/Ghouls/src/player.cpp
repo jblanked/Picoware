@@ -2336,6 +2336,38 @@ void Player::update(Game *game)
         }
     }
 
+    auto rotateAim = [&](float angle)
+    {
+        const float c = cosf(angle);
+        const float s = sinf(angle);
+        const float old_dir_x = direction.x;
+        const float old_plane_x = plane.x;
+        direction.x = direction.x * c - direction.y * s;
+        direction.y = old_dir_x * s + direction.y * c;
+        plane.x = plane.x * c - plane.y * s;
+        plane.y = old_plane_x * s + plane.y * c;
+        if (has3DSprite())
+        {
+            float rotation_angle = atan2f(direction.y, direction.x) + M_PI_2;
+            set3DSpriteRotation(rotation_angle);
+        }
+        updateEquippedWeaponPosition();
+    };
+
+    // One turn queued per key press
+    const int prevTurnKey = lastTurnKey;
+    lastTurnKey = input;
+    if (input == INPUT_KEY_LEFT && prevTurnKey != INPUT_KEY_LEFT)
+        turnPending -= PLAYER_SPEED_HORIZONTAL;
+    else if (input == INPUT_KEY_RIGHT && prevTurnKey != INPUT_KEY_RIGHT)
+        turnPending += PLAYER_SPEED_HORIZONTAL;
+
+    // Moving ends the smoothing: finish queued turn immediately
+    const float delta = input == INPUT_KEY_UP || input == INPUT_KEY_DOWN ? turnPending : turnPending * 0.25f;
+    turnPending -= delta;
+    if (delta != 0.0f)
+        rotateAim(delta);
+
     switch (input)
     {
     case INPUT_KEY_UP:
@@ -2346,10 +2378,19 @@ void Player::update(Game *game)
             return; // Invalid level type
         }
 
+        if (moveSpeed < 0.0f)
+            moveSpeed = PLAYER_SPEED_VERTICAL * 0.35f;
+        else
+        {
+            moveSpeed += PLAYER_SPEED_VERTICAL * 0.35f;
+            if (moveSpeed > PLAYER_SPEED_VERTICAL)
+                moveSpeed = PLAYER_SPEED_VERTICAL;
+        }
+
         // Calculate new position
         Vector new_pos = Vector(
-            position.x + direction.x * PLAYER_SPEED_VERTICAL,
-            position.y + direction.y * PLAYER_SPEED_VERTICAL);
+            position.x + direction.x * moveSpeed,
+            position.y + direction.y * moveSpeed);
 
         // Check collision with dynamic map
         if (!currentLevel->collisionMapCheck(new_pos))
@@ -2369,6 +2410,8 @@ void Player::update(Game *game)
             // update equipped weapon
             updateEquippedWeaponPosition();
         }
+        else
+            moveSpeed *= 0.25f;
         game->input = -1;
     }
     break;
@@ -2380,10 +2423,19 @@ void Player::update(Game *game)
             return; // Invalid level type
         }
 
+        if (moveSpeed > 0.0f)
+            moveSpeed = -PLAYER_SPEED_VERTICAL * 0.35f;
+        else
+        {
+            moveSpeed -= PLAYER_SPEED_VERTICAL * 0.35f;
+            if (moveSpeed < -PLAYER_SPEED_VERTICAL)
+                moveSpeed = -PLAYER_SPEED_VERTICAL;
+        }
+
         // Calculate new position
         Vector new_pos = Vector(
-            position.x - direction.x * PLAYER_SPEED_VERTICAL,
-            position.y - direction.y * PLAYER_SPEED_VERTICAL);
+            position.x + direction.x * moveSpeed,
+            position.y + direction.y * moveSpeed);
 
         // Check collision with dynamic map
         if (!currentLevel->collisionMapCheck(new_pos))
@@ -2403,60 +2455,44 @@ void Player::update(Game *game)
             // update equipped weapon
             updateEquippedWeaponPosition();
         }
+        else
+            moveSpeed *= 0.25f;
         game->input = -1;
     }
     break;
     case INPUT_KEY_LEFT:
-    {
-        float old_dir_x = direction.x;
-        float old_plane_x = plane.x;
-
-        const float cos_horizontal = cosf(-PLAYER_SPEED_HORIZONTAL);
-        const float sin_horizontal = sinf(-PLAYER_SPEED_HORIZONTAL);
-
-        direction.x = direction.x * cos_horizontal - direction.y * sin_horizontal;
-        direction.y = old_dir_x * sin_horizontal + direction.y * cos_horizontal;
-        plane.x = plane.x * cos_horizontal - plane.y * sin_horizontal;
-        plane.y = old_plane_x * sin_horizontal + plane.y * cos_horizontal;
-
-        // Update sprite rotation to match new camera direction
-        if (has3DSprite())
-        {
-            float rotation_angle = atan2f(direction.y, direction.x) + M_PI_2;
-            set3DSpriteRotation(rotation_angle);
-        }
-
-        // update equipped weapon
-        updateEquippedWeaponPosition();
-        game->input = -1;
-    }
-    break;
     case INPUT_KEY_RIGHT:
     {
-        float old_dir_x = direction.x;
-        float old_plane_x = plane.x;
-
-        const float cos_horizontal = cosf(PLAYER_SPEED_HORIZONTAL);
-        const float sin_horizontal = sinf(PLAYER_SPEED_HORIZONTAL);
-
-        direction.x = direction.x * cos_horizontal - direction.y * sin_horizontal;
-        direction.y = old_dir_x * sin_horizontal + direction.y * cos_horizontal;
-        plane.x = plane.x * cos_horizontal - plane.y * sin_horizontal;
-        plane.y = old_plane_x * sin_horizontal + plane.y * cos_horizontal;
-
-        // Update sprite rotation to match new camera direction
-        if (has3DSprite())
+        // Turn queued above; drain decays speed
+        if (moveSpeed > 0.0f)
         {
-            float rotation_angle = atan2f(direction.y, direction.x) + M_PI_2;
-            set3DSpriteRotation(rotation_angle);
+            moveSpeed -= PLAYER_SPEED_VERTICAL * 0.24f;
+            if (moveSpeed < 0.0f)
+                moveSpeed = 0.0f;
         }
-
-        // update equipped weapon
-        updateEquippedWeaponPosition();
+        else if (moveSpeed < 0.0f)
+        {
+            moveSpeed += PLAYER_SPEED_VERTICAL * 0.24f;
+            if (moveSpeed > 0.0f)
+                moveSpeed = 0.0f;
+        }
         game->input = -1;
     }
     break;
     case INPUT_KEY_CENTER:
+        // Firing decays speed
+        if (moveSpeed > 0.0f)
+        {
+            moveSpeed -= PLAYER_SPEED_VERTICAL * 0.24f;
+            if (moveSpeed < 0.0f)
+                moveSpeed = 0.0f;
+        }
+        else if (moveSpeed < 0.0f)
+        {
+            moveSpeed += PLAYER_SPEED_VERTICAL * 0.24f;
+            if (moveSpeed > 0.0f)
+                moveSpeed = 0.0f;
+        }
         if (equippedWeapon)
         {
             if (equippedWeapon->fire(game->current_level))

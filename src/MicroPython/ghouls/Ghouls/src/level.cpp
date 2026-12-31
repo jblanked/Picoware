@@ -331,12 +331,36 @@ void GhoulsLevel::render(Game *game, bool clamp)
         float ndx = player->direction.x / dir_length;
         float ndy = player->direction.y / dir_length;
 
-        gameCamera->position.x = player->position.x - ndx * gameCamera->distance;
-        gameCamera->position.y = player->position.y - ndy * gameCamera->distance;
-        gameCamera->direction.x = ndx;
-        gameCamera->direction.y = ndy;
-        gameCamera->plane.x = player->plane.x;
-        gameCamera->plane.y = player->plane.y;
+        if (!camInit)
+        {
+            camDirX = ndx;
+            camDirY = ndy;
+            camPlaneX = player->plane.x;
+            camPlaneY = player->plane.y;
+            camInit = true;
+        }
+        else
+        {
+            // Ease camera heading toward player direction (0.25/frame)
+            const float dot = camDirX * ndx + camDirY * ndy;
+            const float cross = camDirX * ndy - camDirY * ndx;
+            const float step = atan2f(cross, dot) * 0.25f;
+            const float c = cosf(step);
+            const float s = sinf(step);
+            const float oldDirX = camDirX;
+            const float oldPlaneX = camPlaneX;
+            camDirX = camDirX * c - camDirY * s;
+            camDirY = oldDirX * s + camDirY * c;
+            camPlaneX = camPlaneX * c - camPlaneY * s;
+            camPlaneY = oldPlaneX * s + camPlaneY * c;
+        }
+
+        gameCamera->position.x = player->position.x - camDirX * gameCamera->distance;
+        gameCamera->position.y = player->position.y - camDirY * gameCamera->distance;
+        gameCamera->direction.x = camDirX;
+        gameCamera->direction.y = camDirY;
+        gameCamera->plane.x = camPlaneX;
+        gameCamera->plane.y = camPlaneY;
     }
 
     const Vector camPos = gameCamera->position;

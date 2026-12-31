@@ -22,7 +22,7 @@ typedef struct
     bool handle_owned;
 } StorageFile;
 
-inline StorageFile *storage_file_open(const char *file_path, size_t size, void *buffer, void *handle)
+inline StorageFile *storageFileOpen(const char *file_path, size_t size, void *buffer, void *handle)
 {
     if (!size)
         size = ENGINE_STORAGE_BUFFER_DEFAULT;
@@ -76,7 +76,7 @@ inline StorageFile *storage_file_open(const char *file_path, size_t size, void *
     return file;
 }
 
-inline void storage_file_close(StorageFile *file)
+inline void storageFileClose(StorageFile *file)
 {
     if (!file)
         return;
@@ -89,7 +89,7 @@ inline void storage_file_close(StorageFile *file)
     ENGINE_MEM_FREE(file);
 }
 
-inline size_t storage_file_read(StorageFile *file, size_t offset, size_t length = 0)
+inline size_t storageFileRead(StorageFile *file, size_t offset, size_t length = 0)
 {
 #if !defined(ENGINE_STORAGE_READ_FILE_CHUNK) || !defined(ENGINE_STORAGE_FILE_SEEK)
     (void)file;

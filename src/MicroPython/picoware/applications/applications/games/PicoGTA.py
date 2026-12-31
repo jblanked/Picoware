@@ -334,6 +334,7 @@ def __get_asset_list() -> list:
         "woman.uv",
     ]
 
+
 def __init_pico_gta(view_manager) -> bool:
     """Initialize the PicoGTA game.
 
@@ -343,6 +344,8 @@ def __init_pico_gta(view_manager) -> bool:
     global _pico_gta
 
     _ = view_manager.audio  # start audio subsystem
+
+    view_manager.low_power_mode_allowed = False
 
     # requires username, password
     _pico_gta = PicoGTA(_username, _password)
@@ -549,7 +552,6 @@ def stop(view_manager) -> None:
     Args:
         view_manager (ViewManager): The view manager context.
     """
-    from gc import collect
 
     global _pico_gta, _http, _loading, _asset_index, _asset_current, _asset_attempts, _state, _username, _password
 
@@ -573,4 +575,6 @@ def stop(view_manager) -> None:
     _username = None
     _password = None
 
-    collect()
+    view_manager.low_power_mode_allowed = True
+
+    view_manager.collect()

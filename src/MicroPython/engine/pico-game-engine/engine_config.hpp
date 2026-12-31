@@ -94,6 +94,7 @@
 #define ENGINE_STORAGE_FILE_CLOSE storage_file_close                // (void *handle) -> void
 #define ENGINE_STORAGE_FILE_SEEK storage_file_seek                  // (void *handle, size_t offset) -> bool
 #define ENGINE_STORAGE_READ_FILE_CHUNK storage_file_read_file_chunk // (void *handle, void *buffer, size_t buffer_size) -> size_t
+#define ENGINE_ALLOW_STORAGE_SPRITES 1                              // allow streaming sprites from storage
 #endif
 
 // psram

@@ -53,13 +53,3 @@
 #define JSON_INCLUDE "../../../jsmn/jsmn.h"
 #define JSON_GET_VALUE get_json_value             // (const char *key, const char *json_str) -> char* (caller must free)
 #define JSON_GET_ARRAY_VALUE get_json_array_value // (const char *key, int index, const char *json_str) -> char* (caller must free)
-
-// sound (disabled on Cardputer — no audio hardware abstraction)
-#if !defined(CARDPUTER) && !defined(CROWPANEL_WATCH_2_01) && !defined(WAVESHARE_2_06) && !defined(PANCAKE) && !defined(WAVESHARE_C5_3_5) && !defined(V8) && !defined(PICO_DUO) && !defined(POOM) && !defined(WAVESHARE_C6_2_06)
-#define SOUND_INCLUDE "../../../audio/audio.h"
-// #define SOUND_PLAY_MONO_FREQUENCY sound_play_mono_frequency     // (int frequency, int duration_ms)
-#define SOUND_PLAY_STEREO_FREQUENCY audio_play_sound_blocking // (int left_freq, int right_freq, int duration_ms)
-#define SOUND_PLAY_PCM audio_push_samples                     // (const int16_t *samples, int count)
-#define SOUND_PLAY_WAV audio_play_wav                         // (const char *path)
-#define SOUND_STOP audio_stop                                 // () -> void
-#endif

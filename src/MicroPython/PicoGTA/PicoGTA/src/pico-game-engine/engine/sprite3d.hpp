@@ -4,13 +4,10 @@
 #include "vector.hpp"
 #include "../engine_config.hpp"
 #include "math.h"
+#include "storage.hpp"
 
 #ifdef ENGINE_USE_PSRAM
 #include "triangle_psram.hpp"
-#endif
-
-#ifdef ENGINE_ALLOW_STORAGE_SPRITES
-#include "storage.hpp"
 #endif
 
 #include ENGINE_MEM_INCLUDE

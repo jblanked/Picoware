@@ -18,5 +18,6 @@ include(${CMAKE_CURRENT_LIST_DIR}/../response/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../font/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../input/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../log/micropython.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/../micropython/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../websocket/micropython.cmake)
 

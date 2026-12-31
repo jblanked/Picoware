@@ -7,55 +7,55 @@ Source: https://github.com/jblanked/Picoware
 #include "websocket_mp.h"
 #include "py/nlr.h"
 #include "../log/log_mp.h"
+#include "../micropython/micropython_mp.h"
+#include "../view_manager/view_manager_mp.h"
 #include <stdio.h>
 
-// Stack for the connection thread. A TLS handshake needs about 4 KB, and Wi-Fi
-// interrupts can run on top of it. HTTP requests use the same size.
 #define WEBSOCKET_STACK_SIZE (8 * 1024)
 
-// GC root slots — scanned by the GC on every collection, no runtime
-// register/deregister needed.  Mirror variables keep the local fast-path.
-MP_REGISTER_ROOT_POINTER(mp_obj_t websocket_mp_class);
-MP_REGISTER_ROOT_POINTER(mp_obj_t websocket_mp_instance);
-
-static mp_obj_t websocket_mp_class = MP_OBJ_NULL;    // the WebSocketAsync class  (cached, reused)
-static mp_obj_t websocket_mp_instance = MP_OBJ_NULL; // live WebSocketAsync(uri) instance
+static mp_obj_t websocket_mp_instance = MP_OBJ_NULL;
 static bool websocket_mp_initialized = false;
 
-// Full teardown — releases both class and instance.
 static void websocket_mp_deinit(void)
 {
-    websocket_mp_instance = MP_STATE_VM(websocket_mp_instance) = MP_OBJ_NULL;
-    websocket_mp_class = MP_STATE_VM(websocket_mp_class) = MP_OBJ_NULL;
+    micropython_unload_module(websocket_mp_instance);
+    websocket_mp_instance = MP_OBJ_NULL;
     websocket_mp_initialized = false;
 }
 
-// Imports and caches the WebSocketAsync class (once per power-on).
-// The instance is created separately in http_websocket_start().
-static bool websocket_mp_init(void)
+static void websocket_mp_init(const char *url)
 {
     if (websocket_mp_initialized)
     {
-        return true;
+        return;
     }
-
-    nlr_buf_t nlr;
-    if (nlr_push(&nlr) != 0)
+    if (view_manager_global == mp_const_none || view_manager_global == MP_OBJ_NULL)
     {
-        mp_obj_print_exception(&mp_plat_print, (mp_obj_t)nlr.ret_val);
-        return false;
+        LOG_MESSAGE("[WebSocket] View manager not initialized\n");
+        return;
     }
-
-    // from picoware.system.websocket import WebSocketAsync
-    mp_obj_t import_name = mp_obj_new_str("picoware.system.websocket", strlen("picoware.system.websocket"));
-    mp_obj_t import_fromlist = mp_obj_new_list(1, NULL);
-    mp_obj_list_append(import_fromlist, MP_OBJ_NEW_QSTR(MP_QSTR_WebSocketAsync));
-    mp_obj_t websocket_mod = mp_import_name(mp_obj_str_get_qstr(import_name), import_fromlist, MP_OBJ_NEW_SMALL_INT(0));
-    websocket_mp_class = MP_STATE_VM(websocket_mp_class) = mp_load_attr(websocket_mod, MP_QSTR_WebSocketAsync);
-
+    mp_obj_t native_view = mp_obj_cast_to_native_base(view_manager_global, MP_OBJ_FROM_PTR(&view_manager_mp_type));
+    view_manager_mp_obj_t *view_manager = native_view == MP_OBJ_NULL ? NULL : (view_manager_mp_obj_t *)MP_OBJ_TO_PTR(native_view);
+    if (view_manager == NULL)
+    {
+        LOG_MESSAGE("[WebSocket] Failed to get native view manager\n");
+        return;
+    }
+    // instance = WebSocketAsync(url, stack_size=WEBSOCKET_STACK_SIZE)
+    mp_obj_t args[6] = {
+        mp_obj_new_str(url, strlen(url)),     // uri
+        mp_const_none,                        // headers
+        mp_obj_new_float(10.0),               // timeout
+        mp_const_none,                        // on_receive callback
+        view_manager->_thread_manager,        // thread manager
+        mp_obj_new_int(WEBSOCKET_STACK_SIZE), // stack size
+    };
+    websocket_mp_instance = micropython_load_module("picoware.system.websocket", MP_QSTR_WebSocketAsync, args, 6);
+    if (websocket_mp_instance == MP_OBJ_NULL)
+    {
+        return;
+    }
     websocket_mp_initialized = true;
-    nlr_pop();
-    return true;
 }
 
 // Write the reason a connection failed to the log.
@@ -75,13 +75,8 @@ static void websocket_mp_log_error(void)
 
 bool http_websocket_start(const char *url, uint16_t port)
 {
-    if (!websocket_mp_init())
-    {
-        return false;
-    }
-
-    // Refuse to start a second connection without stopping the first
-    if (websocket_mp_instance != MP_OBJ_NULL)
+    websocket_mp_init(url);
+    if (websocket_mp_instance == MP_OBJ_NULL)
     {
         return false;
     }
@@ -92,16 +87,7 @@ bool http_websocket_start(const char *url, uint16_t port)
         mp_obj_print_exception(&mp_plat_print, (mp_obj_t)nlr.ret_val);
         return false;
     }
-
-    // instance = WebSocketAsync(url, stack_size=WEBSOCKET_STACK_SIZE)
-    mp_obj_t args[] = {
-        mp_obj_new_str(url, strlen(url)),
-        MP_OBJ_NEW_QSTR(MP_QSTR_stack_size),
-        MP_OBJ_NEW_SMALL_INT(WEBSOCKET_STACK_SIZE),
-    };
-    websocket_mp_instance = MP_STATE_VM(websocket_mp_instance) = mp_call_function_n_kw(websocket_mp_class, 1, 1, args);
-
-    // instance.connect()
+    // WebSocketAsync.connect()
     mp_obj_t connect_method = mp_load_attr(websocket_mp_instance, MP_QSTR_connect);
     bool started = mp_obj_is_true(mp_call_function_0(connect_method));
     nlr_pop();
@@ -127,8 +113,7 @@ bool http_websocket_stop(void)
     if (nlr_push(&nlr) != 0)
     {
         mp_obj_print_exception(&mp_plat_print, (mp_obj_t)nlr.ret_val);
-        // Null the instance even on failure to avoid a dangling reference
-        websocket_mp_instance = MP_STATE_VM(websocket_mp_instance) = MP_OBJ_NULL;
+        websocket_mp_deinit();
         return false;
     }
 

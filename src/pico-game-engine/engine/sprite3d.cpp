@@ -1,4 +1,5 @@
 #include "sprite3d.hpp"
+#include "storage.hpp"
 #include <string.h>
 
 #ifdef ENGINE_STORAGE_INCLUDE

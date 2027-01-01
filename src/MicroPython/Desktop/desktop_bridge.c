@@ -12,6 +12,9 @@
 #include "py/mpstate.h"
 #include "py/objtuple.h"
 #include "py/runtime.h"
+#include "py/builtin.h"
+#include "py/stream.h"
+#include "../sd/storage.h"
 
 #define DESKTOP_QSTR(name) qstr_from_strn_static(name, sizeof(name) - 1)
 
@@ -548,18 +551,57 @@ static bool desktop_storage_file_write_mode(const char *path,
 typedef struct
 {
     char *path;
-} desktop_storage_write_handle_t;
+    mp_obj_t reader;
+} desktop_storage_handle_t;
+
+// Keep the binary stream on the MicroPython heap with its owning engine
+// object. Reopening the file on every triangle defeats sprite streaming.
+void *storage_file_open(const char *path)
+{
+    if (!path || !*path)
+        return NULL;
+    nlr_buf_t nlr;
+    if (nlr_push(&nlr) != 0)
+        return NULL;
+    mp_obj_t name = mp_obj_new_str(path, strlen(path));
+    mp_obj_t target = desktop_call_module(MP_QSTR_sim_runtime, MP_QSTR_host_path, 1, &name);
+    desktop_storage_handle_t *file = m_new_obj(desktop_storage_handle_t);
+    file->path = NULL;
+    file->reader = mp_call_function_2(MP_OBJ_FROM_PTR(&mp_builtin_open_obj),
+                                      target, MP_OBJ_NEW_QSTR(MP_QSTR_rb));
+    nlr_pop();
+    return file;
+}
+
+bool storage_file_seek(void *handle, size_t offset)
+{
+    desktop_storage_handle_t *file = handle;
+    if (!file || file->reader == MP_OBJ_NULL || (mp_off_t)offset < 0)
+        return false;
+    int error = 0;
+    return mp_stream_seek(file->reader, offset, SEEK_SET, &error) == (mp_off_t)offset;
+}
+
+size_t storage_file_read_file_chunk(void *handle, void *buffer, size_t size)
+{
+    desktop_storage_handle_t *file = handle;
+    if (!file || file->reader == MP_OBJ_NULL || !buffer)
+        return 0;
+    int error;
+    return mp_stream_read_exactly(file->reader, buffer, size, &error);
+}
 
 void *desktop_storage_file_write_open(const char *path)
 {
     if (!path)
         return NULL;
 
-    desktop_storage_write_handle_t *handle =
-        m_malloc_maybe(sizeof(desktop_storage_write_handle_t));
+    desktop_storage_handle_t *handle =
+        m_malloc_maybe(sizeof(desktop_storage_handle_t));
     if (!handle)
         return NULL;
 
+    handle->reader = MP_OBJ_NULL;
     size_t path_size = strlen(path) + 1;
     handle->path = m_malloc_maybe(path_size);
     if (!handle->path)
@@ -580,18 +622,21 @@ void *desktop_storage_file_write_open(const char *path)
 
 void desktop_storage_file_close(void *handle)
 {
-    desktop_storage_write_handle_t *file = handle;
+    desktop_storage_handle_t *file = handle;
     if (!file)
         return;
-    m_free(file->path);
+    if (file->reader != MP_OBJ_NULL)
+        mp_stream_close(file->reader);
+    else
+        m_free(file->path);
     m_free(file);
 }
 
 bool desktop_storage_file_write_file_chunk(void *handle, const void *data,
                                            size_t size)
 {
-    desktop_storage_write_handle_t *file = handle;
-    if (!file)
+    desktop_storage_handle_t *file = handle;
+    if (!file || !file->path)
         return false;
     return desktop_storage_file_write_mode(file->path, data, size, false);
 }

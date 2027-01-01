@@ -2,9 +2,11 @@
 
 import os
 import struct
+import time
 import sim_runtime
 
 _audio = None
+_stop_pending = False
 _temporary = []
 _sequence = 0
 
@@ -32,6 +34,7 @@ def _matches(pattern, name):
 
 def _player():
     global _audio
+    _finish_cleanup()
     if _audio is None:
         from audio import Audio
 
@@ -44,6 +47,7 @@ def _wave(data, channels, rate):
     global _sequence
     if sim_runtime.audio_mode != "real":
         return True
+    player = _player()
     _sequence += 1
     path = "sim_reports/ghouls-audio-{}-{}.wav".format(id(_temporary), _sequence)
     target = sim_runtime.host_path(path)
@@ -51,11 +55,26 @@ def _wave(data, channels, rate):
     header = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + len(data),
                          b"WAVE", b"fmt ", 16, 1, channels, rate,
                          rate * channels * 2, channels * 2, 16, b"data", len(data))
-    with open(target, "wb") as handle:
-        handle.write(header)
-        handle.write(data)
-    _temporary.append(target)
-    return play_wav(path)
+    keep = False
+    try:
+        with open(target, "wb") as handle:
+            handle.write(header)
+            handle.write(data)
+        if not player.play_wav(path):
+            return False
+        _temporary.append(target)
+        keep = True
+        return True
+    finally:
+        if not keep:
+            _remove_wave(target)
+
+
+def _remove_wave(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 def list_files(pattern, skip=0, maximum=65535):
@@ -75,32 +94,41 @@ def play_pcm(data):
 
 
 def play_tone(left, right, duration):
-    import math
-
-    if sim_runtime.audio_mode != "real":
+    if duration <= 0 or (left <= 0 and right <= 0):
         return True
-    rate = 22050
-    frames = max(0, int(duration)) * rate // 1000
-    data = bytearray(frames * 4)
-    for frame in range(frames):
-        for channel, frequency in enumerate((left, right)):
-            sample = int(8191 * math.sin(2 * math.pi * frequency * frame / rate)) if frequency > 0 else 0
-            struct.pack_into("<h", data, frame * 4 + channel * 2, sample)
-    return _wave(data, 2, rate)
+    # Firmware blocks for a note even when the host has no audio device.
+    start = time.ticks_ms()
+    played = True
+    if sim_runtime.audio_mode == "real" and (not sim_runtime.headless or sim_runtime.viewer):
+        played = _player()._play_tone(left, right, duration)
+    remaining = duration - time.ticks_diff(time.ticks_ms(), start)
+    if remaining > 0:
+        time.sleep_ms(remaining)
+    return played
 
 
 def play_wav(path):
     return _player().play_wav(path)
 
 
+def _defer_cleanup():
+    # Called with the GC heap locked. Drain before reusing the shared player.
+    global _stop_pending
+    _stop_pending = True
+
+
+def _finish_cleanup(_scheduled=None):
+    if _stop_pending:
+        stop()
+
+
 def stop():
+    global _stop_pending
+    _stop_pending = False
     if _audio is None and not _temporary:
         return
     if _audio is not None:
         _audio.stop()
     for path in _temporary:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+        _remove_wave(path)
     del _temporary[:]

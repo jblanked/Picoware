@@ -183,14 +183,68 @@ static void apply_command(SDL_AudioDeviceID dev, audio_state_t *st, const char *
     SDL_UnlockAudioDevice(dev);
 }
 
+typedef struct {
+    double step[2];
+    int amplitude;
+    Uint64 frame;
+    Uint64 frames;
+} tone_state_t;
+
+static void tone_cb(void *userdata, Uint8 *stream, int len) {
+    tone_state_t *tone = userdata;
+    Sint16 *out = (Sint16 *)stream;
+    memset(stream, 0, len);
+    int count = len / (2 * sizeof(Sint16));
+    for (int i = 0; i < count && tone->frame < tone->frames; ++i, ++tone->frame) {
+        for (int channel = 0; channel < 2; ++channel) {
+            *out++ = (Sint16)(tone->amplitude * SDL_sin(tone->frame * tone->step[channel]));
+        }
+    }
+}
+
+// Generate one buffer at a time, independent of the requested note length.
+static int play_tone(int left, int right, int duration, int volume) {
+    if (duration <= 0 || volume < 0 || volume > 100) return 1;
+    SDL_AudioSpec want = {0};
+    want.freq = 44100;
+    want.format = AUDIO_S16SYS;
+    want.channels = 2;
+    want.samples = 256;
+    const double radians = 2.0 * M_PI / want.freq;
+    tone_state_t tone = {
+        .step = {left * radians, right * radians},
+        .amplitude = 8191 * volume / 100,
+        .frames = (Uint64)duration * want.freq / 1000,
+    };
+    want.callback = tone_cb;
+    want.userdata = &tone;
+    SDL_AudioDeviceID dev = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
+    if (!dev) {
+        fprintf(stderr, "SDL_OpenAudioDevice failed: %s\n", SDL_GetError());
+        return 6;
+    }
+    SDL_PauseAudioDevice(dev, 0);
+    SDL_Delay(duration);
+    SDL_CloseAudioDevice(dev);
+    return 0;
+}
+
 int main(int argc, char **argv) {
-    if (argc < 3) {
+    int tone = argc > 1 && strcmp(argv[1], "--tone") == 0;
+    if (argc < 3 || (tone && argc != 6)) {
         fprintf(stderr, "usage: %s FILE STOP_OR_COMMAND_FILE [STATUS_FILE]\n", argv[0]);
+        fprintf(stderr, "       %s --tone LEFT_HZ RIGHT_HZ DURATION_MS VOLUME\n", argv[0]);
         return 1;
     }
     if (SDL_Init(SDL_INIT_AUDIO) != 0) {
         fprintf(stderr, "SDL_Init audio failed: %s\n", SDL_GetError());
         return 2;
+    }
+
+    if (tone) {
+        int rc = play_tone(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), atoi(argv[5]));
+        SDL_Quit();
+        return rc;
     }
 
     audio_state_t st;

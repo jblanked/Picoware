@@ -1,5 +1,7 @@
 #include "bridge.h"
 #include "py/runtime.h"
+#include "py/gc.h"
+#include "py/objmodule.h"
 #include "py/objstr.h"
 #include "../../../http/http_mp.h"
 #include "../../../sd/storage.h"
@@ -18,16 +20,53 @@ void desktop_ghouls_pcm(const int16_t *samples, int count)
     call_bridge("play_pcm", 1, args);
 }
 
+static mp_obj_t loaded_function(qstr name, qstr method)
+{
+    // Finalisers must not import modules or allocate while GC owns the heap.
+    // Look up an existing function directly, even during a partial import.
+    mp_map_elem_t *module = mp_map_lookup(&MP_STATE_VM(mp_loaded_modules_dict).map,
+        MP_OBJ_NEW_QSTR(name), MP_MAP_LOOKUP);
+    if (module == NULL || !mp_obj_is_type(module->value, &mp_type_module))
+        return MP_OBJ_NULL;
+    mp_obj_dict_t *globals = mp_obj_module_get_globals(module->value);
+    mp_map_elem_t *function = mp_map_lookup(&globals->map, MP_OBJ_NEW_QSTR(method), MP_MAP_LOOKUP);
+    return function ? function->value : MP_OBJ_NULL;
+}
+
+static void finish_cleanup(mp_sched_node_t *node)
+{
+    (void)node;
+    mp_obj_t audio = loaded_function(MP_QSTR_sim_ghouls, MP_QSTR__finish_cleanup);
+    if (audio != MP_OBJ_NULL)
+        mp_call_function_1_protected(audio, mp_const_none);
+    mp_obj_t http = loaded_function(MP_QSTR_http, MP_QSTR__finish_cleanup);
+    if (http != MP_OBJ_NULL)
+        mp_call_function_1_protected(http, mp_const_none);
+}
+
+static void cleanup_loaded_service(qstr name, qstr method)
+{
+    // Mark the current resources before a new game can take over. Only the
+    // potentially allocating teardown runs later. A static node coalesces
+    // finalisers independently of the bounded micropython.schedule queue.
+    static mp_sched_node_t cleanup_node;
+    bool defer = gc_is_locked();
+    mp_obj_t function = loaded_function(name, defer ? MP_QSTR__defer_cleanup : method);
+    if (function == MP_OBJ_NULL)
+        return;
+    mp_call_function_0(function);
+    if (defer)
+        mp_sched_schedule_node(&cleanup_node, finish_cleanup);
+}
+
 void desktop_ghouls_stop(void)
 {
-    // A silent game may never have loaded the audio bridge. Its finalizer
-    // must not import a new module while the collector has locked the heap.
-    mp_map_elem_t *module = mp_map_lookup(&MP_STATE_VM(mp_loaded_modules_dict).map,
-        MP_OBJ_NEW_QSTR(MP_QSTR_sim_ghouls), MP_MAP_LOOKUP);
-    if (module == NULL || !mp_obj_is_type(module->value, &mp_type_module))
-        return;
-    mp_obj_t function = mp_load_attr(module->value, MP_QSTR_stop);
-    mp_call_function_0(function);
+    cleanup_loaded_service(MP_QSTR_sim_ghouls, MP_QSTR_stop);
+}
+
+void http_deinit(void)
+{
+    cleanup_loaded_service(MP_QSTR_http, MP_QSTR_http_deinit);
 }
 
 void desktop_ghouls_tone(int left, int right, int duration)

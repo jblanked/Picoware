@@ -27,7 +27,7 @@ class AppLoader:
         self.loaded_apps = {}
         self.current_app = None
         self._vfs_ready = False
-        if mount_vfs and view_manager.storage.mount_vfs("/sd"):
+        if mount_vfs and view_manager.storage.mount_vfs():
             self._vfs_ready = True
         self._error = None
         self._lock = None
@@ -55,7 +55,7 @@ class AppLoader:
         self.cleanup_modules()
         self.cleanup_tasks()
         if self._vfs_ready:
-            self.view_manager.storage.unmount_vfs("/sd")
+            self.view_manager.storage.unmount_vfs()
         self._vfs_ready = False
 
     def cleanup_modules(self):
@@ -153,10 +153,12 @@ class AppLoader:
             storage.mount()
 
             if not storage.vfs_mounted:
-                self.view_manager.log(
-                    "[AppLoader]: VFS not mounted, cannot add path", 2
-                )
-                return False
+                if not storage.mount_vfs():
+                    self.view_manager.log(
+                        "[AppLoader]: VFS not mounted, cannot add path", 2
+                    )
+                    return False
+                self._vfs_ready = True
 
             full_path = "%s%s" % (storage.vfs_prefix, module_path)
 
@@ -193,7 +195,7 @@ class AppLoader:
         """
         self._error = None
         if not self._vfs_ready:
-            self._vfs_ready = self.view_manager.storage.mount_vfs("/sd")
+            self._vfs_ready = self.view_manager.storage.mount_vfs()
             if not self._vfs_ready:
                 self._error = "VFS not ready"
                 raise RuntimeError("VFS not ready, cannot load apps.")

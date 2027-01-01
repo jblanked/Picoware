@@ -3999,21 +3999,67 @@ void PicoGTA::drawHud(Draw *canvas)
                          PicoGTALandscape::COLOR_LINE);
     }
 
-    if (equippedWeapon)
+    // draw HP, ammo, and XP bars in top right corner
     {
-        char label[32];
-        snprintf(label, sizeof(label), "%s %d/%d", equippedWeapon->getName(),
-                 equippedWeapon->getAmmo(), equippedWeapon->getMaxAmmo());
-        drawText(canvas, scaleX(canvas, 3.0f), scaleY(canvas, 3.0f), label,
-                 PicoGTALandscape::COLOR_LINE);
+        const Vector screen = canvas->getDisplaySize();
+        const int barW = (int)screen.x / 5;
+        const int barX = (int)screen.x - scaleX(canvas, 3.0f) - barW;
+        const int barStep = (int)screen.y / 30 > 16 ? (int)screen.y / 30 : 16;
+        const int barH = barStep - 4;
+        const int topY = scaleY(canvas, 3.0f);
+        {
+            const float hpCur = player->health < 0.0f ? 0.0f
+                                                      : (player->health > player->max_health ? player->max_health
+                                                                                             : player->health);
+            const float hpFrac = player->max_health > 0.0f
+                                     ? hpCur / player->max_health
+                                     : 0.0f;
+            drawFillRect(canvas, barX, topY, barW, barH, PicoGTALandscape::COLOR_BLACK);
+            const int hpFill = (int)(hpFrac * (barW - 2));
+            if (hpFill > 0 && barH > 2)
+                drawFillRect(canvas, barX + 1, topY + 1, hpFill, barH - 2, 0xF800);
+        }
+        {
+            const uint16_t amCur = equippedWeapon ? equippedWeapon->getAmmo() : 0;
+            const uint16_t amMax = equippedWeapon ? equippedWeapon->getMaxAmmo() : 0;
+            const float amFrac = amMax > 0 ? (float)amCur / amMax : 0.0f;
+            const int amY = topY + barStep;
+            drawFillRect(canvas, barX, amY, barW, barH, PicoGTALandscape::COLOR_BLACK);
+            const int amFill = (int)(amFrac * (barW - 2));
+            if (amFill > 0 && barH > 2)
+                drawFillRect(canvas, barX + 1, amY + 1, amFill, barH - 2, 0x001F);
+        }
+        {
+            uint32_t xpPrev = 0;
+            uint32_t xpNext = 100;
+            for (int i = 0; i < 99 && (uint32_t)player->xp >= xpNext; i++)
+            {
+                xpPrev = xpNext;
+                xpNext = (uint32_t)(xpNext * 1.5f);
+            }
+            const uint32_t xpProg = (uint32_t)player->xp > xpPrev
+                                        ? (uint32_t)player->xp - xpPrev
+                                        : 0;
+            const uint32_t xpSeg = xpNext > xpPrev ? xpNext - xpPrev : 1;
+            const float xpFrac = player->level >= 100.0f
+                                     ? 1.0f
+                                     : (float)xpProg / xpSeg;
+            const int xpY = topY + barStep * 2;
+            drawFillRect(canvas, barX, xpY, barW, barH, PicoGTALandscape::COLOR_BLACK);
+            const int xpFill = (int)(xpFrac * (barW - 2));
+            if (xpFill > 0 && barH > 2)
+                drawFillRect(canvas, barX + 1, xpY + 1, xpFill, barH - 2,
+                             PicoGTALandscape::COLOR_LEAF);
+        }
     }
     drawMinimap(canvas);
     if (multiplayerConnectionState == CONNECTION_ACTIVE)
     {
         char label[32];
         snprintf(label, sizeof(label), "ONLINE %d", remotePlayerCount + 1);
-        drawText(canvas, scaleX(canvas, 3.0f), scaleY(canvas, 19.0f), label,
-                 PicoGTALandscape::COLOR_LINE);
+        drawText(canvas, scaleX(canvas, 3.0f),
+                 scaleY(canvas, 3.0f) + scaleY(canvas, minimapSize) + scaleY(canvas, 2.0f),
+                 label, PicoGTALandscape::COLOR_LINE);
     }
 }
 
@@ -4171,13 +4217,11 @@ void PicoGTA::drawMinimap(Draw *canvas)
 {
     if (!canvas || !player)
         return;
-    const Vector screen = canvas->getDisplaySize();
-    const int width = (int)screen.x;
     const int size = scaleY(canvas, minimapSize);
     if (size <= 0)
         return;
-    const int left = width - size - scaleX(canvas, 3.0f);
-    const int top = scaleY(canvas, 19.0f);
+    const int left = scaleX(canvas, 3.0f);
+    const int top = scaleY(canvas, 3.0f);
     const float centerX = (float)player->position.x;
     const float centerZ = (float)player->position.y;
     const float step = size / (minimapRange * 2.0f);

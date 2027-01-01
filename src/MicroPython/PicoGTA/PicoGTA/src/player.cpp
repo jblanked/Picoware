@@ -24,6 +24,8 @@ PicoGTAPlayer::PicoGTAPlayer(const char *user_name, const char *user_pass)
     direction = Vector(0.0f, 1.0f);
     plane = Vector(-0.72f, 0.0f);
     level = 1;
+    health = 100.0f;
+    max_health = 100.0f;
     is_player = true;
     start_position = position;
     end_position = position;

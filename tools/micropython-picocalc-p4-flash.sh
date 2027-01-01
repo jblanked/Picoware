@@ -9,7 +9,7 @@ Usage:
 Options:
   --port, -p      Serial port for the ESP32-P4
     --c6-port       Serial port for the ESP32-C6 co-processor
-  --baud, -b      Flash baud rate (default: 115200)
+  --baud, -b      Flash baud rate (default: 460800)
   --help, -h      Show this help message
 EOF
 }
@@ -26,7 +26,7 @@ c6_build_dir="${PICOCALC_P4_C6_BUILD_DIR:-$c6_project_root/build}"
 c6_sdkconfig="$c6_build_dir/sdkconfig"
 port="${PICOCALC_P4_PORT:-}"
 c6_port="${PICOCALC_P4_C6_PORT:-}"
-baud="${PICOCALC_P4_BAUD:-115200}"
+baud="${PICOCALC_P4_BAUD:-460800}"
 
 while [ "$#" -gt 0 ]; do
     case "$1" in

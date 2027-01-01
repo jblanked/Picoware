@@ -8,6 +8,7 @@ STATE_ANTHROPIC_API_KEY = const(0)  # keyboard input for Anthropic API key
 STATE_DARK_MODE = const(1)  # toggle (on/off)
 STATE_DEBUG = const(2)  # toggle (enable/disable)
 STATE_DEEPSEEK_API_KEY = const(3)  # keyboard input for DeepSeek API key
+STATE_DESKTOP_ANIMATION = const(21)  # keyboard input for desktop animation
 STATE_EXIT_BUTTON = const(4)  # selection to choose which button triggers app exits
 STATE_GEMINI_API_KEY = const(5)  # keyboard input for Gemini API key
 STATE_JBLANKED_API_KEY = const(6)  # keyboard input for jblanked API key
@@ -47,6 +48,7 @@ _MODE_MCP_SERVER_ENDPOINT_KEYBOARD = const(16)
 _MODE_MCP_API_KEY_KEYBOARD = const(17)
 _MODE_MCP_SERVERS_MENU = const(18)
 _MODE_LOW_POWER_MODE_TIMEOUT_KEYBOARD = const(19)
+_MODE_DESKTOP_ANIMATION_KEYBOARD = const(21)
 
 
 _settings = None
@@ -72,6 +74,7 @@ _xai_save_requested = False
 _jblanked_save_requested = False
 _local_api_key_save_requested = False
 _low_power_mode_timeout_save_requested = False
+_desktop_animation_save_requested = False
 _mcp_server_endpoint_save_requested = False
 _mcp_api_key_save_requested = False
 _mcp_server_index = 0
@@ -130,12 +133,14 @@ def __config() -> tuple:
         ("Dark Mode", "dark_mode", True),
         ("Debug", "debug", False),
         ("DeepSeek API Key", "deepseek_api_key", ""),
+        ("Desktop Animation", "desktop_animation_path", ""),
         ("Exit Button", "exit_button", None),
         ("Gemini API Key", "gemini_api_key", ""),
         ("JBlanked API Key", "jblanked_api_key", ""),
         ("LCD Mode", "lcd_mode", 0),
         ("Local API Key", "local_api_key", ""),
         ("Local URL", "local_url", "http://127.0.0.1:8080/v1/chat/completions"),
+        ("Low Power Mode Timeout", "low_power_mode_timeout", 30000),
         ("MCP Servers", "mcp_servers", None),
         (
             "Onscreen Keyboard",
@@ -150,7 +155,6 @@ def __config() -> tuple:
         ("USB Stream", "usb_stream", False),
         ("Use LVGL", "lvgl_mode", False),
         ("xAI API Key", "xai_api_key", ""),
-        ("Low Power Mode Timeout", "low_power_mode_timeout", 30000),
     )
 
 
@@ -781,6 +785,31 @@ def __low_power_mode_timeout_save_callback(result: str) -> None:
     _low_power_mode_timeout_save_requested = True
 
 
+def __open_desktop_animation_keyboard() -> None:
+    """Open the keyboard for entering the desktop animation path."""
+    global _mode, _desktop_animation_save_requested
+
+    keyboard = _view_manager.keyboard
+    keyboard.reset()
+    keyboard.title = "Desktop Animation"
+    keyboard.response = _settings.desktop_animation_path
+    keyboard.set_save_callback(__desktop_animation_save_callback)
+    _view_manager.reset_input()
+    keyboard.run(force=True)
+    _desktop_animation_save_requested = False
+    _mode = _MODE_DESKTOP_ANIMATION_KEYBOARD
+
+
+def __desktop_animation_save_callback(result: str) -> None:
+    """Callback triggered when the desktop animation keyboard is saved.
+
+    Args:
+        result (str): The saved keyboard value.
+    """
+    global _desktop_animation_save_requested
+    _desktop_animation_save_requested = True
+
+
 def __open_mcp_server_endpoint_keyboard() -> None:
     """Open the keyboard for adding an MCP server endpoint."""
     global _mode, _mcp_server_endpoint_save_requested
@@ -953,6 +982,7 @@ def __back_to_time_menu() -> None:
 
     __open_time_menu()
 
+
 @storage_required
 def start(view_manager) -> bool:
     """Start the app and build the settings menu.
@@ -966,7 +996,7 @@ def start(view_manager) -> bool:
     from picoware.gui.menu import Menu
     from picoware.system.settings import Settings
 
-    global _settings, _menu, _view_manager, _mode, _time_menu, _date_picker, _server_menu, _mcp_servers_menu, _gmt_save_requested, _server_save_requested, _server_keyboard_field, _openai_save_requested, _deepseek_save_requested, _anthropic_save_requested, _gemini_save_requested, _xai_save_requested, _jblanked_save_requested, _local_api_key_save_requested, _low_power_mode_timeout_save_requested, _mcp_server_endpoint_save_requested, _mcp_api_key_save_requested
+    global _settings, _menu, _view_manager, _mode, _time_menu, _date_picker, _server_menu, _mcp_servers_menu, _gmt_save_requested, _server_save_requested, _server_keyboard_field, _openai_save_requested, _deepseek_save_requested, _anthropic_save_requested, _gemini_save_requested, _xai_save_requested, _jblanked_save_requested, _local_api_key_save_requested, _low_power_mode_timeout_save_requested, _desktop_animation_save_requested, _mcp_server_endpoint_save_requested, _mcp_api_key_save_requested
 
     _view_manager = view_manager
     _mode = _MODE_MENU
@@ -981,6 +1011,7 @@ def start(view_manager) -> bool:
     _jblanked_save_requested = False
     _local_api_key_save_requested = False
     _low_power_mode_timeout_save_requested = False
+    _desktop_animation_save_requested = False
     _mcp_server_endpoint_save_requested = False
     _mcp_api_key_save_requested = False
 
@@ -1083,6 +1114,8 @@ def run(view_manager) -> None:
                 __open_local_api_key_keyboard()
             elif selected == "Low Power Mode Timeout":
                 __open_low_power_mode_timeout_keyboard()
+            elif selected == "Desktop Animation":
+                __open_desktop_animation_keyboard()
             elif selected == "MCP Servers":
                 __open_mcp_servers_menu()
             else:
@@ -1257,6 +1290,17 @@ def run(view_manager) -> None:
             if timeout > 0:
                 _settings.low_power_mode_timeout = timeout
                 _view_manager.input_timeout = timeout
+            view_manager.keyboard.reset()
+            __back_to_menu()
+        elif not view_manager.keyboard.run():
+            view_manager.keyboard.reset()
+            __back_to_menu()
+
+    elif _mode == _MODE_DESKTOP_ANIMATION_KEYBOARD:
+        global _desktop_animation_save_requested
+        if _desktop_animation_save_requested:
+            _desktop_animation_save_requested = False
+            _settings.desktop_animation_path = view_manager.keyboard.response or ""
             view_manager.keyboard.reset()
             __back_to_menu()
         elif not view_manager.keyboard.run():

@@ -6,33 +6,78 @@ from utime import ticks_ms
 class PicowareAnimation:
     """Class to draw "Picoware" animation"""
 
-    def __init__(self, draw):
+    def __init__(self, view_manager):
         """Initialize the Picoware animation.
 
         Args:
-            draw (Draw): The drawing context.
+            view_manager (ViewManager): The view manager context.
         """
         from picoware.system.boards import BOARD_FLIPPER_ZERO, BOARD_ID, BOARD_POOM
+        from picoware.system.settings import Settings
 
-        self.display = draw
+        self.vm = view_manager
+        self._display = (
+            view_manager.draw
+            if hasattr(view_manager, "storage") and hasattr(view_manager, "app_loader")
+            else view_manager
+        )
         self.letter_states = []
         self.animation_complete = False
         self.circle_radius = 0
         self.circle_max_radius = 80
         self.circle_opacity = 100
-        self.size = self.display.size
-        self.center_x = self.size.x // 2
-        self.center_y = self.size.y // 2
+        _size = self._display.size
+        self.center_x = _size.x // 2
+        self.center_y = _size.y // 2
         self.frame_counter = 0
+        self.is_ready = False
+        self.animation = None
+        if hasattr(view_manager, "storage") and hasattr(view_manager, "app_loader"):
+            try:
+                _animation_path = Settings.get(
+                    view_manager.storage, "desktop_animation_path"
+                )
+            except Exception:
+                _animation_path = ""
+            if _animation_path:
+                if not _animation_path.startswith("/"):
+                    _animation_path = "/" + _animation_path
+                _directory, _, _file = _animation_path.rpartition("/")
+                _name = _file.split(".")[0] if _file else ""
+                if _name and view_manager.app_loader.load_module(_directory or "/"):
+                    try:
+                        import sys
+
+                        # Reload so edits to the animation file are picked up.
+                        if _name in sys.modules:
+                            del sys.modules[_name]
+                        _module = __import__(_name)
+                    except Exception as e:
+                        self.vm.log("Error importing animation module: %s" % str(e), 2)
+                        _module = None
+                    if _module is not None and callable(getattr(_module, "draw", None)):
+                        self.animation = _module
+                    else:
+                        self.vm.log(
+                            "Animation module does not have a callable 'draw' function",
+                            2,
+                        )
+                else:
+                    self.vm.log(
+                        "Failed to load animation path: %s" % _animation_path, 2
+                    )
 
         self._color = 0xFFFF if BOARD_ID in (BOARD_FLIPPER_ZERO, BOARD_POOM) else 0x4208
 
         self._initialize_letter_animation()
 
-    def __del__(self):
-        """Clean up the letter animation state."""
-        del self.letter_states
+    def __deinit(self):
+        """Deinitialize the desktop application and cleanup resources."""
+        self.letter_states.clear()
         self.letter_states = None
+        self.animation = None
+        self.vm.app_loader.cleanup_modules()
+        self.vm = None
 
     def _initialize_letter_animation(self) -> None:
         """Initialize the animation state for each letter in 'Picoware'."""
@@ -56,10 +101,15 @@ class PicowareAnimation:
         self.circle_opacity = 100
 
         # Calculate target position (center of screen)
-        char_width = self.display.font_size.x
+        d = self._display
+        if hasattr(d, "get_font"):
+            f = d.get_font(-1)
+            char_width = f.width + f.spacing
+        else:
+            char_width = d.font_size.x
         total_width = len(text) * char_width
         target_y = self.center_y
-        start_x = (self.size.x - total_width) // 2
+        start_x = (d.size.x - total_width) // 2
 
         # Color palette (RGB565 format)
         colors = [
@@ -94,8 +144,9 @@ class PicowareAnimation:
             }
             self.letter_states.append(letter_state)
 
-    def draw(self) -> None:
+    def _draw(self) -> None:
         """Draw the animated 'Picoware' text."""
+        d = self._display
 
         # Draw background animations
         if self.circle_radius < self.circle_max_radius:
@@ -116,9 +167,7 @@ class PicowareAnimation:
             if (
                 self.frame_counter % max(1, (100 - self.circle_opacity) // 20 + 1)
             ) == 0:
-                self.display._circle(
-                    self.center_x, self.center_y, self.circle_radius, self._color
-                )
+                d._circle(self.center_x, self.center_y, self.circle_radius, self._color)
 
         all_settled = True
 
@@ -150,9 +199,9 @@ class PicowareAnimation:
                 # Use modulo to create a fade pattern
                 # At low opacity, only draw occasionally; at high opacity, always draw
                 if (self.frame_counter % max(1, opacity_threshold // 10 + 1)) == 0:
-                    self.display._text(
+                    d._text(
                         letter["target_x"],
-                        int(letter["current_y"]),
+                        letter["current_y"],
                         letter["char"],
                         letter["color"],
                     )
@@ -161,6 +210,20 @@ class PicowareAnimation:
 
         self.animation_complete = all_settled
         self.frame_counter += 1
+
+    def draw(self) -> None:
+        """Draw the desktop animation."""
+        if self.animation is not None:
+            try:
+                self.animation.draw(self.vm)
+                return
+            except Exception as e:
+                self.vm.log("Error drawing animation: %s" % str(e), 2)
+                self.animation = None
+        if not self.is_ready:
+            self._initialize_letter_animation()
+            self.is_ready = True
+        self._draw()
 
 
 _desktop = None
@@ -200,7 +263,7 @@ def start(view_manager) -> bool:
         )
 
     if _desktop_picoware is None:
-        _desktop_picoware = PicowareAnimation(view_manager.draw)
+        _desktop_picoware = PicowareAnimation(view_manager)
 
     if not view_manager.has_wifi:
         _has_wifi = False
@@ -438,7 +501,8 @@ def stop(view_manager) -> None:
     if _desktop:
         del _desktop
         _desktop = None
-    if _desktop_picoware:
+    if _desktop_picoware is not None:
+        _desktop_picoware.__deinit()
         del _desktop_picoware
         _desktop_picoware = None
 

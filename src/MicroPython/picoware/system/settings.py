@@ -2,6 +2,7 @@
 
 import json
 
+
 class Settings:
     """Settings management for Picoware."""
 
@@ -12,10 +13,14 @@ class Settings:
 
         Args:
             storage (Storage): The storage instance for reading and writing settings.
-        
+
         """
         from picoware.system.buttons import BUTTON_BACK
-        from picoware.system.boards import BOARD_HAS_KEYBOARD, BOARD_ID, BOARD_PICOCALC_ESP32_P4 
+        from picoware.system.boards import (
+            BOARD_HAS_KEYBOARD,
+            BOARD_ID,
+            BOARD_PICOCALC_ESP32_P4,
+        )
 
         self._storage = storage
         self._path = "picoware/settings/picoware.json"
@@ -24,6 +29,7 @@ class Settings:
             "dark_mode": True,
             "deepseek_api_key": "",
             "debug": False,
+            "desktop_animation_path": "",
             "exit_button": BUTTON_BACK,
             "gemini_api_key": "",
             "gmt_offset": 0,
@@ -42,33 +48,74 @@ class Settings:
             "usb_stream": False,
             "wifi_ssid": "",
             "wifi_password": "",
-            "xai_api_key": ""
+            "xai_api_key": "",
         }
         if not self._storage.exists(self._path):
             self._settings = {
                 "anthropic_api_key": "",
-                "dark_mode":  bool(self.__fetch_setting("picoware/settings/dark_mode.json", "dark_mode", True)),
-                "debug": bool(self.__fetch_setting("picoware/settings/debug.json", "debug", False)),
+                "dark_mode": bool(
+                    self.__fetch_setting(
+                        "picoware/settings/dark_mode.json", "dark_mode", True
+                    )
+                ),
+                "debug": bool(
+                    self.__fetch_setting("picoware/settings/debug.json", "debug", False)
+                ),
                 "deepseek_api_key": "",
-                "exit_button": int(self.__fetch_setting("picoware/settings/exit_button.json", "exit_button", BUTTON_BACK)),
+                "desktop_animation_path": "",
+                "exit_button": int(
+                    self.__fetch_setting(
+                        "picoware/settings/exit_button.json", "exit_button", BUTTON_BACK
+                    )
+                ),
                 "gemini_api_key": "",
-                "gmt_offset": int(self.__fetch_setting("picoware/settings/gmt_offset.json", "gmt_offset", 0)),
+                "gmt_offset": int(
+                    self.__fetch_setting(
+                        "picoware/settings/gmt_offset.json", "gmt_offset", 0
+                    )
+                ),
                 "jblanked_api_key": "",
                 "lcd_mode": 1 if BOARD_ID == BOARD_PICOCALC_ESP32_P4 else 0,
                 "local_api_key": "",
                 "local_url": "http://127.0.0.1:8080/v1/chat/completions",
                 "low_power_mode_timeout": 30000,
-                "lvgl_mode": bool(self.__fetch_setting("picoware/settings/lvgl_mode.json", "lvgl_mode", False)),
+                "lvgl_mode": bool(
+                    self.__fetch_setting(
+                        "picoware/settings/lvgl_mode.json", "lvgl_mode", False
+                    )
+                ),
                 "mcp_servers": [],
-                "onscreen_keyboard": bool(self.__fetch_setting("picoware/settings/onscreen_keyboard.json", "onscreen_keyboard", BOARD_HAS_KEYBOARD == 0)),
+                "onscreen_keyboard": bool(
+                    self.__fetch_setting(
+                        "picoware/settings/onscreen_keyboard.json",
+                        "onscreen_keyboard",
+                        BOARD_HAS_KEYBOARD == 0,
+                    )
+                ),
                 "openai_api_key": "",
                 "screen_brightness": 100,
-                "server_username": self.__fetch_setting("picoware/settings/server_username.json", "username", ""),
-                "server_password": self.__fetch_setting("picoware/settings/server_password.json", "password", ""),
-                "theme_color": int(self.__fetch_setting("picoware/settings/theme_color.json", "theme_color", 0x001F)),
-                "usb_stream": bool(self.__fetch_setting("picoware/settings/usb_stream.json", "usb_stream", False)),
-                "wifi_ssid": self.__fetch_setting("picoware/wifi/ssid.json", "ssid", ""),
-                "wifi_password": self.__fetch_setting("picoware/wifi/password.json", "password", ""),
+                "server_username": self.__fetch_setting(
+                    "picoware/settings/server_username.json", "username", ""
+                ),
+                "server_password": self.__fetch_setting(
+                    "picoware/settings/server_password.json", "password", ""
+                ),
+                "theme_color": int(
+                    self.__fetch_setting(
+                        "picoware/settings/theme_color.json", "theme_color", 0x001F
+                    )
+                ),
+                "usb_stream": bool(
+                    self.__fetch_setting(
+                        "picoware/settings/usb_stream.json", "usb_stream", False
+                    )
+                ),
+                "wifi_ssid": self.__fetch_setting(
+                    "picoware/wifi/ssid.json", "ssid", ""
+                ),
+                "wifi_password": self.__fetch_setting(
+                    "picoware/wifi/password.json", "password", ""
+                ),
                 "xai_api_key": "",
             }
             self.__save_settings()
@@ -80,11 +127,12 @@ class Settings:
                     self._settings.update(obj)
                 except Exception:
                     pass
+
     @property
     def anthropic_api_key(self) -> str:
         """Return the current Anthropic API key."""
         return self._settings.get("anthropic_api_key", "")
-    
+
     @anthropic_api_key.setter
     def anthropic_api_key(self, value: str):
         """Set the Anthropic API key.
@@ -94,12 +142,12 @@ class Settings:
         """
         self._settings["anthropic_api_key"] = value
         self.__save_settings()
-    
+
     @property
     def dark_mode(self) -> bool:
         """Return True if dark mode is enabled, False otherwise."""
         return bool(self._settings.get("dark_mode", True))
-    
+
     @dark_mode.setter
     def dark_mode(self, value: bool):
         """Set dark mode.
@@ -114,7 +162,7 @@ class Settings:
     def debug(self) -> bool:
         """Return True if debug mode is enabled, False otherwise."""
         return bool(self._settings.get("debug", False))
-    
+
     @debug.setter
     def debug(self, value: bool):
         """Set debug mode.
@@ -124,12 +172,12 @@ class Settings:
         """
         self._settings["debug"] = value
         self.__save_settings()
-    
+
     @property
     def deepseek_api_key(self) -> str:
         """Return the current DeepSeek API key."""
         return self._settings.get("deepseek_api_key", "")
-    
+
     @deepseek_api_key.setter
     def deepseek_api_key(self, value: str):
         """Set the DeepSeek API key.
@@ -141,11 +189,27 @@ class Settings:
         self.__save_settings()
 
     @property
+    def desktop_animation_path(self) -> str:
+        """Return the current desktop animation path."""
+        return self._settings.get("desktop_animation_path", "")
+
+    @desktop_animation_path.setter
+    def desktop_animation_path(self, value: str):
+        """Set the desktop animation path.
+
+        Args:
+            value (str): The path to set.
+        """
+        self._settings["desktop_animation_path"] = value
+        self.__save_settings()
+
+    @property
     def exit_button(self) -> int:
         """Return the current exit button setting."""
         from picoware.system.buttons import BUTTON_BACK
+
         return int(self._settings.get("exit_button", BUTTON_BACK))
-    
+
     @exit_button.setter
     def exit_button(self, value: int):
         """Set the exit button setting.
@@ -155,12 +219,12 @@ class Settings:
         """
         self._settings["exit_button"] = value
         self.__save_settings()
-    
+
     @property
     def gemini_api_key(self) -> str:
         """Return the current Gemini API key."""
         return self._settings.get("gemini_api_key", "")
-    
+
     @gemini_api_key.setter
     def gemini_api_key(self, value: str):
         """Set the Gemini API key.
@@ -170,12 +234,12 @@ class Settings:
         """
         self._settings["gemini_api_key"] = value
         self.__save_settings()
-        
+
     @property
     def gmt_offset(self) -> int:
         """Return the current GMT offset."""
         return int(self._settings.get("gmt_offset", 0))
-    
+
     @gmt_offset.setter
     def gmt_offset(self, value: int):
         """Set GMT offset.
@@ -250,7 +314,7 @@ class Settings:
     def lvgl_mode(self) -> bool:
         """Return True if LVGL mode is enabled, False otherwise."""
         return bool(self._settings.get("lvgl_mode", False))
-    
+
     @lvgl_mode.setter
     def lvgl_mode(self, value: bool):
         """Set LVGL mode.
@@ -295,7 +359,7 @@ class Settings:
     def onscreen_keyboard(self) -> bool:
         """Return True if onscreen keyboard is enabled, False otherwise."""
         return bool(self._settings.get("onscreen_keyboard", False))
-    
+
     @onscreen_keyboard.setter
     def onscreen_keyboard(self, value: bool):
         """Set onscreen keyboard.
@@ -305,12 +369,12 @@ class Settings:
         """
         self._settings["onscreen_keyboard"] = value
         self.__save_settings()
-    
+
     @property
     def openai_api_key(self) -> str:
         """Return the current OpenAI API key."""
         return self._settings.get("openai_api_key", "")
-    
+
     @openai_api_key.setter
     def openai_api_key(self, value: str):
         """Set the OpenAI API key.
@@ -339,11 +403,11 @@ class Settings:
     @property
     def server_settings(self) -> dict:
         """Return the current server settings."""
-        username = self._settings.get("server_username", "") 
+        username = self._settings.get("server_username", "")
         password = self._settings.get("server_password", "")
 
         return {"username": username, "password": password}
-    
+
     @server_settings.setter
     def server_settings(self, value: dict):
         """Set the server settings.
@@ -356,7 +420,7 @@ class Settings:
         self._settings["server_username"] = username
         self._settings["server_password"] = password
         self.__save_settings()
-    
+
     @property
     def settings(self) -> dict:
         """Return all settings as a dictionary."""
@@ -366,7 +430,7 @@ class Settings:
     def theme_color(self) -> int:
         """Return the current theme color."""
         return int(self._settings.get("theme_color", 0x001F))
-    
+
     @theme_color.setter
     def theme_color(self, value: int):
         """Set the theme color.
@@ -376,12 +440,12 @@ class Settings:
         """
         self._settings["theme_color"] = value
         self.__save_settings()
-    
+
     @property
     def usb_stream(self) -> bool:
         """Return True if USB streaming is enabled, False otherwise."""
         return bool(self._settings.get("usb_stream", False))
-    
+
     @usb_stream.setter
     def usb_stream(self, value: bool):
         """Set USB streaming.
@@ -391,14 +455,14 @@ class Settings:
         """
         self._settings["usb_stream"] = value
         self.__save_settings()
-    
+
     @property
     def wifi_settings(self) -> dict:
         """Return the current WiFi settings."""
         ssid = self._settings.get("wifi_ssid", "")
         password = self._settings.get("wifi_password", "")
         return {"ssid": ssid, "password": password}
-    
+
     @wifi_settings.setter
     def wifi_settings(self, value: dict):
         """Set the WiFi settings.
@@ -426,7 +490,7 @@ class Settings:
         """
         self._settings["xai_api_key"] = value
         self.__save_settings()
-    
+
     def __fetch_setting(self, path: str, key: str, default=""):
         """Fetch a setting value from storage.
 
@@ -446,7 +510,7 @@ class Settings:
             return data.get(key, default)
 
         return default
-    
+
     def __save_settings(self) -> bool:
         """Save settings to storage.
 
@@ -469,7 +533,7 @@ class Settings:
         Returns:
             object: The fetched setting value or the default.
         """
-        path = "picoware/settings/settings.json"
+        path = "picoware/settings/picoware.json"
         if storage is None or not storage.exists(path):
             return default
         data = storage.deserialize(path)

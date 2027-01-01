@@ -29,7 +29,7 @@ extern "C"
 
     extern const mp_obj_type_t sprite3d_mp_type;
 
-    mp_obj_t sprite3d_mp_init(void *context, bool psramAllowed = true);
+    mp_obj_t sprite3d_mp_init(void *context, bool psramAllowed = true, bool useStorage = false);
     void sprite3d_mp_print(const mp_print_t *print, mp_obj_t self_in, mp_print_kind_t kind);
     mp_obj_t sprite3d_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_kw, const mp_obj_t *args);
     mp_obj_t sprite3d_mp_del(mp_obj_t self_in);
@@ -73,6 +73,10 @@ extern "C"
 
     mp_obj_t sprite3d_mp_get_texture(size_t n_args, const mp_obj_t *args);
     mp_obj_t sprite3d_mp_get_triangle_uvs(mp_obj_t self_in, mp_obj_t index_obj);
+
+    mp_obj_t sprite3d_mp_share_storage_file(mp_obj_t self_in, mp_obj_t source_in);
+    mp_obj_t sprite3d_mp_open_storage(size_t n_args, const mp_obj_t *args);
+    mp_obj_t sprite3d_mp_share_texture(mp_obj_t self_in, mp_obj_t source_in);
 
 #ifdef __cplusplus
 }

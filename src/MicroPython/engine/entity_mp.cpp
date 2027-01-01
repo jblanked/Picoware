@@ -435,7 +435,7 @@ mp_obj_t entity_mp_make_new(const mp_obj_type_t *type, size_t n_args, size_t n_k
     self->plane_obj = vector_mp_init(ctx->plane.x, ctx->plane.y, ctx->plane.z, ctx->plane.integer);
     self->start_position_obj = vector_mp_init(ctx->start_position.x, ctx->start_position.y, ctx->start_position.z, ctx->start_position.integer);
     self->end_position_obj = vector_mp_init(ctx->end_position.x, ctx->end_position.y, ctx->end_position.z, ctx->end_position.integer);
-    self->sprite_3d_obj = sprite3d_mp_init(ctx->sprite_3d);
+    self->sprite_3d_obj = sprite3d_mp_init(ctx->sprite_3d, ctx->sprite_3d->getPsramAllowed(), ctx->sprite_3d->getUseStorage());
     ctx->mp_ctx = static_cast<void *>(self);
     self->owned = true;
     ctx->is_player = (entity_type == ENTITY_PLAYER);

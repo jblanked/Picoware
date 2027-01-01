@@ -4,6 +4,7 @@ Represent a native 3D sprite made from triangles.
 
 Args:
     psramAllowed (bool, optional): Whether to allow PSRAM usage. Defaults to True.
+    useStorage (bool, optional): Whether to stream the sprite from storage. Defaults to False.
 
 Attributes:
     position (Vector): Sprite position. Writable.
@@ -40,6 +41,7 @@ Methods:
     - initialize_as_humanoid(position, height, rotation, color=0x0000): Initialize a humanoid at a position. Returns True on success.
     - initialize_as_pillar(position, height, radius, color=0x0000): Initialize a pillar at a position. Returns True on success.
     - initialize_as_tree(position, height, color=0x0000): Initialize a tree at a position. Returns True on success.
+    - open_storage(path, buffer_size=2048, buffer=None): Set path to stream from storage with optional buffer size and buffer. Returns True on success.
     - set_depth_sort_enabled(enabled): Enable or disable depth sorting.
     - set_position(position): Set the sprite position.
     - position_set(x, y, z): Set the sprite position with individual coordinates.
@@ -47,6 +49,8 @@ Methods:
     - set_scale(scale_factor): Set the sprite scale.
     - set_active(active): Set whether the sprite is active.
     - set_wireframe(wireframe): Set wireframe rendering for the mesh.
+    - share_storage_file(source): Share the storage file with another sprite. Returns True on success.
+    - share_texture(source): Share the texture with another sprite. Returns True on success.
     - from_path(path, wireframe=True): Load a sprite mesh from a file. Returns True on success.
     - from_uv_path(path): Load a sprite mesh with UV coordinates from a file. Returns True on success.
     - from_texture_path(path, width, height): Load a texture from a file. Returns True on success.

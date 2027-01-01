@@ -1,12 +1,41 @@
 """Simulator shim for the native HTTP helper module."""
 
 _http = None
+_closing_client = None
 _last_response = None
 _last_error = ""
 
 
+def _defer_cleanup():
+    # Called with the GC heap locked. Only replace existing globals here.
+    global _http, _closing_client, _last_response, _last_error
+    if _http is not None:
+        _closing_client = _http
+        _http = None
+    _last_response = None
+    _last_error = ""
+
+
+def _finish_cleanup(_scheduled=None):
+    global _closing_client
+    client = _closing_client
+    _closing_client = None
+    if client is not None:
+        try:
+            client.close()
+        except Exception:
+            pass
+
+
+def http_deinit():
+    """Release the shared native-game client and any cached response."""
+    _defer_cleanup()
+    _finish_cleanup()
+
+
 def _client():
     global _http
+    _finish_cleanup()
     if _http is None:
         from picoware.system.http import HTTP
 

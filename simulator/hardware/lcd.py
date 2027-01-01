@@ -1,3 +1,4 @@
+import math
 import sim_runtime
 import sim_font
 import ustruct
@@ -27,6 +28,15 @@ def default_font_for_board(board_id, boards=None):
     ):
         return 2
     return 0
+
+
+def _float32(value):
+    # lcd_mp.c rounds both the scale and the product to single precision.
+    return ustruct.unpack("<f", ustruct.pack("<f", value))[0]
+
+
+def _scale_int(value, factor):
+    return int(value) if factor == 1.0 else int(_float32(value * factor))
 
 
 def _rgb565_to_rgb(color):
@@ -71,9 +81,7 @@ class LCD:
             )
         except Exception:
             self.width, self.height = 320, 320
-        self._scale_x_factor = scale_x
-        self._scale_y_factor = scale_y
-        self.scale_position = scale_position
+        self.set_scaling(scale_x, scale_y, scale_position)
         self._mode = lcd_mode
         self._brightness = 100
         self._rgb_led = (0, 0, 0)
@@ -249,12 +257,31 @@ class LCD:
         # Fill the existing allocation in place, without a temporary framebuffer.
         self._framebuffer.fill(color)
 
+    @property
+    def scale_set(self):
+        return self._scale_x_factor != 1.0 or self._scale_y_factor != 1.0
+
+    def _scaled(self, x, y):
+        return _scale_int(x, self._scale_x_factor), _scale_int(y, self._scale_y_factor)
+
+    def _position(self, x, y):
+        return self._scaled(x, y) if self.scale_position else (int(x), int(y))
+
     def _pixel(self, x, y, color):
         self._require_initialized()
+        # The raw firmware API always scales, unlike pixel(Vector, color).
+        if self.scale_set:
+            x, y = self._scaled(x, y)
         self._set_pixel(x, y, color)
 
     def _line(self, x1, y1, x2, y2, color):
         self._require_initialized()
+        if self.scale_position:
+            x1, y1 = self._scaled(x1, y1)
+            x2, y2 = self._scaled(x2, y2)
+        self._raw_line(x1, y1, x2, y2, color)
+
+    def _raw_line(self, x1, y1, x2, y2, color):
         x1 = int(x1)
         y1 = int(y1)
         x2 = int(x2)
@@ -280,17 +307,26 @@ class LCD:
 
     def _rectangle(self, x, y, w, h, color):
         self._require_initialized()
+        if self.scale_set:
+            x, y = self._position(x, y)
+            w, h = self._scaled(w, h)
         if self._is_flipper:
             # Flipper lcd_draw_rect() includes the border in width and height.
             w -= 1
             h -= 1
-        self._line(x, y, x + w, y, color)
-        self._line(x, y, x, y + h, color)
-        self._line(x + w, y, x + w, y + h, color)
-        self._line(x, y + h, x + w, y + h, color)
+        self._raw_line(x, y, x + w, y, color)
+        self._raw_line(x, y, x, y + h, color)
+        self._raw_line(x + w, y, x + w, y + h, color)
+        self._raw_line(x, y + h, x + w, y + h, color)
 
     def _fill_rectangle(self, x, y, w, h, color):
         self._require_initialized()
+        if self.scale_set:
+            x, y = self._position(x, y)
+            w, h = self._scaled(w, h)
+        self._raw_fill_rectangle(x, y, w, h, color)
+
+    def _raw_fill_rectangle(self, x, y, w, h, color):
         x = int(x)
         y = int(y)
         w = int(w)
@@ -314,9 +350,8 @@ class LCD:
 
     def _circle(self, x, y, radius, color):
         self._require_initialized()
-        x = int(x)
-        y = int(y)
-        radius = int(radius)
+        x, y = self._position(x, y)
+        radius = _scale_int(radius, self._mean_scale)
         xx = radius
         yy = 0
         err = 0
@@ -342,9 +377,8 @@ class LCD:
 
     def _fill_circle(self, x, y, radius, color):
         self._require_initialized()
-        x = int(x)
-        y = int(y)
-        radius = int(radius)
+        x, y = self._position(x, y)
+        radius = _scale_int(radius, self._mean_scale)
         for yy in range(y - radius, y + radius + 1):
             for xx in range(x - radius, x + radius + 1):
                 if (xx - x) * (xx - x) + (yy - y) * (yy - y) <= radius * radius:
@@ -358,14 +392,14 @@ class LCD:
 
     def _polygon_points(self, points):
         # Match lcd_mp.c: position scaling precedes the polygon's mean scale.
-        scale = (self._scale_x_factor + self._scale_y_factor) * 0.5
+        scale = self._mean_scale
         result = []
         for x, y in points:
             x, y = int(x) & 0xFFFF, int(y) & 0xFFFF
             if self.scale_position:
-                x = int(x * self._scale_x_factor) & 0xFFFF
-                y = int(y * self._scale_y_factor) & 0xFFFF
-            result.append((int(x * scale) & 0xFFFF, int(y * scale) & 0xFFFF))
+                x, y = self._scaled(x, y)
+                x, y = x & 0xFFFF, y & 0xFFFF
+            result.append((_scale_int(x, scale) & 0xFFFF, _scale_int(y, scale) & 0xFFFF))
         return result
 
     def _polygon(self, points, color):
@@ -377,7 +411,7 @@ class LCD:
         for index in range(count):
             first = points[index]
             second = points[(index + 1) % count]
-            self._line(first[0], first[1], second[0], second[1], color)
+            self._raw_line(first[0], first[1], second[0], second[1], color)
 
     def _fill_triangle(self, x1, y1, x2, y2, x3, y3, color):
         self._require_initialized()
@@ -434,7 +468,7 @@ class LCD:
                 if left > right:
                     continue
                 if alpha == 255:
-                    self._fill_rectangle(left, y, right - left + 1, 1, color)
+                    self._raw_fill_rectangle(left, y, right - left + 1, 1, color)
                 else:
                     for x in range(left, right + 1):
                         self._set_pixel(
@@ -453,8 +487,7 @@ class LCD:
         )
         if self.scale_position:
             for point in points:
-                point[0] = int(point[0] * self._scale_x_factor)
-                point[1] = int(point[1] * self._scale_y_factor)
+                point[0], point[1] = self._scaled(point[0], point[1])
 
         alpha = int(alpha) & 0xFF
         if alpha == 0:
@@ -549,6 +582,8 @@ class LCD:
 
     def _text(self, x, y, text, color, font_size=None):
         self._require_initialized()
+        if self.scale_position:
+            x, y = self._scaled(x, y)
         try:
             sim_runtime.note_text(text)
         except Exception:
@@ -595,15 +630,8 @@ class LCD:
             raise ValueError("buffer too small for blit operation")
 
         is_16bit = data_len >= pixel_count * 2
-        scaled = self._scale_x_factor != 1.0 or self._scale_y_factor != 1.0
-        dst_x = (
-            int(x * self._scale_x_factor) if scaled and self.scale_position else int(x)
-        )
-        dst_y = (
-            int(y * self._scale_y_factor) if scaled and self.scale_position else int(y)
-        )
-        dst_w = int(width * self._scale_x_factor) if scaled else width
-        dst_h = int(height * self._scale_y_factor) if scaled else height
+        dst_x, dst_y = self._position(x, y)
+        dst_w, dst_h = self._scaled(width, height)
         if dst_w <= 0 or dst_h <= 0:
             return
 
@@ -677,8 +705,7 @@ class LCD:
                     pos += 4
             row_bits = width * bpp
             row_bytes = ((row_bits + 31) // 32) * 4
-            x = int(x)
-            y = int(y)
+            x, y = self._position(x, y)
             for row in range(height):
                 src_y = row if top_down else height - 1 - row
                 row_start = off + src_y * row_bytes
@@ -699,6 +726,9 @@ class LCD:
             import picoware_psram
 
             data = picoware_psram.read(addr, int(w) * int(h) * 2)
+            if self.scale_set:
+                self._bytearray(x, y, w, h, data)
+                return True
             idx = 0
             for yy in range(int(h)):
                 dst = self._offset(int(x), int(y) + yy)
@@ -793,11 +823,18 @@ class LCD:
             int(blue) & 0xFF,
         )
 
-    def set_scaling(self, scale_x, scale_y, scale_position=False):
+    def set_scaling(self, scale_x, scale_y, scale_position=None):
         self._require_initialized()
+        # Unknown DEVICE_IDs have zero display dimensions in the board table.
+        scale_x, scale_y = _float32(scale_x), _float32(scale_y)
+        if not math.isfinite(scale_x) or not math.isfinite(scale_y):
+            scale_x = scale_y = 1.0
+            scale_position = False
         self._scale_x_factor = scale_x
         self._scale_y_factor = scale_y
-        self.scale_position = scale_position
+        self._mean_scale = _float32(scale_x + scale_y) * 0.5
+        if scale_position is not None:
+            self.scale_position = bool(scale_position)
 
     def set_foreground(self, color):
         self._require_initialized()
@@ -982,11 +1019,8 @@ class LCD:
 
     def pixel(self, position, color=None):
         self._require_initialized()
-        self._pixel(
-            int(position.x),
-            int(position.y),
-            int(color) if color is not None else self._foreground,
-        )
+        x, y = self._position(position.x, position.y)
+        self._set_pixel(x, y, int(color) if color is not None else self._foreground)
 
     def rect(self, position, size, color=None):
         self._require_initialized()

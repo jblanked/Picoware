@@ -937,12 +937,78 @@ def _run_view_manager_input_check(opts):
         manager.run()
         assert sim_runtime._current_view_name == "input_parent"
         assert manager._stack_depth == 0
+
+        # A foreign DEVICE_ID scales the first frame and is restored on Back.
+        import picoware_boards as boards
+
+        draw = manager.draw
+        states = []
+
+        def scaled_start(vm):
+            states.append((draw.scale_set, draw.scale_position))
+            draw._clear(0)
+            draw._fill_rectangle(120, 140, 24, 28, 0xFFFF)
+            return True
+
+        def scaled_stop(vm):
+            states.append((draw.scale_set, draw.scale_position))
+
+        assert manager.add(
+            View(
+                "scaled", None, scaled_start, scaled_stop, boards.BOARD_WAVESHARE_1_69_RP2350
+            ),
+            True,
+        )
+        assert draw._get_pixel(160, 160) == 0xFFFF
+        assert draw._get_pixel(191, 191) == 0xFFFF
+        assert draw._get_pixel(192, 192) == 0
+        assert manager.add(View("unscaled", None, lambda vm: True, None), True)
+        assert not draw.scale_set and not draw.scale_position
+        manager.back()
+        assert states == [(True, True), (False, False), (True, True)]
+        manager.back()
+        assert not draw.scale_set and not draw.scale_position
+        for device in (boards.BOARD_WAVESHARE_1_43_RP2350, boards.BOARD_WAVESHARE_2_06):
+            width, height = boards.get_display_size(device)
+            assert manager.add(View("scale_" + str(device), None, lambda vm: True, None, device), True)
+            draw._clear(0)
+            draw._fill_rectangle(0, 0, width, height, 0xFFFF)
+            assert draw._get_pixel(319, 319) == 0xFFFF
+            draw._clear(0)
+            draw._pixel(width // 2, height // 2, 0xFFFF)
+            assert draw._get_pixel(160, 160) == 0xFFFF
+            manager.back()
+        assert manager.add(View("unknown", None, lambda vm: True, None, 255), True)
+        assert not draw.scale_set and not draw.scale_position
+        draw._pixel(0, 0, 0xFFFF)
+        assert draw._get_pixel(0, 0) == 0xFFFF
+        manager.back()
+        audio = manager.audio
     finally:
         manager.__cleanup()
         gc.collect()
+    if audio is not None:
+        assert not audio.initialized
+        for method, args, error in (
+            (audio.play_wav, ("missing.wav",), RuntimeError),
+            (audio.play_mp3, ("missing.mp3",), TypeError),
+            (audio.play_note, (None,), TypeError),
+            (audio.play_song, (None,), TypeError),
+            (audio.set_volume, (50,), TypeError),
+            (audio.seek, (0,), TypeError),
+            (audio.stop, (), TypeError),
+            (audio.deinit, (), TypeError),
+        ):
+            try:
+                method(*args)
+            except error as exc:
+                assert str(exc) == "Audio not initialized"
+            else:
+                raise AssertionError("deinitialized audio accepted an operation")
+            assert not audio.initialized and not audio.is_playing
     assert not sim_runtime._current_view_name, "cleanup retained the tracked view"
     print(
-        "[sim-check:ok] ViewManager cached input, Back/Home, failed starts and view tracking"
+        "[sim-check:ok] ViewManager input, Back/Home, failed starts, view tracking, DEVICE_ID scaling and audio cleanup"
     )
 
 
@@ -1148,15 +1214,31 @@ def _run_desktop_native_check(opts):
         # Exercise native method lookup, city rendering, and repeated teardown.
         from pico_gta import PicoGTA
         import sim_input
-        from engine import Sprite3D
+        from engine import Image, Sprite3D
 
         # The player now loads a bundled mesh through native SD storage.
-        sprite = Sprite3D()
-        assert sprite.from_path(
-            "picoware/apps/games/pico_gta/assets/woman.sprite3d", False
-        )
-        assert sprite.triangle_count > 0
-        del sprite
+        mesh = "picoware/apps/games/pico_gta/assets/woman.sprite3d"
+        sprite = Sprite3D(False, True)
+        assert sprite.from_path(mesh, False)
+        # Triangle 51 starts the second 2040-byte read. Check the last
+        # partial chunk too, against the independently read SD records.
+        import ustruct
+
+        assert sprite.triangle_count == sd_mp.get_file_size(mesh) // 40 > 51
+        for index in (51, sprite.triangle_count - 1, 0):
+            triangle = sprite.get_triangle(index)
+            expected = ustruct.unpack("<3f", sd_mp.read(mesh, index * 40, 12))
+            assert (triangle.x1, triangle.y1, triangle.z1) == expected
+        assert sprite.open_storage("/sd/" + mesh)
+        shared = Sprite3D(False, True)
+        assert shared.share_storage_file(sprite)
+        shared.clear_triangles()
+        image = Image(vector.Vector(2, 2), True)
+        assert not image.open_storage(mesh + ".missing")
+        assert image.open_storage("/sdcard/" + mesh, 2)
+        gc.collect()
+        image.__del__()
+        del sprite, shared, image
         gc.collect()
 
         # Re-reserving one triangle at a time exhausts PSRAM far below the cap.
@@ -1249,7 +1331,12 @@ def _run_desktop_native_check(opts):
                 assert game.run() is None
                 assert not game.is_active
                 if cycle:
+                    import http
+
+                    http._last_response = object()
+                    http._last_error = "old request"
                     game.__del__()
+                    assert http._last_response is None and not http.http_last_error()
                     for name in ("run", "is_active", "__del__"):
                         assert not hasattr(game, name)
             finally:
@@ -1282,6 +1369,9 @@ def _run_desktop_native_check(opts):
                     assert not hasattr(city, name)
             del city
             gc.collect()
+
+        _check_game_services()
+        gc.collect()
     finally:
         sd_mp.remove(path)
         sim_runtime.set_lcd(original_lcd)
@@ -1290,8 +1380,82 @@ def _run_desktop_native_check(opts):
         sim_runtime.headless = original_headless
         gc.collect()
     print(
-        "[sim-check:ok] Desktop native logic, MMBasic bridge, Ghouls run/exit, and PicoGTA render/recreation"
+        "[sim-check:ok] Desktop native logic, MMBasic, SD streaming, game audio, HTTP cleanup, Ghouls and PicoGTA"
     )
+
+
+def _check_game_services():
+    """Exercise native finalisers while Python scheduler dispatch is locked."""
+    import http
+    import micropython
+    import sim_ghouls
+    import sim_runtime
+    import time
+    from engine import Game
+    from ghouls import Ghouls
+    from vector import Vector
+
+    wav = "picoware/apps/games/pico_gta/assets/menu-click.wav"
+    active = Game("sound-parity", Vector(10, 10, 10))
+    sound = active.sound
+    completed = []
+
+    class Client:
+        closed = False
+
+        def close(self):
+            self.closed = True
+
+    def old_game(client):
+        game = Game("old", Vector(10, 10, 10))
+        ghouls = Ghouls("simulator", "offline-test", False)
+        game.sound.play_wav(wav)
+        http._http = client
+        assert http.http_send_request("https://example.com/old")
+        assert ghouls.is_active and sim_ghouls._audio.is_playing
+
+    def trigger(replace):
+        client = Client()
+        old_game(client)
+        if not replace:
+            for i in range(256):
+                try:
+                    micropython.schedule(bool, i)
+                except RuntimeError:
+                    break
+            else:
+                raise AssertionError("could not fill scheduler queue")
+        gc.collect()
+        if replace:
+            assert http.http_send_request("https://example.com/new")
+            sound.play_wav(wav)
+        completed.append(client)
+
+    old_audio, old_network = sim_runtime.audio_mode, sim_runtime.network_mode
+    try:
+        sim_runtime.audio_mode = "silent"
+        sim_runtime.network_mode = "offline"
+        for replace in (True, False):
+            micropython.schedule(trigger, replace)
+            for _ in range(16):
+                time.sleep_ms(0)
+            assert completed.pop().closed
+            assert bool(http.http_get_http_response()) == replace
+            assert sim_ghouls._audio.is_playing == replace
+            sound.stop()
+            assert not sim_ghouls._audio.is_playing
+            http.http_deinit()
+
+        sim_runtime.audio_mode = "real"
+        for _ in range(3):
+            start = time.ticks_ms()
+            sound.play_note(440, 440, 20)
+            assert time.ticks_diff(time.ticks_ms(), start) >= 20
+            assert not sim_ghouls._temporary and not sim_ghouls._audio.is_playing
+    finally:
+        sim_runtime.audio_mode, sim_runtime.network_mode = old_audio, old_network
+        sound.stop()
+        http.http_deinit()
 
 
 def _run_c_parity_check(opts):

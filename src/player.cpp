@@ -2230,7 +2230,7 @@ void Player::render(Draw *canvas, Game *game)
             }
         }
 
-        // draw ammo count if we have a weapon equipped
+        // draw crosshair if we have a weapon equipped
         const int sw = canvas->getDisplaySize().x;
         const int sh = canvas->getDisplaySize().y;
 #if GROUND_RENDER_ALLOWED
@@ -2240,11 +2240,6 @@ void Player::render(Draw *canvas, Game *game)
 #endif
         if (equippedWeapon)
         {
-            canvas->setFont(FONT_SIZE_SMALL);
-            char ammoStr[16];
-            snprintf(ammoStr, sizeof(ammoStr), "Ammo: %d", equippedWeapon->getAmmo());
-            canvas->text(sw * 4 / 128, sh * 61 / 64, ammoStr, color);
-
             // draw crosshair
             Vector aim_point = Vector(position.x + direction.x * 10.0f, WEAPON_VIEW_HEIGHT, position.y + direction.y * 10.0f);
             Vector crosshair_pos;
@@ -2252,18 +2247,55 @@ void Player::render(Draw *canvas, Game *game)
             canvas->circle(sw / 2, crosshair_pos.y, 2, color);
         }
 
-        // draw health
-        canvas->setFont(FONT_SIZE_SMALL);
-        char healthStr[32];
-        snprintf(healthStr, sizeof(healthStr), "HP: %d", (uint16_t)health);
-        canvas->text(sw * 96 / 128, sh * 61 / 64, healthStr, color);
-
         // Draw in-game alert overlay if active
         if (alertTimer > 0 && alertMessage[0] != '\0')
         {
             canvas->setFont(FONT_SIZE_SMALL);
             canvas->fillRectangle(0, 0, sw, sh * 9 / 64, 0x0000);
             canvas->text(sw * 2 / 128, sh * 6 / 64, alertMessage, 0xFFFF);
+        }
+
+        // draw HP, ammo, and XP bars in top right corner
+        const int barW = sw / 5;
+        const int barX = sw - sw / 64 - barW;
+        const int barStep = sh / 30 > 16 ? sh / 30 : 16;
+        const int barH = barStep - 4;
+        const int topY = 4;
+        const uint16_t barBg = color == 0x0000 ? 0xFFFF : 0x0000;
+        {
+            const float hpCur = health < 0.0f ? 0.0f : (health > max_health ? max_health : health);
+            const float hpFrac = max_health > 0.0f ? hpCur / max_health : 0.0f;
+            canvas->fillRectangle(barX, topY, barW, barH, barBg);
+            const int hpFill = (int)(hpFrac * (barW - 2));
+            if (hpFill > 0 && barH > 2)
+                canvas->fillRectangle(barX + 1, topY + 1, hpFill, barH - 2, 0xF800);
+        }
+        {
+            const uint16_t amCur = equippedWeapon ? equippedWeapon->getAmmo() : 0;
+            const uint16_t amMax = equippedWeapon ? equippedWeapon->getAmmoMax() : 0;
+            const float amFrac = amMax > 0 ? (float)amCur / amMax : 0.0f;
+            const int amY = topY + barStep;
+            canvas->fillRectangle(barX, amY, barW, barH, barBg);
+            const int amFill = (int)(amFrac * (barW - 2));
+            if (amFill > 0 && barH > 2)
+                canvas->fillRectangle(barX + 1, amY + 1, amFill, barH - 2, 0x001F);
+        }
+        {
+            uint32_t xpPrev = 0;
+            uint32_t xpNext = 100;
+            for (int i = 0; i < 99 && (uint32_t)xp >= xpNext; i++)
+            {
+                xpPrev = xpNext;
+                xpNext = (uint32_t)(xpNext * 1.5f);
+            }
+            const uint32_t xpProg = (uint32_t)xp > xpPrev ? (uint32_t)xp - xpPrev : 0;
+            const uint32_t xpSeg = xpNext > xpPrev ? xpNext - xpPrev : 1;
+            const float xpFrac = level >= 100.0f ? 1.0f : (float)xpProg / xpSeg;
+            const int xpY = topY + barStep * 2;
+            canvas->fillRectangle(barX, xpY, barW, barH, barBg);
+            const int xpFill = (int)(xpFrac * (barW - 2));
+            if (xpFill > 0 && barH > 2)
+                canvas->fillRectangle(barX + 1, xpY + 1, xpFill, barH - 2, 0x07E0);
         }
     }
     else if (gameState == GameStateMenu)

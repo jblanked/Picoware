@@ -4,6 +4,9 @@
 
 #include "ports/unix/variants/mpconfigvariant_common.h"
 
+/* Native game finalisers must run even when the Python queue is full. */
+#define MICROPY_SCHEDULER_STATIC_NODES (1)
+
 /* Firmware startup reserves space for exceptions from timer callbacks. */
 #undef MICROPY_ENABLE_EMERGENCY_EXCEPTION_BUF
 #define MICROPY_ENABLE_EMERGENCY_EXCEPTION_BUF (1)

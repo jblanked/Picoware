@@ -585,6 +585,20 @@ class Audio:
             return
         self._info.position = position
 
+    def _play_tone(self, left, right, duration):
+        """Play a blocking stereo note independently of the WAV mixer."""
+        import os
+
+        binary = self._build_player()
+        if not binary:
+            return False
+        args = " --tone {} {} {} {}".format(int(left), int(right), int(duration), int(self.volume))
+        return os.system(_quote(binary) + args) == 0
+
+    def _require_initialized(self):
+        if self._released:
+            raise TypeError("Audio not initialized")
+
     def _begin(self, source, mode="mp3"):
         if mode != "radio" and not self._source_exists(source):
             self.stop()
@@ -592,7 +606,6 @@ class Audio:
         self._current_source = source
         self._mode = mode
         self._playing = True
-        self._released = False
         self._start_ms = _ticks_ms()
         self._start_position = 0
         self._paused = False
@@ -603,6 +616,7 @@ class Audio:
         return True
 
     def set_volume(self, value):
+        self._require_initialized()
         value = int(value)
         if value < 0:
             value = 0
@@ -617,6 +631,7 @@ class Audio:
             )
 
     def stop(self):
+        self._require_initialized()
         self._update_position()
         self._stop_player()
         self._stop_overlap_players()
@@ -629,7 +644,11 @@ class Audio:
         self.stop()
         self._released = True
 
+    def deinit(self):
+        self.release()
+
     def play(self, *args, **kwargs):
+        self._require_initialized()
         self._playing = True
         self._mode = "tone"
         self._info = AudioInfo(duration_seconds=1)
@@ -645,6 +664,8 @@ class Audio:
         return self.play(song)
 
     def play_wav(self, path):
+        if self._released:
+            raise RuntimeError("Audio not initialized")
         if self._mode == "wav" and self._player_active:
             return self._start_overlap_player(path)
         ok = self._begin(path, "wav")
@@ -653,12 +674,14 @@ class Audio:
         return ok
 
     def play_mp3(self, path):
+        self._require_initialized()
         ok = self._begin(path, "mp3")
         if ok:
             self._start_player(path)
         return ok
 
     def play_mp3_url(self, url, profile=None):
+        self._require_initialized()
         if not (isinstance(url, str) and (url.startswith("http://") or url.startswith("https://"))):
             return False
         ok = self._begin(url, "radio")
@@ -677,6 +700,7 @@ class Audio:
         return {"ok": False, "status": 0, "final_url": url, "headers": {}, "error": "invalid url"}
 
     def seek(self, position):
+        self._require_initialized()
         if not self._info:
             return False
         self._update_position()
@@ -692,6 +716,7 @@ class Audio:
         return True
 
     def pause(self):
+        self._require_initialized()
         if not self._info:
             return False
         self._update_position()
@@ -702,6 +727,7 @@ class Audio:
         return True
 
     def resume(self):
+        self._require_initialized()
         if not self._info:
             return False
         self._send_player_command("resume")

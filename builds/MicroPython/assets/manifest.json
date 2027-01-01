@@ -30,5 +30,21 @@
             "picoware/infrared/receive_saved.bin"
         ],
         "version": "1.0"
+    },
+    {
+        "title": "C Game Engine",
+        "description": "C/pshell game engine classes",
+        "file_structure": [
+            "picoware/assets/engine/vector.c",
+            "picoware/assets/engine/triangle3d.c",
+            "picoware/assets/engine/sprite3d.c",
+            "picoware/assets/engine/image.c",
+            "picoware/assets/engine/camera.c",
+            "picoware/assets/engine/entity.c",
+            "picoware/assets/engine/level.c",
+            "picoware/assets/engine/game.c",
+            "picoware/assets/engine/engine.c"
+        ],
+        "version": "1.0"
     }
 ]

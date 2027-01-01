@@ -16,10 +16,10 @@ except ImportError:
 STATE_DOWNLOADING = const(0)
 STATE_PLAYING = const(1)
 
-_TOTAL_ASSETS = const(110)
+_TOTAL_ASSETS = const(111)
 
 # Pinned commit; upstream mesh edits break hardcoded ranges.
-_ASSET_COMMIT = "6ead9526473a72bcc5f5a082f84af0a671f85afc"
+_ASSET_COMMIT = "010a3c316e00a0ba4be9cb6ba263138cbcd996e6"
 
 _ASSET_PATH = "picoware/apps/games/pico_gta/assets/"
 
@@ -140,6 +140,7 @@ def __get_asset_manifest() -> dict:
         "weapon-submachine-gun-1.uv": (1440, 3334715858),
         "weapon-submachine-gun-2.rgb565": (8192, 2706529627),
         "weapon-submachine-gun-2.uv": (1440, 1858966546),
+        "weapon-pickup.wav": (67322, 1893288349),
         "weapon-submachine-gun.sprite3d": (2400, 948128360),
         "woman-cop.rgb565": (16384, 789089786),
         "woman-cop.uv": (9216, 3780337695),
@@ -318,6 +319,7 @@ def __get_asset_list() -> list:
         "weapon-submachine-gun-1.uv",
         "weapon-submachine-gun-2.rgb565",
         "weapon-submachine-gun-2.uv",
+        "weapon-pickup.wav",
         "weapon-submachine-gun.sprite3d",
         "woman-cop.rgb565",
         "woman-cop.uv",

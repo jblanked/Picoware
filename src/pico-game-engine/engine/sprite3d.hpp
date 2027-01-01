@@ -108,10 +108,14 @@ public:
                      float &x3, float &y3, float &z3, uint16_t &color, bool &wireframe) const;
     bool getWorldTriangle(uint16_t index, Triangle3D &out) const;
     bool getWorldTriangles(uint16_t first, Triangle3D *out, uint16_t count) const;
+#ifdef ENGINE_USE_PSRAM
+    bool getPsramAllowed() const { return psramAllowed; }
+#endif
     float getRotation() const { return rotation_y; }
     float getScale() const { return scale_factor; }
     bool getTransformedTriangle(uint16_t index, const Vector &camera_pos, Triangle3D &out, float camera_height = 0.5f) const;
     bool getTriangleUVs(uint16_t index, float uv[6]) const;
+    bool getUseStorage() const { return useStorage; }
     bool hasTexture() const
     {
 #ifdef ENGINE_ALLOW_STORAGE_SPRITES

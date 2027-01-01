@@ -179,7 +179,36 @@ mp_obj_t image_mp_set_size(mp_obj_t self_in, mp_obj_t size_obj)
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(image_mp_set_size_obj, image_mp_set_size);
 
+mp_obj_t image_mp_open_storage(size_t n_args, const mp_obj_t *args)
+{
+#ifndef ENGINE_ALLOW_STORAGE_SPRITES
+    void(n_args);
+    void(args);
+    return mp_const_false; // Storage sprites not allowed
+#else
+    image_mp_obj_t *self = static_cast<image_mp_obj_t *>(MP_OBJ_TO_PTR(args[0]));
+    const char *path = mp_obj_str_get_str(args[1]);
+    size_t buffer_size = 2048;
+    void *buffer = nullptr;
+    if (n_args > 2)
+    {
+        buffer_size = mp_obj_get_int(args[2]);
+    }
+    if (n_args > 3)
+    {
+        mp_buffer_info_t bufinfo;
+        mp_get_buffer_raise(args[3], &bufinfo, MP_BUFFER_READ);
+        buffer = bufinfo.buf;
+        buffer_size = bufinfo.len;
+    }
+    Image *ctx = image_get_context(self);
+    return ctx->openStorage(path, buffer_size, buffer) ? mp_const_true : mp_const_false;
+#endif
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(image_mp_open_storage_obj, 2, 4, image_mp_open_storage);
+
 static const mp_rom_map_elem_t image_mp_locals_dict_table[] = {
+    {MP_ROM_QSTR(MP_QSTR_open_storage), MP_ROM_PTR(&image_mp_open_storage_obj)},
     {MP_ROM_QSTR(MP_QSTR_set_size), MP_ROM_PTR(&image_mp_set_size_obj)},
 };
 static MP_DEFINE_CONST_DICT(image_mp_locals_dict, image_mp_locals_dict_table);

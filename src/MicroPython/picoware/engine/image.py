@@ -16,6 +16,7 @@ Attributes:
     size (Vector): Image size in pixels. Writable.
 
 Methods:
+    - open_storage(path, buffer_size=2048, buffer=None): Set path to stream from storage with optional buffer size and buffer. Returns True on success.
     - set_size(size): Set the image size.
     - __del__(): Release the native image resources.
 """

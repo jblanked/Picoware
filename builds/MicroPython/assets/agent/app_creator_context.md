@@ -1151,7 +1151,8 @@ The engine module provides classes and functions for managing 3D game logic, ren
 
 #### picoware-engine-image
 - `Image(size, is_8bit, data=None, path="", mask=None, psram_address=None, psram_mask_address=None)`: Store image dimensions, optional pixel data/path, and optional mask or PSRAM addresses. Pixel data, masks, and paths are copied into native-owned storage.
-- Writable attribute: `size`; `set_size(size)` changes it, except for masked images whose size is fixed.
+- Writable attribute: `size`; `set_size(size)` changes it, except for masked images whose size is fixed. 
+- Methods: `open_storage(path, buffer_size=2048, buffer=None)` to set the image path for streaming from storage. Returns True on success.
 
 #### picoware-engine-scenery
 - `Scenery()`: Create an empty scenery container of (x, y) positions; no arguments. Items render automatically during level rendering, interleaved with entities by depth relative to the camera. Reach one via `level.scenery`.

@@ -397,11 +397,13 @@ class Storage:
             entries = []
             with ZipFile(f"{self.vfs_prefix}{zip_file_path}", "r") as archive:
                 for info in archive.infolist():
-                    entries.append({
-                        "filename": info.filename,
-                        "size_uncompressed": info.file_size,
-                        "size_compressed": info.compress_size
-                    })
+                    entries.append(
+                        {
+                            "filename": info.filename,
+                            "size_uncompressed": info.file_size,
+                            "size_compressed": info.compress_size,
+                        }
+                    )
             return entries
         except Exception as e:
             print(f"Error listing ZIP file {zip_file_path}: {e}")
@@ -442,14 +444,14 @@ class Storage:
             print(f"Error mounting SD card: {e}")
             return False
 
-    def mount_vfs(self, mount_point: str = "/sd") -> bool:
+    def mount_vfs(self, mount_point: str = None) -> bool:
         """Mount the SD card as a VFS filesystem.
 
         This enables the use of Python's built-in open(), __import__, and os
         module functions with paths on the SD card.
 
         Args:
-            mount_point (str): The mount point path. Defaults to "/sd".
+            mount_point (str): The mount point path. Defaults to None.
 
         Returns:
             bool: True if mounted successfully, False otherwise.
@@ -483,6 +485,9 @@ class Storage:
 
         try:
             from vfs_mp import mount
+
+            if mount_point is None:
+                mount_point = self.vfs_prefix
 
             result = mount(mount_point)
             if result:
@@ -596,14 +601,14 @@ class Storage:
 
     def read_zip_item(self, zip_path: str, item_name: str) -> bytes:
         """Read a specific item from a ZIP archive.
-        
+
         Args:
             zip_path (str): The path to the ZIP archive.
             item_name (str): The name of the item within the ZIP archive to read.
 
         Returns:
             bytes: The content of the item, or empty bytes on failure.
-        """ 
+        """
         if not self._has_storage:
             return b""  # No SD storage on this board
         was_mounted = self._vfs_mounted
@@ -611,6 +616,7 @@ class Storage:
             if not was_mounted and not self.mount_vfs():
                 return b""
             from picoware.system.drivers.zipfile import ZipFile
+
             with ZipFile(f"{self.vfs_prefix}{zip_path}", "r") as archive:
                 with archive.open(item_name) as myfile:
                     return myfile.read()
@@ -743,11 +749,11 @@ class Storage:
             return False
         return True
 
-    def unmount_vfs(self, mount_point: str = "/sd") -> bool:
+    def unmount_vfs(self, mount_point: str = None) -> bool:
         """Unmount the VFS filesystem.
 
         Args:
-            mount_point (str): The mount point path. Defaults to "/sd".
+            mount_point (str): The mount point path. Defaults to None.
 
         Returns:
             bool: True if unmounted successfully, False otherwise.
@@ -762,6 +768,9 @@ class Storage:
 
         try:
             from vfs_mp import umount
+
+            if mount_point is None:
+                mount_point = self.vfs_prefix
 
             umount(mount_point)
             self._vfs_mounted = False
@@ -789,6 +798,7 @@ class Storage:
             if not was_mounted and not self.mount_vfs():
                 return False
             from picoware.system.drivers.zipfile import ZipFile
+
             with ZipFile(f"{self.vfs_prefix}{zip_file_path}", "r") as archive:
                 archive.extractall(extract_to)
             return True
@@ -799,7 +809,9 @@ class Storage:
             if not was_mounted and self._vfs_mounted:
                 self.unmount_vfs()
 
-    def zip(self, zip_file_path: str, files_to_add: list, compressed: bool = True) -> bool:
+    def zip(
+        self, zip_file_path: str, files_to_add: list, compressed: bool = True
+    ) -> bool:
         """Create a ZIP file and add specified files to it.
 
         Args:
@@ -816,8 +828,17 @@ class Storage:
         try:
             if not was_mounted and not self.mount_vfs():
                 return False
-            from picoware.system.drivers.zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
-            with ZipFile(f"{self.vfs_prefix}{zip_file_path}", "w", ZIP_DEFLATED if compressed else ZIP_STORED) as archive:
+            from picoware.system.drivers.zipfile import (
+                ZipFile,
+                ZIP_DEFLATED,
+                ZIP_STORED,
+            )
+
+            with ZipFile(
+                f"{self.vfs_prefix}{zip_file_path}",
+                "w",
+                ZIP_DEFLATED if compressed else ZIP_STORED,
+            ) as archive:
                 for file_path in files_to_add:
                     with open(f"{self.vfs_prefix}{file_path}", "rb") as f:
                         with archive.open(file_path, "w") as dest:

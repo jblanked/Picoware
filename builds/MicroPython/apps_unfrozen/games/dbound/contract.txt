@@ -1,0 +1,133 @@
+# The Courier Office's contracts (drifter.py, docs/AUTHORING.md). @places: [who you have beaten there]
+# map | near where. Then a card is a line: what the office says of it | what you meet with. WHO is a name.
+@places
+[beat:sal|beat:moe] Route 41 | Peebles
+[beat:vex] Brush Creek | Peebles
+[beat:wren|beat:bo|beat:ines] Route 73 | Hillsboro
+[beat:flo|beat:nash] Old Flume | Hillsboro
+[beat:wick|beat:yara] Flume Ridge | Hillsboro
+[beat:gus|beat:dree] Pipe Road | Hillsboro
+[beat:tess|beat:rho] High Trail | Hilltop Camp
+[beat:io|beat:cade] Cedar Ridge | Hilltop Camp
+[beat:vance|beat:pim] Bottom Road | Hilltop Camp
+[beat:fern] Linemen's Cut | Hilltop Camp
+[beat:voss|beat:lux] Radio Hill | Hilltop Camp
+[beat:roan|beat:isla] Mudflat | Caravan Ring
+[beat:orrin] Bone Lick | Caravan Ring
+[beat:beck|beat:hesper] Trade Road | Caravan Ring
+[beat:reth] Towpath | Caravan Ring
+[beat:corin|beat:perrin] Shard Ridge | Felicity
+[beat:junia|beat:hart] Ash Ponds | Felicity
+[beat:pike|beat:gwen] Ore Road | Felicity
+[beat:bram] Slag Walk | Felicity
+[beat:selby|beat:orsa] Black Ridge | Lastgreen
+[beat:dray|beat:petra] Char Hollow | Lastgreen
+[beat:kolt|beat:ivers] Fire Road | Lastgreen
+[beat:boyd|beat:gail] Lookout Trail | Lastgreen
+[beat:odo|beat:shay] Wreck Row | Lookout
+[beat:moll] Tire Maze | Middletown
+[beat:tolan|beat:bexley] Haul Road | Middletown
+[beat:lusk|beat:keene|beat:vik] Crane Yard | Middletown
+[beat:harl|beat:tove] Slag Hills | Queensgate
+[beat:corvin|beat:basha] Mill Creek | Queensgate
+[beat:fisk|beat:umber|beat:percy] Toll Road | Queensgate
+[beat:mercy|beat:tobin|beat:ravel] South Trail | Peebles
+[beat:quincy|beat:sefa] Hot Fields | Fernald Camp
+[beat:dunstan|beat:oriel] Crater Rim | Fernald Camp
+[beat:lior|beat:vesna] Glass Crater | Fernald Camp
+[beat:hester] Ferry Stage | Roof Town
+[beat:rufus|beat:selma] North Landing | Roof Town
+[beat:thaddeus|beat:cora|beat:leland] Low Street | Roof Town
+[beat:roscoe|beat:ottilie|beat:fletcher] Wharf Row | Roof Town
+[beat:pearl|beat:cyrus|beat:delia] Paper Row | Roof Town
+[beat:rhoda|beat:tobias|beat:ursel] Canal Head | Roof Town
+[beat:jasper] East Road | Roof Town
+[beat:elmer|beat:dixie] Wire Road | Liberty
+[beat:hettie|beat:irving] Pole Yard | Liberty
+[beat:velma|beat:woodrow] Long Grass | Liberty
+[beat:lorna|beat:norris|beat:mabel] Cul-de-Sacs | Liberty
+[beat:orville|beat:phoebe] Cooling Pond | Liberty
+[beat:clarice|beat:delbert] South Masts | Liberty
+[beat:imogen|beat:julius] Guy Wire Wood | Liberty
+[beat:lester|beat:myrtle] Curtain Row | Dairy Barn
+[beat:abner|beat:bettina] Powder Road | Foster
+[beat:della|beat:ezra] Canoe Landing | Foster
+[beat:flossie|beat:garland] Rail Bed | Foster
+[beat:leopold|beat:minerva|beat:nestor] Corning Row | Kings Mills
+[beat:tabitha|beat:uriah|beat:vesta] Tower Yard | Kings Mills
+[beat:jethro|beat:lilac|beat:monty] Hilltop Road | Kings Mills
+[beat:odette|beat:percival|beat:queenie] Long Way Home | Kings Mills
+[beat:rafaela|beat:sebastian|beat:theodora] Bluff Road | Light Hill
+[beat:ulysses|beat:valentina|beat:wiley] River Steps | Light Hill
+[beat:constance|beat:dexter|beat:eudora] Floodwall Walk | Maysville
+[beat:felix] Bridge Foot | Maysville
+[beat:josephine|beat:kelvin|beat:loretta] Buffalo Road | Maysville
+[beat:walt|beat:xavier|beat:yvette] Salt Lick | Old Washington
+[beat:magnus|beat:nadine|beat:oswald] Tobacco Barns | Old Washington
+[beat:arlene|beat:cletus|beat:dovie] Up the Holler | Laurel Fork
+[beat:enos|beat:gaither|beat:hobart|beat:ismay] Company Road | Laurel Fork
+[beat:faron|beat:gilda|beat:homer] Strip Bench | Laurel Fork
+[beat:mattie|beat:noble|beat:orpha] Drift Mouth | Black Gap
+[beat:iva|beat:jubal|beat:knox] Camp Road | Tent Colony
+[beat:lottie|beat:murdo|beat:nehemiah] Ridge Line | Tent Colony
+[beat:egbert|beat:flavia|beat:gaspar] Back Stretch | The Fairground
+
+@wanted
+WHO, wanted for taking a pump handle from a well that forty people drink from. | It was my father's pump. They took it from us first. Ask them, or don't.
+WHO, wanted for selling painted water as medicine. Two people are still in bed. | I told them it was colored water. Nobody listens when they're sick.
+WHO, wanted for cutting a supply line in the night, and the mule loose with it. | The mule was limping. I'd cut it loose again.
+WHO, wanted for signing other couriers' names. The parcels never came. | I was a courier, once. Three weeks behind on pay. You know how that goes.
+WHO, wanted for burning a toll house down. Nobody was in it. | Nobody was in it. I checked twice. Write that down, too.
+WHO, wanted for a winter's worth of seed corn, gone from a locked barn. | We ate it. There were six of us in January. I can't give it back.
+WHO, wanted for breaking a doctor's hand over a card game. | He cheated. But I know which hand he works with, and I knew then.
+WHO, wanted for leaving a post on watch. The raiders walked in. | I was sixteen. I heard them coming and I ran. I still hear them.
+WHO, wanted for stealing one critter and hurting two. | It was mine before the sale. It knew me. Look at it, it still does.
+WHO, wanted for a false map. A family of four walked it. | It was right when I drew it. The river moved. I think about it every day.
+WHO, wanted for taking the batteries out of a clinic's radio. | My boy was talking to his mother on ours. It was the last night she could.
+WHO, wanted for debts to eleven people in four towns. | Only eleven? Then the twelfth is dead. Come on, let's get it over with.
+
+@beast
+Something digs up the graves near the road. People call it Old Sexton. | Old Sexton
+It followed a caravan for three days and took a dog a day. They call it Tuesday. | Tuesday
+The Widowmaker is back. It isn't a widow this time, it's the whole herd. | The Widowmaker
+Something sits on the only dry spot for a mile, and won't share. Folks named it Landlord. | Landlord
+A big one broke through two fences and a wall. The children call it Biscuit. | Biscuit
+It has a chain on its neck and no one on the other end. We call it Sergeant. | Sergeant
+Nobody has seen all of it. Those who saw half of it call it Plenty. | Plenty
+It answers to a dinner bell, and there is no dinner. They call it Sunday. | Sunday
+
+@parcel
+A tin of buttons for WHO, from a sister who counted them twice. | Forty-one. She kept one. She always said she would.
+A pair of boots for WHO, resoled, paid for in May. | They fit. I'd walked so long without them that I forgot my size.
+A letter for WHO. It's wet. Carry it flat. | I can read the first line and the last one. That's enough. Thank you.
+Seed potatoes for WHO. Don't eat them. | You didn't eat them! The last one ate them, and told me they'd sprouted legs.
+Spectacles for WHO, ground from a headlight. | Oh. You're younger than I thought. So is the road.
+A music box for WHO. It plays by itself now and then. Don't worry about it. | It did it again, didn't it? It does that when somebody's walking home.
+Medicine for WHO, for the heart. Don't stop on the way. | You ran. I can hear it. Sit down a minute, or you'll need it more than me.
+A key for WHO. Nobody wrote down what it opens. | My mother's pantry, in a house that isn't there. I wanted the key.
+
+@names
+Silas Crewe
+Minnow Tate
+Hattie Lowe
+Jonah Wirt
+Cass Amberley
+Lonnie Shoup
+Dovie Pratt
+Abel Strunk
+Mattie Roush
+Ike Landrum
+Nell Fannin
+Otis Vance
+Wilma Gant
+Rafe Colley
+Tansy Birch
+Emmett Sloan
+June Ratliff
+Clem Yoder
+Ada Spurlock
+Virgil Hatch
+Opal Renner
+Dutch Kessler
+Lettie Moss
+Harlan Beech

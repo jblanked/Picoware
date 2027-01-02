@@ -16,7 +16,9 @@ _t0 = 0
 
 
 def begin(storage):
-    """Start a session (once, before the rest of the game is imported)."""
+    """Start a session (once, before the rest of the game is imported). Its line carries the
+    heap at that moment. apps/Dustbound.py logs "unloaded" with the heap once the game is gone
+    again, so two launches in one power-on show whether anything stays behind between them."""
     global _st, _t0
     _st, _t0 = storage, ticks_ms()
     try:
@@ -26,7 +28,10 @@ def begin(storage):
             storage.write(LOG, "(older lines removed)\n" + tail[tail.find("\n") + 1:])
     except Exception:
         pass
-    _put("== start, %ds after power-on" % (ticks_ms() // 1000))
+    try:                # the heap before the rest of the game is imported (see mark "unloaded")
+        _put("== start, %ds after power-on | %s" % (ticks_ms() // 1000, heap()))
+    except Exception:
+        _put("== start, %ds after power-on" % (ticks_ms() // 1000))
 
 
 def _put(s):

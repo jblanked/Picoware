@@ -1,0 +1,47 @@
+# learn.txt - what each critter learns (data.learn): a level and a move, in order. A level may come twice.
+# After a change: tools/balance_sim.py --targets -n 2400 (and the note above SPECIES in data.py).
+@learn
+Gilla: 1 Tailsweep, 1 Hide Up, 7 Barb, 10 Jawlock, 15 Rockfall, 18 Venom Fang, 22 Shellslam
+Burrowl: 1 Claw, 1 Snarl, 7 Rake, 7 Lunge, 8 Dust Cloud, 12 Rend, 15 Grind
+Tinker: 1 Zap, 1 Overclock, 9 Laser, 13 Self-Repair, 15 Irradiate, 20 Thunderclap
+Scorpling: 1 Barb, 5 Claw, 10 Neurotoxin, 15 Spit, 19 Acid Wash
+Glowrat: 1 Claw, 3 Irradiate, 9 Rad Haze, 13 Ion Beam, 17 Gamma Burst
+Flyblow: 1 Barb, 4 Spit, 11 Neurotoxin, 14 Venom Fang
+Hornback: 1 Sandkick, 6 Dust Cloud, 12 Rockfall, 16 Landslide
+Yipper: 1 Claw, 4 Snarl, 10 Lunge, 18 Night Bite
+Rattler: 1 Barb, 7 Spit, 13 Venom Fang
+Clawmaw: 1 Rend, 1 Jawlock, 1 Snarl, 1 Lunge
+Plodshell: 1 Tailsweep, 1 Sandkick, 8 Hide Up, 11 Jawlock, 15 Rockfall, 19 Landslide
+Ramshack: 1 Sandkick, 1 Hackles, 8 Grind, 12 Rockfall, 17 Landslide
+Tincrab: 1 Pinch, 1 Zap, 7 Hide Up, 12 Laser, 17 Jawlock, 21 Thunderclap
+Glazard: 1 Sandkick, 1 Irradiate, 9 Dust Cloud, 13 Ion Beam, 18 Gamma Burst
+Sootwing: 1 Barb, 1 Dust Cloud, 8 Irradiate, 12 Rad Haze, 16 Ion Beam, 21 Gamma Burst
+Sparkjaw: 1 Lunge, 1 Hide Up, 1 Arc Blast, 1 Gamma Burst
+Mudhopper: 1 Barb, 1 Sandkick, 9 Dust Cloud, 12 Grind, 14 Spit, 18 Acid Wash, 23 Landslide
+Voltick: 1 Zap, 1 Irradiate, 10 Overclock, 13 Laser, 17 Ion Beam, 21 Thunderclap
+Murkbat: 1 Claw, 1 Irradiate, 9 Snarl, 13 Lunge, 16 Ion Beam, 18 Night Bite
+Siltfang: 1 Barb, 1 Tailsweep, 10 Jawlock, 15 Venom Fang, 20 Shellslam
+Brineback: 1 Tailsweep, 1 Jawlock, 1 Rockfall, 1 Shellslam
+Beadback: 1 Tailsweep, 1 Barb, 10 Jawlock, 15 Rockfall, 18 Venom Fang, 22 Shellslam, 27 Acid Wash, 32 Undertow
+Barrowl: 1 Claw, 1 Snarl, 7 Rake, 12 Rend, 15 Grind, 24 Night Bite, 31 Bonecrush
+Tinsmith: 1 Zap, 1 Overclock, 9 Laser, 13 Self-Repair, 15 Irradiate, 20 Thunderclap, 30 Arc Blast
+Scaldtail: 1 Barb, 5 Claw, 10 Neurotoxin, 15 Spit, 19 Acid Wash, 25 Grind, 31 Toxic Tide
+Halorat: 1 Claw, 3 Irradiate, 9 Rad Haze, 13 Ion Beam, 17 Gamma Burst, 24 Night Bite, 33 Meltdown
+Blightfly: 1 Barb, 4 Spit, 11 Neurotoxin, 14 Venom Fang, 22 Ion Beam, 31 Toxic Tide
+Cragback: 1 Sandkick, 6 Dust Cloud, 12 Rockfall, 16 Landslide, 25 Jawlock, 33 Fault Line
+Yowler: 1 Claw, 4 Snarl, 10 Lunge, 18 Night Bite, 24 Hackles, 30 Bonecrush
+Rattlash: 1 Barb, 7 Spit, 13 Venom Fang, 22 Night Bite, 30 Toxic Tide
+Dustjack: 1 Claw, 1 Sandkick, 14 Lunge, 19 Grind, 24 Night Bite, 29 Bonecrush
+Pickmole: 1 Sandkick, 1 Claw, 14 Grind, 18 Rockfall, 23 Landslide, 31 Fault Line
+Borebot: 1 Zap, 1 Grind, 15 Hide Up, 20 Laser, 24 Rockfall, 28 Thunderclap
+Slagworm: 1 Pinch, 1 Zap, 16 Hide Up, 21 Laser, 25 Shellslam, 32 Undertow
+Sootmutt: 1 Claw, 1 Scorch, 18 Lunge, 22 Firebrand, 26 Night Bite, 32 Bonecrush
+Charbuck: 1 Sandkick, 1 Claw, 18 Grind, 23 Rockfall, 27 Firebrand, 33 Landslide
+Kilnbeak: 1 Irradiate, 1 Dust Cloud, 18 Scorch, 22 Kindle, 26 Gamma Burst, 34 Cinder Rain
+Wickmoth: 1 Zap, 1 Barb, 17 Acid Wash, 22 Laser, 26 Neurotoxin, 31 Thunderclap
+Magpicker: 1 Claw, 1 Zap, 18 Lunge, 23 Slag Shot, 27 Night Bite, 32 Arc Blast
+Balebox: 1 Zap, 1 Pinch, 18 Hide Up, 23 Slag Shot, 28 Shellslam, 34 Arc Blast
+Tirecoil: 1 Tailsweep, 1 Claw, 18 Jawlock, 23 Lunge, 27 Shellslam, 33 Undertow
+Drumtusk: 1 Sandkick, 1 Claw, 18 Grind, 24 Hackles, 28 Landslide, 34 Bonecrush
+Flarehawk: 1 Irradiate, 1 Claw, 18 Scorch, 24 Night Bite, 28 Gamma Burst, 34 Cinder Rain
+Shardwyrm: 1 Gamma Burst, 1 Shellslam, 1 Jawlock, 1 Rockfall

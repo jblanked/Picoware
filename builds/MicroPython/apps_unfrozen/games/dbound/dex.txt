@@ -1,0 +1,91 @@
+# What the dex says about each critter once it is yours: one block each, read from the card when
+# it is shown (book.py). PLACEHOLDER WRITING. ASCII, at most 96 characters.
+
+@Gilla
+Beaded creek lizard. Bites and won't let go.
+@Burrowl
+Digs a burrow and watches the road all night.
+@Tinker
+A scrap-built helper bot. Nobody knows who wound it.
+@Scorpling
+Hides under warm rocks. Its tail tick-ticks.
+@Glowrat
+A hairless digger that glows faintly at night.
+@Flyblow
+Swollen drifting fly. Hums like a bad radio.
+@Hornback
+Curled horns hard as river stone.
+@Yipper
+Travels in packs. Laughs at the moon.
+@Rattler
+Shakes its tail as a warning. Once.
+@Clawmaw
+Apex of the creek country. Raiders keep one on a chain.
+@Plodshell
+Box turtle, grown big. Its shell is half rock.
+@Ramshack
+Butts fences, sheds and anyone in the way.
+@Tincrab
+Lives in a tin can. Moves out when it rusts.
+@Glazard
+Its back is green glass from the old blasts.
+@Sootwing
+Gray wings that glow when it gets scared.
+@Sparkjaw
+A hound welded from scrap. Its bite sparks.
+@Mudhopper
+Sits out the winter under a foot of mud.
+@Voltick
+Clings to power lines and drinks what drips off.
+@Murkbat
+You hear nothing. Then you hear it all at once.
+@Siltfang
+Lies under the silt with one eye out.
+@Brineback
+Old as the dam. Its shell glows under the salt.
+@Beadback
+Every bead is a scale it never shed.
+@Barrowl
+It moved out of the burrow and took the hill.
+@Tinsmith
+It rebuilt itself from the parts that worked.
+@Scaldtail
+The rocks it hides under stay warm all night.
+@Halorat
+Miners once read their maps by it.
+@Blightfly
+The hum became a song. Nobody likes the song.
+@Cragback
+Rockslides start when it scratches its back.
+@Yowler
+The pack goes quiet when this one sings.
+@Rattlash
+It quit warning people. They quit coming.
+@Dustjack
+Outruns its shadow at noon. Sleeps in it by two.
+@Pickmole
+Digs toward the sound of other digging.
+@Borebot
+The shift ended years ago. Nobody told it.
+@Slagworm
+It eats ore. By now it's mostly ore.
+@Sootmutt
+Slept through the fire. Woke up part of it.
+@Charbuck
+Its antlers still smoke when it rains.
+@Kilnbeak
+Drops hot coals to flush out its lunch.
+@Wickmoth
+Drinks from old lamps. The lamps don't mind.
+@Magpicker
+If it shines, it's already gone.
+@Balebox
+It was built to crush cars. It misses cars.
+@Tirecoil
+Coils in a stack of tires. Good luck guessing.
+@Drumtusk
+Marches in step. Nobody ever taught it to.
+@Flarehawk
+Follows fires for the mice. Some say it starts them.
+@Shardwyrm
+The Glass Queen's kind. There may be only the one. Look from far away.

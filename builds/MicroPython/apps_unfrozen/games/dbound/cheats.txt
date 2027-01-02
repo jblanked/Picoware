@@ -1,0 +1,17 @@
+# cheats.txt - where the CHEATS page's GO TO CHAPTER puts you (menus.py). For testing.
+# One line a chapter: name | map | level of your critters | who joins a short party | story flags.
+# The flags add up from the first line down. A line's first beat:<id> is the boss before it, and
+# BOSS TRIES on the page says how many tries that boss took.
+@chapters
+1 Peebles | Peebles | 5 | | starter
+2 Hillsboro | Brush Creek | 11 | Glowrat Hornback Yipper | beat:vex boss
+3 The Waterworks | East Fork | 16 | Glowrat Hornback Yipper | beat:volta
+4 Radio Hill | Spillway | 18 | Glowrat Hornback Tincrab | beat:brine storms
+5 The Mudflat | River's Edge | 22 | Glowrat Hornback Tincrab | beat:quill quill_open
+6 Felicity | Plant Gate | 24 | Glowrat Hornback Tincrab | beat:sura sura_talked sura_both
+7 The mine | Mine Level 1 | 26 | Glowrat Hornback Tincrab | beat:dell dell_talked dell_up met_marrow
+8 The Burn Line | Ash Gate | 28 | Glowrat Pickmole Borebot | beat:brack brack_shared
+9 The Scrapyard | Mill Fork | 30 | Glowrat Pickmole Borebot | beat:ash ash_talked ash_watch
+10 The Rust Road | Rust Road | 32 | Glowrat Pickmole Borebot | beat:rook rook_out
+11 Union Terminal | Parade Ground | 34 | Glowrat Pickmole Borebot | beat:vane beat:harrow beat:sabine beat:crowe beat:maddox vane_talked vane_gate
+12 The crater | Peebles | 37 | Halorat Pickmole Borebot | beat:cinder

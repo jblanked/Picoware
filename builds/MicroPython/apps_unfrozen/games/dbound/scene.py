@@ -10,7 +10,7 @@ from dbound.ui import S0, S1, S2, S3, HP_R, F_S, F_M, F_B, ADV, TEXT_Y
 TOP = 32                        # HUD height
 PX, PY = 128, TOP + 128         # the player's fixed screen position (view tile 4, 4)
 LIFT = 8                        # characters stand 4 GB-pixels up their tile (Game Boy look)
-STATUS = {"poison": "PSN", "stun": "STN", "sleep": "SLP"}
+STATUS = {"poison": "PSN", "stun": "STN", "sleep": "SLP", "burn": "BRN"}
 
 
 class Overworld:
@@ -57,7 +57,8 @@ class Overworld:
                 fr(x, y, w, h, P[rs[i + 4]])
 
     def draw(self, w, ox=0, oy=0, step=0, hud=None, bang=None):
-        """ox/oy: scroll offset in px (+-16 mid-step). bang: npc with a '!' over its head."""
+        """ox/oy: scroll offset in px (+-16 mid-step). bang: npc with a '!' over its head. Someone
+        whose "mark" condition holds has a speech bubble there: they have something to say."""
         g = self.g
         blit = g.blit
         cx, cy = w.px, w.py
@@ -93,16 +94,39 @@ class Overworld:
                 g.rect(X + 8, Y - 20, 16, 18, S0)
                 g.rect(X + 14, Y - 18, 4, 9, S3)
                 g.rect(X + 14, Y - 7, 4, 3, S3)
+            elif "mark" in n and 0 <= X <= 288 and Y > TOP + 14 and w.allows(n["mark"]):
+                g.rect(X + 9, Y - 13, 14, 10, S3)       # something to say: a small speech bubble
+                g.rect(X + 11, Y - 11, 10, 6, S0)
+                g.rect(X + 13, Y - 3, 4, 2, S3)
+                g.rect(X + 12, Y - 9, 2, 2, S3)
+                g.rect(X + 15, Y - 9, 2, 2, S3)
+                g.rect(X + 18, Y - 9, 2, 2, S3)
         self.runs(art.sprite_runs("player", w.face, step), PX, PY - LIFT)
         self.hud(w, hud)
+        if "indoor" not in w.m:         # the time of day: the sun's way over the sky, or the moon
+            h = w.hour()
+            g.rect(294, TOP + 6, 20, 14, S3)
+            g.rect(296, TOP + 8, 16, 10, S2 if h == 3 else S0)
+            g.rect((297, 301, 306, 301)[h], TOP + (13, 9, 13, 10)[h], 5, 5, S0 if h == 3 else S2)
+            if h == 3:
+                g.rect(303, TOP + 10, 3, 3, S2)
+        wat = w.water()
+        if wat is not None:             # open desert: what is left of your water, as a gauge
+            g.rect(6, TOP + 6, 68, 14, S3)
+            g.rect(8, TOP + 8, 64, 10, S0)
+            if wat:
+                g.rect(9, TOP + 9, 62 * wat // 100, 8, S2 if wat > 25 else HP_R)
 
     def hud(self, w, info):
-        """Top bar: map name | real-time clock (if set) | battery (southbridge) | caps."""
+        """Top bar: map name | real-time clock (if set) | battery (southbridge) | unread
+        messages on the dex | caps."""
         g = self.g
         g.rect(0, 0, 320, TOP, S3)
         g.rect(0, TOP - 2, 320, 2, S2)
         g.text(10, 8, w.map, S0, F_B)
-        clock, batt = info if info else ("", None)
+        clock, batt, mail = info if info else ("", None, 0)
+        if mail:
+            g.right(228, 18, "MSG %d" % mail, S1, F_M)
         if clock:
             g.right(246, 3, clock, S1, F_M)
         if batt is not None:
@@ -165,6 +189,8 @@ class BattleView:
             g.rect(310, 160, 2, 46, S3)
             g.rect(152, 204, 160, 2, S3)
             g.rect(152, 200, 4, 6, S3)
+        if f.friend:                    # the Grey Coat, beside your critter
+            self.big(art.sprite_runs("grey", "up"), 104, 104)
 
     def menu(self, m, sel):
         g = self.g

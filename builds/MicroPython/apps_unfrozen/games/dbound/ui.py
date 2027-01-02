@@ -42,6 +42,29 @@ def pages(lines, n=LINE):
     return [flat[i:i + 2] for i in range(0, len(flat), 2)]
 
 
+def leaves(paras, who="", rows=8, n=LINE):
+    """Paragraphs -> full pages of at most `rows` lines, an empty line between two paragraphs. A
+    paragraph is only cut when it is longer than a page. who: the speaker the page already names,
+    so their "Who: " is left off each paragraph."""
+    out, cur = [], []
+    for p in paras:
+        if who and p.startswith(who + ": "):
+            p = p[len(who) + 2:]
+        ls = wrap(p, n)
+        if cur and len(cur) + 1 + len(ls) > rows:
+            out.append(cur)
+            cur = []
+        elif cur:
+            cur.append("")
+        cur += ls
+        while len(cur) > rows:
+            out.append(cur[:rows])
+            cur = cur[rows:]
+    if cur:
+        out.append(cur)
+    return out
+
+
 class Gfx:
     def __init__(self, draw):
         self.d = draw

@@ -4,6 +4,7 @@
 # Errors are written to picoware/dustbound/log.txt (dbound/blackbox.py) before Picoware
 # shows them, so a crash on the PicoCalc leaves a trace on the card.
 _app = None
+_gc = None
 
 
 def _log(where, e):
@@ -52,10 +53,44 @@ def _package():
         pass
 
 
+def _often(n=None):
+    # Collect garbage after every n bytes while the game runs, and as Picoware had it (no n) afterwards. Picoware
+    # waits for about 130 KB: until then new things are put behind the garbage, and what stays lies all over the
+    # free memory. Measured on a heap like the PicoCalc's: 18 KB in one piece instead of 4.
+    global _gc
+    try:
+        from gc import collect, threshold
+        if n:
+            collect()
+            if _gc is None:
+                _gc = threshold()
+            threshold(n)
+        elif _gc is not None:
+            threshold(_gc)
+            _gc = None
+    except Exception:                   # (a desktop Python)
+        pass
+
+
 def start(view_manager) -> bool:
     global _app
     _unload()
     _package()
+    try:                                # the game's modules keep no line numbers: about 5 KB of heap.
+        from micropython import opt_level   # (Put back below: other apps keep theirs.)
+        lv = opt_level()
+        opt_level(3)
+    except Exception:                   # (a desktop Python)
+        opt_level = None
+    try:
+        return _start(view_manager)
+    finally:
+        if opt_level:
+            opt_level(lv)
+
+
+def _start(view_manager) -> bool:
+    global _app
     try:
         from dbound import blackbox
         blackbox.begin(view_manager.storage)
@@ -63,6 +98,7 @@ def start(view_manager) -> bool:
         pass
     try:
         from dbound.app import App
+        _often(32768)
         _app = App(view_manager)
         _app.redraw()
         return True
@@ -76,6 +112,7 @@ def start(view_manager) -> bool:
         _app = None
         _log("start", e)
         _unload()
+        _often()
         return False
 
 
@@ -93,13 +130,19 @@ def run(view_manager) -> None:
 def stop(view_manager) -> None:
     global _app
     from gc import collect
+    bb = None
     if _app is not None:
         try:
+            from dbound import blackbox as bb
             _app.stop()
-            from dbound import blackbox
-            blackbox.line("exit")
+            bb.line("exit")
         except Exception:
             pass
     _app = None
     _unload()
+    _often()
     collect()
+    try:                            # the heap once the game is gone: the next launch's
+        bb.mark("unloaded")         # "== start" line should find as much (ROADMAP G7)
+    except Exception:
+        pass

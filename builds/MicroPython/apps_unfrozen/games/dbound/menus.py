@@ -1,11 +1,13 @@
 # dbound/menus.py - every non-battle menu (mixin for App): START menu, party + summary,
-# bag, shop (buy and sell), options, critter dex, field notes, starter pick, YES/NO prompt.
-from dbound import art, data, notes
+# bag, shop (buy and sell), options, the dex's critter and field-note pages (its other pages
+# are in converse.py), starter pick, YES/NO prompt.
+from dbound import art, blackbox, data, notes, savefile
+from dbound.book import Book
 from dbound.mon import exp_for
 from dbound.ui import pages, wrap, S0, S1, S2, S3, F_S, F_M, F_B, TEXT_Y
 from dbound.scene import STATUS
 
-START_ITEMS = ("CRITTERS", "BAG", "DEX", "NOTES", "SAVE", "OPTIONS", "QUIT")
+START_ITEMS = ("CRITTERS", "BAG", "DEX", "COURIER", "SAVE", "OPTIONS", "LINK", "QUIT")
 SHOP_MENU = ("BUY", "SELL", "CANCEL")
 BRIGHT = (100, 80, 60, 40)
 PARTY_MSG = {"view": "Choose a critter.", "battle": "Bring out which one?",
@@ -20,6 +22,8 @@ def window(sel, n, rows):
     """A list of n entries on a screen that fits `rows` of them: the first entry to draw, so
     that the selected one is on screen (near the middle while there is more either way)."""
     return max(0, min(sel - rows // 2, n - rows))
+
+DEXBOOK = Book("dex.txt")
 
 
 class Menus:
@@ -66,6 +70,8 @@ class Menus:
             self.redraw()
         elif k in ("a", "b"):
             self.mode = prev
+            self.yn = None                  # (the answers would keep the file they come from in memory)
+            self.yn_b = k == "b"            # (backed out, not a NO)
             self.snd.sfx("blip")
             if k == "a" and self.sel["yn"] == 0:
                 yes()
@@ -79,45 +85,236 @@ class Menus:
         self.mode = "start"
         self.redraw()
 
+    def start_items(self):
+        return START_ITEMS + (("CHEATS",) if self.opts.get("cheats") else ())
+
     def d_start(self):
         self.d_world()
-        self.g.menu(168, 36, 152, START_ITEMS, self.sel.get("start", 0))
+        self.g.menu(168, 36, 152, self.start_items(), self.sel.get("start", 0))
 
     def k_start(self, k):
         if k in ("up", "down"):
-            self.cyc("start", k, len(START_ITEMS))
+            self.cyc("start", k, len(self.start_items()))
         elif k in ("b", "start"):
             self.mode = "world"
         elif k == "a":
             self.snd.sfx("blip")
-            it = START_ITEMS[self.sel.get("start", 0)]
+            it = self.start_items()[self.sel.get("start", 0)]
             if it == "CRITTERS":
                 return self.open_party("view")
             if it == "BAG":
                 return self.open_bag("world")
-            if it == "DEX":
-                self.mode = "dex"
-            elif it == "NOTES":
-                self.sel["notespg"] = 0
-                self.mode = "notes"
+            if it == "DEX":                     # critters, messages, jobs and notes (converse.py)
+                return self.open_dex()
+            if it == "COURIER":
+                self.mode = "courier"
             elif it == "SAVE":
-                return self.ask(["Save your progress?"], self.do_save)
+                return self.open_slots("start")
             elif it == "OPTIONS":
                 self.mode = "options"
+            elif it == "LINK":
+                return self.open_link()
+            elif it == "CHEATS":
+                return self.open_cheats()
             elif it == "QUIT":
-                return self.ask(["Quit to the title?", "Unsaved progress is lost."], self.do_quit)
+                return self.ask(["Save before you quit?", "(Back: keep playing)"], self.save_quit, self.no_save_quit)
         self.redraw()
 
-    def do_save(self):
+    def save_quit(self, sure=False):
+        if self.w.cheated and self.has_save and not sure:
+            return self.ask(["You used cheats. Save", "over your own game?"], lambda: self.save_quit(True))
+        if self.save():
+            return self.do_quit()
+        self.mode = "world"
+        self.say(["Save failed! Is the", "SD card in?"])
+        self.run_q()
+
+    def no_save_quit(self):
+        if self.yn_b:                   # Back: neither saved nor quit
+            return self.redraw()
+        self.do_quit()
+
+    def do_save(self, sure=False, slot=None):
+        if slot is None:
+            slot = self.slot
+        if self.w.cheated and self.slots[slot] is not None and not sure:
+            return self.ask(["You used cheats. Save", "over your own game?"], lambda: self.do_save(True, slot))
         self.mode = "world"
         self.g.textbox(["Saving..."], more=False)
         self.g.d.swap()
-        if self.save():
+        if self.save(slot):
             self.q.append(("sfx", "item"))
-            self.say(["Your progress was saved", "to the SD card."])
+            self.say(["Your progress was saved", "in slot %d." % (slot + 1)])
         else:
             self.say(["Save failed! Is the", "SD card in?"])
         self.run_q()
+
+    # ================================================================ the save slots
+    def open_slots(self, why):
+        """why: "title" (SAVES: play, copy, erase), "start" (SAVE: where to), or the "NEW GAME" or
+        "NEW GAME+" that has to replace a save because every slot is taken."""
+        self.why = why
+        self.sel["slots"] = self.slot
+        self.mode = "slots"
+        self.redraw()
+
+    def d_slots(self):
+        g = self.g
+        g.clear(S0)
+        g.center(10, {"title": "SAVES", "start": "SAVE WHERE?"}.get(self.why, self.why + ": REPLACE?"), S3, F_B)
+        for n, i in enumerate(self.slots):
+            y = 34 + n * 64
+            g.box(0, y, 320, 60)
+            if n == self.sel["slots"]:
+                g.cursor(12, y + 14)
+            g.text(26, y + 12, "%d  %s" % (n + 1, i[0] if i else "EMPTY" if i is None else "DAMAGED"), S3, F_B)
+            if i:
+                g.text(26, y + 36, "%s Lv%d" % i[1:3] if i[1] else "No critter yet", S2, F_M)
+                g.text(140, y + 36, "%d:%02d h" % (i[3] // 3600, i[3] // 60 % 60), S2, F_M)
+                g.right(304, y + 36, ("NG+%d " % i[4] if i[4] else "") + ("ENDED" if i[5] else ""), S2, F_M)
+        g.text(14, 300, "Enter: choose   Back: leave", S2, F_S)
+        if self.why == "start" and self.own_save:
+            g.right(306, 300, "This run: slot %d" % (self.slot + 1), S2, F_S)
+
+    def k_slots(self, k):
+        n = self.sel["slots"]
+        i, why = self.slots[n], self.why
+        if k in ("up", "down"):
+            self.cyc("slots", k, 3)
+        elif k == "b":
+            self.mode = "start" if why == "start" else "title"
+        elif k == "a":
+            self.snd.sfx("blip")
+            if why == "title":
+                if i is None:
+                    return self.start_slot("NEW GAME", n)
+                self.sel["slot"] = 0
+                self.mode = "slot"
+            elif why == "start" and (i is None or (n == self.slot and self.own_save)):
+                return self.do_save(slot=n)
+            else:
+                self.ask(["Replace the save in", "slot %d for good?" % (n + 1)],
+                         lambda: self.do_save(True, n) if why == "start" else self.start_slot(why, n))
+                self.sel["yn"] = 1              # (NO is the first choice)
+        self.redraw()
+
+    def start_slot(self, what, n):
+        self.mode = "title"
+        self.begin(what, n)
+
+    def slot_items(self):
+        i = self.slots[self.sel["slots"]]
+        return (("PLAY",) + (("NEW GAME+",) if i[5] else ()) + ("COPY",) if i else ()) + ("ERASE",)
+
+    def d_slot(self):
+        self.d_slots()
+        self.g.menu(168, 224, 152, self.slot_items(), self.sel["slot"], pitch=18)
+
+    def k_slot(self, k):
+        items = self.slot_items()
+        if k in ("up", "down"):
+            self.cyc("slot", k, len(items))
+        elif k == "b":
+            self.mode = "slots"
+        elif k == "a":
+            self.snd.sfx("blip")
+            n, it = self.sel["slots"], items[self.sel["slot"]]
+            self.mode = "slots"
+            if it == "ERASE":
+                self.ask(["Erase slot %d? This" % (n + 1), "can't be undone."], lambda: self.erase_slot(n))
+                self.sel["yn"] = 1
+            elif it == "COPY":
+                return self.copy_slot(n)
+            else:
+                self.use_slot(n)
+                if it == "PLAY":
+                    return self.start_slot("CONTINUE", n)
+                if None not in self.slots:
+                    return self.open_slots(it)
+                return self.start_slot(it, self.slots.index(None))
+        self.redraw()
+
+    def slot_done(self, n, do, said):
+        """Run a file job on slot n, read the slot again and say how it went."""
+        try:
+            ok = do()
+            self.slots[n] = savefile.peek(self.vm.storage, n)
+        except Exception as e:
+            blackbox.error("slot", e)
+            ok = False
+        self.sel["title"] = 0
+        self.pick_slot(self.slot)
+        self.say([said % (n + 1)] if ok else ["That didn't work. Is the", "SD card in?"])
+        self.run_q()
+
+    def erase_slot(self, n):
+        self.slot_done(n, lambda: savefile.erase(self.vm.storage, n), "Slot %d is empty now.")
+
+    def copy_slot(self, n):
+        if None not in self.slots:
+            self.say(["No slot is empty. Erase", "one first."])
+            return self.run_q()
+        to = self.slots.index(None)
+        self.slot_done(to, lambda: savefile.copy(self.vm.storage, n, to), "Copied to slot %d.")
+
+    def open_link(self):
+        """Battles over WiFi. Their module is loaded here and unloads itself when LINK closes."""
+        if not self.w.party:
+            self.say(["You need a critter for", "that."])
+            return self.run_q()
+        self.free_memory()
+        try:
+            from dbound.link import Link
+            Link(self)
+        except (MemoryError, ImportError) as e:         # (ImportError: firmware without WiFi has no sockets)
+            blackbox.error("link", e)
+            self.say(["Not enough memory. Save,", "then switch off and on."] if isinstance(e, MemoryError)
+                     else ["No WiFi in this device."])
+            self.run_q()
+
+    def open_cheats(self):
+        """The testers' page. Like LINK it is loaded here and unloads itself when it closes."""
+        self.free_memory()
+        try:
+            from dbound.cheats import Cheats
+            Cheats(self)
+        except MemoryError as e:
+            blackbox.error("cheats", e)
+            self.say(["Not enough memory. Save,", "then switch off and on."])
+            self.run_q()
+
+    def open_commune(self, cid):
+        """A commune's page (commune.py), loaded here and unloaded when it closes, like CHEATS."""
+        self.free_memory()
+        try:
+            from dbound.commune import Commune
+            Commune(self, cid)
+        except MemoryError as e:
+            blackbox.error("commune", e)
+            self.say(["Not enough memory. Save,", "then switch off and on."])
+            self.run_q()
+
+    def open_gamble(self, limit):
+        """The gambling tables, or the box at the Courier Office (gamble.py), loaded here and unloaded when they close, like CHEATS."""
+        self.free_memory()
+        try:
+            from dbound.gamble import Gamble, Bank
+            (Bank if limit == "bank" else Gamble)(self, limit)
+        except MemoryError as e:
+            blackbox.error("gamble", e)
+            self.say(["Not enough memory. Save,", "then switch off and on."])
+            self.run_q()
+
+    def open_contract(self):
+        """The Courier Office's contracts (drifter.py), loaded and unloaded the same way."""
+        self.free_memory()
+        try:
+            from dbound.drifter import board
+            board(self)
+        except MemoryError as e:
+            blackbox.error("contract", e)
+            self.say(["Not enough memory. Save,", "then switch off and on."])
+            self.run_q()
 
     def do_quit(self):
         self.w = None
@@ -259,7 +456,7 @@ class Menus:
             g.text(168, y + 3, t[0], S2, F_S)
             g.right(304, y + 2, "%d/%d" % (m.pp[i], t[3]), S3, F_M)
             y += 22
-        for i, ln in enumerate(wrap(sp[5], 48)[:2]):
+        for i, ln in enumerate(wrap(self.dex_text(m.species), 48)[:2]):
             g.text(18, 284 + i * 12, ln, S2, F_S)
 
     def k_summary(self, k):
@@ -273,8 +470,10 @@ class Menus:
         self.redraw()
 
     # ================================================================ bag
-    def bag_rows(self):
-        return [it for it in data.BAG if self.w.bag.get(it, 0) > 0]
+    def bag_rows(self, kit=False):
+        """What is in the bag, in bag order. kit: the go-bag's kept items too (on the road: in a
+        fight and in a shop there is nothing to do with them)."""
+        return [it for it in data.BAG if self.w.bag.get(it, 0) > 0 and (kit or data.ITEMS[it][1] != "kit")]
 
     def open_bag(self, ctx):
         self.bctx = ctx
@@ -287,7 +486,7 @@ class Menus:
             self.bv.draw(self)
         else:
             self.d_world()
-        rows = self.bag_rows()
+        rows = self.bag_rows(self.bctx == "world")
         sel = min(self.sel.get("bag", 0), len(rows))
         self.sel["bag"] = sel
         names = [pad(it, 12) + "x%d" % self.w.bag[it] for it in rows] + ["CANCEL"]
@@ -298,7 +497,7 @@ class Menus:
         self.g.textbox(pages(desc)[0], more=False)
 
     def k_bag(self, k):
-        rows = self.bag_rows()
+        rows = self.bag_rows(self.bctx == "world")
         if k in ("up", "down"):
             self.cyc("bag", k, len(rows) + 1)
         elif k == "b":
@@ -319,6 +518,9 @@ class Menus:
                     self.mode = "battle"
                     return self.act(self.bt.use_item(item))
                 self.say(["There's nothing to", "snare here."])
+                return self.run_q()
+            if kind == "kit":
+                self.say(["You keep that in your", "go-bag."])
                 return self.run_q()
             self.item = item
             self.open_party("item")
@@ -392,8 +594,6 @@ class Menus:
                 self.mode = "sell"
         elif k in ("a", "b"):
             self.mode = "world"
-            self.say(["%s: Come again!" % self.clerk["name"]])
-            return self.run_q()
         self.redraw()
 
     def d_shop(self):
@@ -539,7 +739,9 @@ class Menus:
     def opt_rows(self):
         s = self.snd
         return (("MUSIC", "ON" if s.music_on else "OFF"), ("SOUND FX", "ON" if s.sfx_on else "OFF"),
-                ("VOLUME", str(s.volume)), ("SCREEN", "%d%%" % self.bright))
+                ("VOLUME", str(s.volume)), ("SCREEN", "%d%%" % self.bright),
+                ("CHEATS", "ON" if self.opts.get("cheats") else "OFF"),
+                ("AUTOSAVE", "ON" if self.opts.get("auto", True) else "OFF"))
 
     def d_options(self):
         g = self.g
@@ -548,7 +750,7 @@ class Menus:
         g.center(18, "OPTIONS", S3, F_B)
         sel = self.sel.get("opt", 0)
         for i, (a, b) in enumerate(self.opt_rows()):
-            y = 52 + i * 36
+            y = 46 + i * 27
             if i == sel:
                 g.cursor(22, y + 2)
             g.text(36, y, a, S3, F_B)
@@ -563,7 +765,7 @@ class Menus:
     def k_options(self, k):
         s = self.snd
         if k in ("up", "down"):
-            self.cyc("opt", k, 4)
+            self.cyc("opt", k, 6)
         elif k == "b":
             self.save_opts()
             self.mode = "start"
@@ -576,6 +778,11 @@ class Menus:
                 s.sfx_on = not s.sfx_on
             elif i == 2:
                 s.set_volume(s.volume + 10 * d)
+            elif i == 4:                        # (CHEATS then stands last in the START menu)
+                self.opts["cheats"] = not self.opts.get("cheats")
+                self.sel["start"] = 0
+            elif i == 5:
+                self.opts["auto"] = not self.opts.get("auto", True)
             else:
                 j = BRIGHT.index(self.bright) if self.bright in BRIGHT else 0
                 self.set_brightness(BRIGHT[(j - d) % len(BRIGHT)])
@@ -586,17 +793,17 @@ class Menus:
     def d_dex(self):
         g = self.g
         w = self.w
-        g.clear(S0)
+        self.dex_tabs(0)
         names = data.DEX
         sel = self.sel.get("dex", 0)
         seen = sum(1 for sp in names if w.dex_state(sp))
         own = sum(1 for sp in names if w.dex_state(sp) == 2)
-        g.box(0, 0, 196, 224)
+        g.box(0, 26, 196, 198)
         top = window(sel, len(names), 10)
-        self.arrows(180, 10, 210, top, len(names), 10)
+        self.arrows(180, 34, 210, top, len(names), 10)
         for i in range(top, min(len(names), top + 10)):
             sp = names[i]
-            y = 12 + (i - top) * 20
+            y = 36 + (i - top) * 18
             st = w.dex_state(sp)
             if i == sel:
                 g.cursor(12, y)
@@ -604,14 +811,14 @@ class Menus:
             if st == 2:
                 g.rect(56, y + 3, 6, 6, S3)
             g.text(68, y, sp if st else "----------", S3, F_M)
-        g.text(206, 8, "SEEN %d" % seen, S3, F_M)
-        g.text(206, 24, "OWN  %d" % own, S3, F_M)
+        g.text(206, 32, "SEEN %d" % seen, S3, F_M)
+        g.text(206, 46, "OWN  %d" % own, S3, F_M)
         sp = names[sel]
         st = w.dex_state(sp)
         if st:
-            g.portrait(art.creature(sp), 220, 56)
-            g.text(206, 146, "/".join(data.SPECIES[sp][0]), S2, F_M)
-        pg = pages(data.SPECIES[sp][5] if st == 2 else ("Seen, not caught yet." if st else "No data."))
+            g.portrait(art.creature(sp), 220, 64)
+            g.text(206, 150, "/".join(data.SPECIES[sp][0]), S2, F_M)
+        pg = pages(self.dex_text(sp) if st == 2 else ("Seen, not caught yet." if st else "No data."))
         i = self.sel.get("dexpg", 0) % len(pg)
         g.textbox(pg[i], more=i < len(pg) - 1)     # A turns the entry's page (Gen-1 style)
 
@@ -621,10 +828,22 @@ class Menus:
             self.sel["dexpg"] = 0
         elif k == "a":
             self.sel["dexpg"] = self.sel.get("dexpg", 0) + 1
+        elif k in ("left", "right"):
+            self.dex_turn(k)
         elif k == "b":
             self.sel["dexpg"] = 0
             self.mode = "start"
         self.redraw()
+
+    def dex_text(self, sp):
+        """What the dex says about a critter, read from the card (dex.txt) once each time it is shown."""
+        c = getattr(self, "_dextext", None)
+        if c is None or c[0] != sp:
+            t = DEXBOOK.block(self.vm.storage, sp)
+            if not t:                           # (an unreadable card is tried again)
+                return "..."
+            c = self._dextext = (sp, " ".join(t))
+        return c[1]
 
     # ================================================================ field notes (S.1)
     def note_text(self, nid):
@@ -638,17 +857,16 @@ class Menus:
     def d_notes(self):
         g = self.g
         w = self.w
-        g.clear(S0)
+        self.dex_tabs(3)
         sel = self.sel.get("notes", 0)
         found = sum(1 for n in data.NOTES if w.has_note(n[0]))
-        g.box(0, 0, 320, 224)
-        g.text(16, 10, "FIELD NOTES", S3, F_B)
-        g.right(304, 13, "%d/%d" % (found, len(data.NOTES)), S3, F_M)
+        g.box(0, 26, 320, 198)
+        g.right(292, 36, "FOUND %d/%d" % (found, len(data.NOTES)), S2, F_M)
         top = window(sel, len(data.NOTES), 8)
         self.arrows(296, 36, 210, top, len(data.NOTES), 8)
         for i in range(top, min(len(data.NOTES), top + 8)):
             n = data.NOTES[i]
-            y = 38 + (i - top) * 22
+            y = 52 + (i - top) * 20
             if i == sel:
                 g.cursor(16, y)
             g.text(30, y, n[1] if w.has_note(n[0]) else "-----------", S3, F_M)
@@ -663,11 +881,48 @@ class Menus:
             self.sel["notespg"] = 0
         elif k == "a":
             self.sel["notespg"] = self.sel.get("notespg", 0) + 1
+        elif k in ("left", "right"):
+            self.dex_turn(k)
         elif k == "b":
             self.sel["notespg"] = 0
             self._note = None
             self.mode = "start"
         self.redraw()
+
+    # ================================================================ courier (karma, reputation)
+    def d_courier(self):
+        """Who you've become: karma and its title, standing with each faction, the road so far."""
+        g, w = self.g, self.w
+        g.clear(S0)
+        g.box(0, 0, 320, 320)
+        g.text(16, 14, "COURIER", S3, F_B)
+        if w.ng:
+            g.right(304, 17, "NEW GAME+ %d" % w.ng, S2, F_M)
+        g.text(24, 46, "KARMA", S3, F_M)
+        g.right(296, 46, "%s (%+d)" % (w.karma_title(), w.karma), S3, F_M)
+        y = 74
+        g.text(24, y, "STANDING", S2, F_S)
+        for key, name in data.FACTIONS:
+            y += 16
+            v = w.rep.get(key, 0)
+            g.text(24, y, name, S3, F_M)
+            g.right(296, y, "%s (%+d)" % (w.rep_word(v), v), S3, F_M)
+        y += 24
+        g.text(24, y, "THE ROAD SO FAR", S2, F_S)
+        n = w.stats
+        t = w.play_ms // 1000
+        for a, b in (("Play time", "%d:%02d" % (t // 3600, t // 60 % 60)),
+                     ("Battles won", str(n.get("win", 0))), ("Battles lost", str(n.get("lose", 0))),
+                     ("Critters caught", str(n.get("caught", 0))), ("Talks", str(n.get("talks", 0)))):
+            y += 16
+            g.text(24, y, a, S3, F_M)
+            g.right(296, y, b, S3, F_M)
+        g.text(16, 300, "B back", S2, F_S)
+
+    def k_courier(self, k):
+        if k in ("a", "b"):
+            self.mode = "start"
+            self.redraw()
 
     # ================================================================ starter
     def open_starter(self):
@@ -689,7 +944,7 @@ class Menus:
             g.portrait(art.creature(sp), x, 52)
             g.center(138, sp, S3, F_B, x - 6, 92)
             g.center(160, data.SPECIES[sp][0][0], S2, F_M, x - 6, 92)
-        g.textbox(pages(data.SPECIES[data.STARTERS[sel]][5])[0], more=False)
+        g.textbox(pages(self.dex_text(data.STARTERS[sel]))[0], more=False)
 
     def k_starter(self, k):
         n = len(data.STARTERS)
@@ -714,6 +969,6 @@ class Menus:
         self.q += [("jingle", "heal")]
         self.say(["You received %s!" % sp])
         self.say(["Doc: And take 5 Snares", "and 2 Stims."])
-        self.say(["Weaken a wild critter,", "then throw a Snare to", "catch it. Route 1 is", "north of town. Go on!"])
+        self.say(["Weaken a wild critter,", "then throw a Snare to", "catch it. Route 41 is", "north of town. Go on!"])
         self.say(["Wild ones bite when", "grabbed. Snare, never", "hands."])
         self.run_q()

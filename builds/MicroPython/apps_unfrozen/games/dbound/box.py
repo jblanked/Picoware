@@ -122,5 +122,5 @@ class Box:
     def box_release(self, i):
         m = self.w.release(i)
         self.box_cursor(i)
-        self.say(["%s scampers off" % m.species, "into the scrub."])
+        self.say(["%s scampers off" % m.species, "into the brush."])
         self.run_q()

@@ -1,0 +1,16 @@
+# commune.txt - the places a commune can stand (commune.py). One line a place, and the order matters: a save
+# keeps supply lines by a place's number in this list, so add new ones at the end.
+# id | what its page is called | the places a supply line can reach (both ways)
+@sites
+creek | Brush Creek | fork mill
+fork | East Fork | creek hill
+hill | Hilltop | fork feli
+feli | Felicity | hill rust
+mill | Mill Fork | creek rust
+rust | Rust Road | mill feli
+north | North Landing | mast
+mast | Dairy Barn | north race
+race | Mill Race | mast station
+station | Kenton's Station | race laurel
+laurel | Laurel Fork | station under
+under | Brighton Place | laurel

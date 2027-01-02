@@ -1,8 +1,34 @@
 heat|Hot skin and confused?|That's heatstroke.|Cool them, get help,|and give no drinks.
 exhaustion|Dizzy, sweaty, clammy?|Get to shade. Sip water.
-water|Out here, a gallon a day|is the least. Hiking,|carry two.
+water|Hiking? Drink 3 to 4|quarts a day. Stream|water? Treat it first:|boil it a full minute.
 snakebite|Snakebite? Keep still,|stay calm, get help.|Never cut it, suck it,|ice it or tie it off.
 lost|Lost? Stop. Think.|Stay put and signal:|three blasts, then wait.
 droppings|Rat droppings? Never|sweep them up dry.|Soak them in bleach|water first. Gloves on.
 boil|Boil water a full minute|to kill the germs.
 bleeding|Bleeding bad? Press|hard, and keep pressing|until help comes.
+kit|Water, food, a radio,|a light, a whistle,|first aid, a can opener.
+store|A gallon a person a day,|for three days at least.
+plan|Pick two meeting spots:|one near home, one out|of the neighborhood.
+texts|Texts get through when|calls don't.
+washes|Six inches of fast water|can knock you down.|A foot can float a car.|Turn back, every time.
+dust|Tornado warning? Get to|a basement, or an inside|room, away from windows.|Sheds, tents, trailers|and cars aren't safe.
+lightning|Thunder? Get indoors.|A lean-to won't do.|Wait half an hour past|the last thunder.
+sips|Hot work? Drink a cup|of water every 15 to 20|minutes, little and|often.
+quake|Ground shaking? Drop,|cover, hold on. Don't|run out till it stops.
+after|After a quake, more|shaking comes. Get out|and stay out of cracked|buildings.
+gasleak|Smell gas? Leave. Touch|no switch. Light no|match. Call for help|from far away.
+neighbors|Rough times? Check on|family, neighbors, and|anyone older.
+trapped|Trapped? Cover your|mouth. Bang on a pipe or|whistle. Don't shout.
+badair|Old mine? Stay out.|Bad air mostly has no|smell. It can be right|by the way in.
+goearly|Smoke on the ridge? Go|early. Don't wait to be|told. Know two ways out.
+embers|Embers burn houses.|Clear dry leaves from|5 feet all round it.
+smoke|Thick smoke: one clean|room, shut windows. No|candles, frying, vacuum.
+burns|Cool, running water for|10 to 15 minutes. No ice|or butter.
+wires|A wire down is a live|wire. Stay 35 feet back,|and never touch it.
+generator|Generators run outside,|20 feet from any door,|window or vent.
+food|Power out? A shut fridge|stays cold 4 hours. No|tasting to test. Swollen|can? Out it goes.
+bleach|No way to boil it? Plain|bleach, as many drops as|the label says. Stir.|Wait 30 minutes.
+cleanup|Clearing a ruin? Mask,|goggles, gloves, boots.|Heavy beam: two people.|Rest when you need to.
+stress|After a disaster, big|feelings are normal.|Sleep. Eat. Tell someone|you trust.
+fallout|Radiation alarm? Get in,|to the middle or down.|Outer clothes off. Wash.|Stay in, and listen.
+distance|Wild animals: stay well|back. 100 yards for the|big ones. Zoom in, don't|walk in.

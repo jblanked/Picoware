@@ -1,0 +1,257 @@
+# Dustbound's ending: epilogue slides chosen by what the player did. PLACEHOLDER WRITING.
+# Same format as talk.txt (docs/WRITING.md, "The ending"). Each slide sets a title with
+# ! title.Some_Text and then picks its lines with [conditions]. It must end with "legacy", which
+# marks the run finished so NEW GAME+ can start from the save. It is three trees, @ending, @ending2
+# and @ending3 (the funeral), because each is read from the card in one piece.
+# Check: python3 tools/talk_check.py    Preview for a given run: python3 tools/talk_check.py --ending
+
+@ending
+=start
+! title.Brush_Creek
+With Boss Vex beaten, the raiders scatter. Brush Creek is safe again.
+-> vex
+=vex
+! title.Boss_Vex
+[vex_redeemed] -> vex_redeemed
+[vex_robbed] -> vex_robbed
+[vex_tried] -> vex_tried
+[vex_exiled] -> vex_exiled
+Vex vanished into the hills. Nobody knows where he went.
+-> town
+=vex_redeemed
+Vex swept Doc's clinic every morning for a year. Then he started stitching wounds himself.
+[karma>=8] Folks say he cried over the first critter he saved. He never said so.
+-> town
+=vex_robbed
+With his stash gone, Vex ran with worse crews. Your name came up at every campfire, and not kindly.
+-> town
+=vex_tried
+Peebles heard Vex out under the water tower. They sentenced him to dig a new well. He finished it.
+-> town
+=vex_exiled
+Vex walked west and kept walking. Some say he reached the coast.
+-> town
+=town
+! title.Peebles
+[rep.town>=6] Peebles grew. New families came for the water and stayed for the courier who kept the road open.
+[rep.town>=2 rep.town<6] Peebles held on. The road stayed open, and that was enough.
+[rep.town<2] Peebles shrank. The road was safe, but nobody said thanks.
+[rep.raiders>=3] Raiders stop at Peebles for water now, and pay for it. Nobody has quite got used to it.
+[pip_helped] Pip's Yipper pup grew into the fastest runner in the county. Pip became a courier too.
+[done:stayput] Tam taught every kid in school to stop, stay put and blow three times.
+[done:waterrun] The Cistern never dropped below its ring again.
+[pip_refused] Pip never forgot the courier who walked past. She learned to patch critters herself.
+-> tinroof
+=tinroof
+! title.Hillsboro
+With Mayor Volta beaten, Hillsboro's water flows.
+[volta_kept] Volta kept her chair and kept her word. The taps stayed open, and she never let anyone forget who made her.
+[volta_vote] Volta asked for a second fight, lost it on the town hall steps, and won the next election by nine.
+[volta_stepped] Hillsboro held its first vote under the water tower. Volta lost by nine, and ran again the next year.
+[volta_shaken] Hillsboro paid the courier's price that summer. In the fall they changed the locks.
+[n.lost:volta>=2] It took more than one try. Hillsboro's kids still act out the last fight.
+[ledger_out] The old ledger hung on the town hall door until the paper wore through. Nobody raised the price again.
+[ledger_sold] The ledger was never found. People wondered, and then they stopped wondering aloud.
+[ledger_burnt] Someone burned a ledger. Someone always kept the ash.
+[passed:brine] The tank ran clean, and far down the creek an old shell was seen now and then, walking.
+[beat:brine !passed:brine drained] The tank ran clean by the end of the season.
+[beat:brine !passed:brine !drained] The tank ran foul for a season. Hillsboro hauled every cup, and learned to wait for it.
+-> mesa
+=mesa
+! title.Radio_Hill
+[!beat:quill] The tower on the hill stayed quiet. People learned to watch the hills.
+[quill_open] The tower called every storm that year. Two of them never came. Nobody minded.
+[quill_left] Operator Pell called the storms, and Quill brought the coffee. He slept with the window open.
+[quill_sold] The warnings went to whoever could pay. The creek took a cart in August. They hadn't paid.
+[quill_fixed] There is a lamp in the relay room that isn't theirs. They keep it lit.
+[done:relayline] The mail ran on time from Peebles to the hilltop.
+-> pan
+=pan
+! title.The_River_Road
+[!beat:sura] The caravans sat in their ring, and waited, and trusted nobody's sky.
+[sura_both] Sura's people listened to the tower, and carried double. In a dry year they lost nobody.
+[sura_eyes] Two lookouts stood on every rise from the hill to the glass. They married, some of them.
+[sura_paid] The caravans paid their scout, on time, and never asked the scout to supper.
+[done:pan] Dace ran the mudflat for ten more years, and stopped in every bit of shade.
+[fail:pan] Dace never ran again. He asked every courier who came by if they were the one.
+-> glass
+=glass
+! title.Felicity
+[!beat:brack] The mine under Felicity went on digging, a week away from the end of it.
+[brack_shut] They closed the mine and built the school roof out of its rails. It rang when it rained.
+[brack_shared] The crews dug slowly, and propped every step. It took them eleven years to reach the glass.
+[brack_sold] The digging never stopped. One spring night the hill came down. Everyone was at supper. That was luck, and they knew it.
+[done:below] Ansel, Bettany and Cobb had supper together every year, on the same Tuesday.
+[beat:brack !done:below] Three names stayed on Felicity's chalkboard until the crews went back down for them.
+[done:doors] After that, when the ground shook, the whole street knocked on three doors first.
+[passed:sura passed:dell passed:brack] Three people were in the courier's way, and not one of them was fought.
+-> burn
+=burn
+! title.The_Burn_Line
+[!beat:ash] Smoke stood over the ridge west of Brush Creek, and nobody in Lastgreen slept well.
+[ash_watch] The bell at Lookout 9 rang early, and often, and mostly for nothing. Lastgreen baked its keeper a cake shaped like a bell.
+[ash_teach] Every winter twelve people with shovels burned one careful strip. In the bad year, the fire came to it and lay down.
+[ash_away] The Warden walked off with his list of names. The next fire was seen by a goat.
+[done:early|passed:ash] When it came, Lastgreen was gone in nine minutes. All of it. Everyone came back.
+[beat:ash !done:early !passed:ash] When it came, half of Lastgreen waited to be told.
+[done:smoke] The school kept its one clean room, and it was full every summer.
+
+@ending2
+=start
+! title.Middletown
+[!beat:rook] The Quartermaster went on counting, and two thirds of it went north.
+[rook_trade] Rook kept the book, and the two thirds stayed. The Row got a roof, then a stove, then a school for sums.
+[rook_out] Every month they read the book out loud in the street. It took all day. Nobody ever stole from it again.
+[rook_deal] The two thirds went to the courier instead. Nobody in Middletown saw a difference.
+[echo:paid_debt] Drifter Sal took half tolls from then on, and let the children through for nothing.
+[echo:fought_sal] Drifter Sal never went near the Scrapyard again. He sends a hat every year, to no one, with no name.
+[echo:sold_sal] There was no toll on Route 41 after that. There was no Sal, either.
+[echo:read_tags] Four names went up on the wall at Middletown, and then forty more.
+[done:lights] Nine people in the bunkhouse woke up the next morning, and never knew that was the story.
+-> gate
+=gate
+! title.Union_Terminal
+[!beat:cinder] The fort on the hill kept its gate shut and its stores full, and the smell got into the bricks.
+[cinder_broken] The fort emptied in a week. People walked home with a blanket each. The gate fell off its hinges, and nobody put it back.
+[cinder_led] The courier took the chair by the window. The two thirds went on coming. There was still no wall.
+[cinder_peace] They opened the gate and the store, and the towns came up the hill with forty kinds of soup. They do it every year.
+[cinder_peace] Marshal Cinder sat at the far end and passed the bread. Raiders are just called neighbors now, mostly.
+[vane_gate] Captain Vane and Captain Holt kept the gate, which is to say, they kept it open.
+[vane_home] Vane and Holt went home to the same street, and finished...
+[vane_home] ...each other's fence.
+[vane_mine] Two captains stood at a gate and thought about whose it was.
+[echo:hung_papers] Three papers hung on a nail till the sun took the ink. By then everyone knew them by heart.
+[echo:cinder_read] The Marshal kept three papers on his table, and read them to anyone who asked for a wall.
+[done:drops] Eleven farmers walked home from the Stockade on their own feet, and not one of them was ill.
+[echo:bad_soup] They still talk about the soup.
+[done:cold !echo:bad_soup] Sixty people had breakfast, and never knew why that was a story.
+-> raising
+=raising
+! title.Raising_Day
+[!beat:cinder] -> crater
+[raise_same] In Peebles there's a house where a house was. The door still sticks. Four towns know how to fix it.
+[raise_open] In Peebles there's a house with no name on it and the key outside. It has never once been empty, or empty for long.
+[!done:raise] There's a black square by the south road in Peebles. They're getting to it.
+[passed:ash passed:rook passed:vane passed:cinder] From the ridge to the fort, four people were in the courier's way, and not one of them was fought.
+-> crater
+=crater
+! title.The_Glass_Crater
+[!met_fay !beat:queen] -> notes
+[passed:queen !queen_home] Far out on the glass something shines at sunrise. People watch it from the rim, and stay there.
+[queen_home] The Glass Queen walked the road beside a courier. Children asked if she bit. The courier said, yes.
+[beat:queen !passed:queen !queen_home] The Queen went down into the glass. Some mornings you can hear it creak.
+[echo:kept_picture] There's a picture in Peebles of something very small and very far away. It's the best one Fay ever took.
+[echo:sold_picture] The hunters came with the picture folded in their pockets. They never found the place. Fay stopped taking pictures.
+[!beat:queen] The glass out in the crater hummed on, and kept what it had.
+-> mail
+=mail
+[!done:mail] -> notes
+! title.Old_Mail
+[echo:mail_sealed] Four old letters were posted at last, unread. Somebody in every town had a good morning, and never knew who from.
+[echo:mail_read] Four old letters were posted at last, a little thumbed. The courier walked slower after that.
+[com:linked] -> communes
+-> notes
+=communes
+! title.The_Lines
+A supply line ran from door to door, and never missed a week. What one place lacked, the next one sent.
+[com:strong] The new places outgrew their first beds. In every one there was a room for the courier, aired out on Mondays.
+-> notes
+=notes
+! title.Field_Notes
+[notes>=34] Every page of the Field Notes was filled. Doc copied them out for the school.
+[notes>=12 notes<34] The Field Notes stayed half written, but what was there kept people alive.
+[notes<12] Most pages of the Field Notes stayed blank. Some lessons, the river teaches the hard way.
+-> critters
+=critters
+! title.Critters
+[dex>=38] Nearly every critter from the hills to the glass called the courier a friend.
+[dex>=8 dex<38] The courier's critter log filled up, page after page.
+[dex<8] The courier traveled light, with a few loyal critters.
+[n.lost:vex>=1] Vex won the first fight. The courier won the one that mattered.
+[n.blackouts>=3] The courier fell many times on the road, and got up every time.
+-> courier
+=courier
+! title.The_Courier
+[karma>=10] They called the courier Wellkeeper. Every town on the road kept a cot ready.
+[karma>=4 karma<10] People remembered the courier as a good hand on a hard road.
+[karma>-4 karma<4] The courier came and went like the wind. Most folks never learned the name.
+[karma<=-4] Folks remembered the courier the way they remember a flood.
+[beat:shade !echo:same_road] There were two couriers in those hills, for a while. They'd nod, when they passed.
+[echo:same_road] There were two couriers in those hills, for a while. Step for step, they walked the same road, and one of them sat down at last.
+[ng>=1] And somehow, the road felt like it had been walked before.
+
+# The funeral. Every run ends here: the world believes that the courier died, and the courier never does. They walk
+# on, with nobody looking for them, and that's how the next run (NEW GAME+) begins (docs/WRITING.md, "The courier").
+@ending3
+=start
+[act1_end] -> far
+-> more
+=far
+! title.The_Far_Roads
+[act1_end] The boats in Hamilton went home to doors on the ground. The bridges stayed up, and nobody guarded them.
+[act2_end] When the telephone rang in Liberty, there was somebody there.
+[act3_end] The works at Kings Mills sold seed by the pound. It went off every spring.
+[act4_end] You could count forty lights on the south bank, and not one of them owed for it.
+[act5_end] In the Hollers the deeds hung on the kitchen walls, and children learned to read from them.
+[act6_end] Three hundred and six people never got used to the sky. They'd stop, in the street, and show it to one another.
+[act7_end] There was a stone at the Fairground with three words on it. For one night they'd been true.
+-> more
+=more
+! title.One_More
+[!act7_end] The fort was the last delivery. The courier said so out loud, in front of everybody.
+[act7_end] The supper was to be the end of it. The courier had said so out loud, with both elbows on the table.
+[cinder_led] For a while the courier sat in the Marshal's chair. Then a letter came for somebody else, and nobody was going that way.
+In the morning there was one more letter. There is always one more.
+-> winters
+=winters
+! title.Eleven_Winters
+The towns got roofs, and schools, and clean water. The courier saw each of them for one night at a time.
+The critters got old. One by one they were left beside warm stoves, with people who knew how to sit still.
+[pip_helped] For four years Pip left a plate of supper on the step. Then she had a road of her own.
+[pip_refused] Pip passed the courier on the road some days, and didn't stop. She had learned that somewhere.
+[home_3 raise_same|raise_open] In Peebles there was still a door with the courier's name on it. The paint outlasted the visits.
+-> letter
+=letter
+! title.The_Last_Letter
+The oldest letter in the bag had no town on it. It only said COURIER. It had been carried right past itself for years.
+The courier read it by the south gate in Peebles, in the snow, in the light of other people's windows.
+"The cot is made up. Supper is at six. You don't have to bring anything. Doc."
+It was nine winters old. Doc's window had been dark for two.
+[n.later>=1] After this one, the courier had always said. After this one.
+[n.stayed>=1 !n.later>=1] The courier had come home whenever they were asked. Nobody had ever seen them unpack.
+All those doors, and the courier had only ever stood on the outside of them.
+-> gate
+=gate
+! title.The_South_Gate
+It was late, and there was a light on in the house by the road. The courier didn't like to wake anybody.
+There was a pup on the step, with no blanket. So it got the coat. The bag went on the gatepost, and the hat went on the bag.
+In the morning the snow had come down all night, and there was a coat, and a hat, and a bag. And there was nobody.
+Nobody could have lived through that, with no coat on. Everyone said so. They said it very kindly.
+The bag was empty. Everything in it had been delivered.
+-> funeral
+=funeral
+! title.The_Funeral
+[ng>=1] It wasn't the first time that Peebles had buried a courier. It wasn't even the first time they'd buried this one.
+[karma>=4] Every town on the road stopped work for a day. It was the first day off the courier ever had.
+[karma>-4 karma<4] Nobody was sure of the name. They cut COURIER into the stone, and somebody keeps fresh water by it.
+[karma<=-4] Not many came. The ones who did felt for their purses first, and then were ashamed of it.
+They buried the coat. Four people carried the box. Each of them thought how light it was, and not one liked to say.
+[n.grey:met>=1] There had been tracks, as well, going away up the road. Somebody saw them. By then there was a hymn on.
+-> barn
+=barn
+! title.Four_Miles_Off
+The courier was asleep in a barn, under a cow. It was the best night's sleep they'd had in eleven winters.
+They heard about it on the relay. They got as far as the door, to go back and say. And then they thought it over.
+Nobody writes to the dead. Nobody waits up for them. For the first time in their life there was nobody to be late for.
+It lasted until Tuesday. On Tuesday there was somebody at the crossroads with a letter, and nobody was going that way.
+-> road
+=road
+! title.Only_the_One_Run
+Roads don't stay mended. Give it a few years, and there's a raider on Brush Creek again who calls himself Vex. There's always a Vex.
+There's always a Doc, too, and a child with a sick pup. The names get handed down, like a good coat.
+And there's always a courier, at the north end of Peebles, with an empty bag. Nobody knows the face. They wouldn't. They've been to the funeral.
+-> fin
+=fin
+! title.THE_END legacy
+The end of the road. It's open. It has been open ever since.
+Your choices stay in your save. NEW GAME+ on the title screen walks the road again. The world thinks you're dead. The hills know better.

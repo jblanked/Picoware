@@ -19,6 +19,21 @@ def c565(r, g, b):
 P332 = tuple(c332(*s) for s in SHADES)
 P565 = tuple(c565(*s) for s in SHADES)
 
+# Hand-drawn pixel art from portraits.txt on the card (tools/art_tool.py, tools/sprite_editor.html)
+# replaces the built-in shapes for any critter ("@critter:<species>", 40 rows of 40) or overworld
+# look ("@look:<name>", 48 rows of 16: facing down, up, left) it holds. The app sets PIXELS to a
+# reader: key -> the block's rows, or None.
+PIXELS = None
+
+
+def pixels(key):
+    if PIXELS is None:
+        return None
+    try:
+        return PIXELS(key)
+    except Exception:
+        return None
+
 # ------------------------------------------------------------------ tiles (16x16, '0'..'3')
 TILE_ART = {
     ".": None,    # sand: generated
@@ -27,16 +42,26 @@ TILE_ART = {
         "0000000000000000", "0000020000000200", "0000212000002120", "0002121200021212",
         "0000000000000000", "0020000000200000", "0212000002120000", "2121200021212000",
         "0000000000000000", "0000020000000200", "0000212000002120", "0002121200021212"),
-    "T": (
-        "0000000330000000", "0000003223000000", "0000003213000000", "0330003213000000",
-        "3223003213000000", "3213003213003300", "3213333213032230", "0322222213032130",
-        "0033333213322130", "0000003212222300", "0000003213333000", "0000003213000000",
-        "0000003213000000", "0000003213000000", "0000111111110000", "0000000000000000"),
+    "T": (                              # a red cedar
+        "0000000330000000", "0000003223000000", "0000003213000000", "0000032221300000",
+        "0000032212300000", "0000322221230000", "0000322122230000", "0003222221223000",
+        "0003221222123000", "0032222212222300", "0032212222122300", "0322222122221230",
+        "0333322222233330", "0000333333330000", "0000001331000000", "0000111111110000"),
     "o": (
         "0000000000000000", "0000033333300000", "0003322222233000", "0032211112222300",
         "0321111122222230", "0321112222222230", "3221122222222223", "3222222222222223",
         "3222222222222223", "3222222222222233", "0322222222222330", "0332222222223300",
         "0003333333330000", "0000111111111000", "0000000000000000", "0000000000000000"),
+    "t": (
+        "0000000300000000", "0030000300003000", "0003000330030000", "0000300322300000",
+        "0300030323000300", "0030003323003000", "0003303223330000", "0000033223300000",
+        "0000000323000000", "0000000323000000", "0000000323000000", "0000000323000000",
+        "0000003223000000", "0000033222300000", "0001333333331000", "0000111111110000"),
+    "k": (
+        "0000000000000000", "0000000333333000", "0000003222223300", "0000032003200330",
+        "0000320003200033", "0033333333333333", "0322222222222223", "3211222222221123",
+        "3222223333222223", "3222232002322223", "3333332002333333", "0033332002333300",
+        "0003223333322300", "0003222332223000", "0000333113330000", "0000000000000000"),
     "~": (
         "2222222222222222", "2211222222112222", "2122112221221122", "2222222222222222",
         "2222222222222222", "2222221122222211", "1122212211222122", "2222222222222222",
@@ -113,10 +138,10 @@ def _gen_tile(ch):
             g[y][x] = 0
         for (x, y) in ((8, 1), (2, 12), (12, 8)):
             g[y][x] = 2
-    elif ch == "_":
+    elif ch in "_:g":                        # floor; ":" is the same floor with no light on it
         for y in range(16):
             for x in range(16):
-                g[y][x] = 1 if ((x // 4) + (y // 4)) % 2 else 0
+                g[y][x] = (ch == ":") * 2 + ((x // 4) + (y // 4)) % 2
     elif ch == "^":                         # canyon cliff: horizontal rock ledges with specks
         for y in range(16):
             for x in range(16):
@@ -131,6 +156,47 @@ def _gen_tile(ch):
                     g[y][x] = 0 if d > 11 else 3 if d > 9 or y in (3, 10) else 2 if y == 6 else 1
                 else:
                     g[y][x] = 3 if x in (4, 11) or (y == 13 and d < 8) else 0
+    elif ch == "z":                         # rest spot: a tarp on two poles over a bedroll
+        for y in range(1, 13):
+            for x in range(16):
+                d = abs(2 * x - 15)
+                if y < 6:
+                    g[y][x] = 0 if d > 2 * y + 5 else 3 if y in (1, 5) or d > 2 * y + 3 else 2
+                elif d == 13 or (8 < y < 12 and d < 9):
+                    g[y][x] = 1 if y == 10 and d < 7 else 3
+    elif ch in "v<>":                       # one-way ledge: a lip and its drop on the side you land
+        for i in range(16):
+            for k in range(9, 15):
+                c = (1, 1, 3, 2, 2, 3)[k - 9]
+                if ch == "v":
+                    g[k][i] = c
+                else:
+                    g[i][k if ch == ">" else 15 - k] = c
+    elif ch == "w":                         # low ground: the cracked bed of a dry wash
+        for y in range(16):
+            for x in range(16):
+                g[y][x] = 2 if (x + 2 * y) % 9 == 0 or (3 * x - y) % 13 == 0 else 1
+    elif ch == "L":                         # lock: a barred gate with a padlock
+        for y in range(16):
+            for x in range(16):
+                d = abs(2 * x - 15)
+                g[y][x] = 0 if y % 15 == 0 else 3 if y in (1, 14) or d in (5, 13) or (6 < y < 11 and d < 5) else 2
+        g[8][7] = g[8][8] = 0
+    elif ch in "Gh":                        # gate: bars from side to side, or only their sockets in the floor
+        for y in range(16):
+            for x in range(16):
+                g[y][x] = (3 if y in (2, 3, 12, 13) or x % 4 in (1, 2) else 1) if ch == "G" else 3 if y in (7, 8) and x % 4 in (1, 2) else \
+                    ((x // 4) + (y // 4)) % 2
+    elif ch == "I":                         # lever: a plate on the wall, a handle with a knob
+        for y in range(1, 15):
+            for x in range(2, 14):
+                g[y][x] = 3 if x in (2, 13) or y in (1, 14) else 1
+        for k in range(8):
+            g[11 - k][6 + k // 2] = g[11 - k][7 + k // 2] = 3
+        g[3][9] = g[3][10] = g[3][11] = g[4][11] = g[2][10] = g[2][11] = 3
+    elif ch == "i":                         # ice: bare, with a few long scratches
+        for k in range(5):
+            g[3 + k][2 + k] = g[9 + k][9 + k] = g[2 + k][10 + k] = 1
     return g
 
 
@@ -200,7 +266,14 @@ SPR = {
 LOOKS = {   # (hat shade, body shade)
     "player": (1, 2), "doc": (3, 0), "clerk": (2, 1), "elder": (0, 1),
     "drifter": (2, 2), "prospector": (1, 1), "boss": (3, 2),
+    "kid": (1, 0), "stranger": (2, 2), "grey": (3, 1),          # hand-drawn in portraits.txt
     "mayor": (3, 1),
+    "critter": (1, 2),                          # a wild critter on its tile: hand-drawn, too
+    "operator": (0, 2),
+    "valve": (1, 2), "relay": (1, 2), "brine": (1, 2),      # things and Old Brine: hand-drawn, too
+    "caravan": (0, 3), "miner": (1, 3), "foreman": (2, 3), "prop": (1, 2),      # v1.5: hand-drawn
+    "warden": (3, 1), "rook": (0, 3),           # v1.6: hand-drawn
+    "marshal": (3, 3),
 }
 # walking frames: step 1 = left foot forward, step 2 = right foot forward
 FEET = {("v", 1): "....333.........", ("v", 2): ".........333....",
@@ -250,9 +323,13 @@ def sprite_runs(look, face, step=0):
         return s
     hat, body = LOOKS.get(look, LOOKS["player"])
     rows = SPR["left" if face in ("left", "right") else face]
+    px = pixels("look:" + look)
+    if px and len(px) >= 48:                    # a hand-drawn character (portraits.txt)
+        f = 2 if face in ("left", "right") else 1 if face == "up" else 0
+        rows = px[f * 16:f * 16 + 16]
     g = bytearray(256)
     for y in range(16):
-        row = rows[y]
+        row = (rows[y] + "." * 16)[:16]
         if step and y == 14:
             row = FEET[("h" if face in ("left", "right") else "v", step)]
         for x in range(16):
@@ -288,6 +365,8 @@ def item_runs():
 # "r" x,y,w,h,shade a rect, "t" x1,y1,x2,y2,x3,y3,shade a triangle, "p" x,y,shade a pixel.
 # Text, not tuples: on the 64-bit desktop build the ten v1.1.2 portraits took 11.5 KB as tuples and
 # take 3.3 KB as text. Bytes, not str: reading them yields numbers, not 1-letter strings.
+# The first sixteen of the dex only: every later critter is drawn in portraits.txt on the card, where
+# a portrait costs no heap (thirteen of these cost 7 KB on the PicoCalc). Add new ones there.
 CREATURES = {
     "Gilla": b"t31,22,39,31,31,30,1 e22,26,12,6,1 e9,23,7,5,1 r12,30,3,6,2 r27,30,3,6,2 r17,21,2,11,2 r23,20,2,12,2 "
              b"r29,22,2,8,2 r4,25,5,1,3 p7,21,3 r10,19,4,1,2",
@@ -347,7 +426,12 @@ def _tri_in(px, py, x1, y1, x2, y2, x3, y3):
 def creature_grid(species):
     """40x40 shade grid (bytearray, T = transparent) with a dark outline round the silhouette."""
     g = bytearray(b"\xff" * (CW * CW))
-    for op in CREATURES.get(species, CREATURES["Glowrat"]).split():
+    px = pixels("critter:" + species)
+    if px and px[0] == "outline off":           # the artist drew the outline themselves
+        return pixel_grid(px[1:])
+    if px:
+        g = pixel_grid(px)
+    for op in (() if px else CREATURES.get(species, CREATURES["Glowrat"]).split()):
         k, a, n = chr(op[0]), [], 0
         for c in op:                            # the numbers, read without a string for each
             if c == 44:                         # ","
@@ -389,6 +473,16 @@ def creature_grid(species):
                         out[y * CW + x] = 3
                         break
     return out
+
+
+def pixel_grid(rows):
+    """40 rows of 40 characters, "." transparent and "0".."3" the shades -> a shade grid."""
+    g = bytearray(b"\xff" * (CW * CW))
+    for y, row in enumerate(rows[:CW]):
+        for x, ch in enumerate(row[:CW]):
+            if "0" <= ch <= "3":
+                g[y * CW + x] = ord(ch) - 48
+    return g
 
 
 _mon_cache = {}

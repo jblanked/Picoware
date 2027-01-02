@@ -10,6 +10,12 @@
 #include "triangle3d_mp.h"
 #include "pico-game-engine/engine/engine.hpp"
 
+// Older engine subtrees do not provide TileLayer yet.
+#if defined(PICOCALC) && __has_include("pico-game-engine/engine/tile_layer.hpp")
+#define PICOCALC_HAS_TILE_PLANE
+#include "tile_plane.hpp"
+#endif
+
 static inline GameEngine *engine_get_context(engine_mp_obj_t *self)
 {
     return static_cast<GameEngine *>(self->context);
@@ -241,6 +247,9 @@ extern "C"
 }
 
 static const mp_rom_map_elem_t engine_mp_globals_table[] = {
+#ifdef PICOCALC_HAS_TILE_PLANE
+    {MP_ROM_QSTR(MP_QSTR_draw_tile_plane), MP_ROM_PTR(&tile_plane::render_obj)},
+#endif
     {MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_engine)},
     {MP_ROM_QSTR(MP_QSTR_Billboard), MP_ROM_PTR(&billboard_mp_type)},
     {MP_ROM_QSTR(MP_QSTR_Camera), MP_ROM_PTR(&camera_mp_type)},

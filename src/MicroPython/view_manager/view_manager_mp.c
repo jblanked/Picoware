@@ -446,7 +446,10 @@ mp_obj_t view_manager_mp_set_low_power_mode_allowed(mp_obj_t self_in, mp_obj_t a
 {
     view_manager_mp_obj_t *self = MP_OBJ_TO_PTR(self_in);
     if (self)
+    {
         self->low_power_mode_allowed = mp_obj_is_true(allowed);
+        self->_input_time = (uint32_t)mp_hal_ticks_ms(); // returns mp_uint_t
+    }
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(view_manager_mp_set_low_power_mode_allowed_obj, view_manager_mp_set_low_power_mode_allowed);

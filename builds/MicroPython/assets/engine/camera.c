@@ -116,3 +116,23 @@ int camera_get_plane(struct Camera *c, struct Vector *out)
 float camera_get_distance(struct Camera *c) { return c->distance; }
 
 int camera_get_perspective(struct Camera *c) { return c->perspective; }
+
+struct Camera *camera_new()
+{
+    struct Camera *c = (struct Camera *)malloc(sizeof(struct Camera));
+    if (!c)
+    {
+        return 0;
+    }
+    camera_init(c);
+    return c;
+}
+
+int camera_free(struct Camera *c)
+{
+    if (c)
+    {
+        free(c);
+    }
+    return 0;
+}

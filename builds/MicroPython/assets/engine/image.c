@@ -22,16 +22,6 @@ int image_init(struct Image *img, float w, float h, int is_8bit)
     return 0;
 }
 
-int image_init_data(struct Image *img, float w, float h, int is_8bit, char *data, int length)
-{
-    image_init(img, w, h, is_8bit);
-    if (data)
-    {
-        image_set_data(img, data, length);
-    }
-    return 0;
-}
-
 int image_get_data_size(struct Image *img)
 {
     int w = (int)img->size.x;
@@ -83,7 +73,7 @@ int image_set_data(struct Image *img, char *source, int length)
     {
         return 0;
     }
-    char *copy = malloc(data_size);
+    char *copy = (char *)malloc(data_size);
     if (!copy)
     {
         return 0;
@@ -104,7 +94,7 @@ int image_set_mask(struct Image *img, char *source, int length)
     {
         return 0;
     }
-    char *copy = malloc(mask_size);
+    char *copy = (char *)malloc(mask_size);
     if (!copy)
     {
         return 0;
@@ -129,7 +119,7 @@ int image_set_path(struct Image *img, char *source)
         img->path = 0;
         return 1;
     }
-    char *copy = malloc(strlen(source) + 1);
+    char *copy = (char *)malloc(strlen(source) + 1);
     if (!copy)
     {
         return 0;
@@ -141,6 +131,16 @@ int image_set_path(struct Image *img, char *source)
     }
     img->path = copy;
     return 1;
+}
+
+int image_init_data(struct Image *img, float w, float h, int is_8bit, char *data, int length)
+{
+    image_init(img, w, h, is_8bit);
+    if (data)
+    {
+        image_set_data(img, data, length);
+    }
+    return 0;
 }
 
 int image_get_data(struct Image *img, char *buffer, int buffer_size)
@@ -225,4 +225,41 @@ int image_free(struct Image *img)
         img->path = 0;
     }
     return 0;
+}
+
+struct Image *image_new(float w, float h, int is_8bit)
+{
+    struct Image *img = (struct Image *)malloc(sizeof(struct Image));
+    if (!img)
+    {
+        return 0;
+    }
+    image_init(img, w, h, is_8bit);
+    return img;
+}
+
+int image_destroy(struct Image *img)
+{
+    if (!img)
+    {
+        return 0;
+    }
+    image_free(img);
+    free(img);
+    return 0;
+}
+
+struct Image *image_new_data(float w, float h, int is_8bit, char *data, int length)
+{
+    struct Image *img = image_new(w, h, is_8bit);
+    if (!img)
+    {
+        return 0;
+    }
+    if (data && !image_init_data(img, w, h, is_8bit, data, length))
+    {
+        image_destroy(img);
+        return 0;
+    }
+    return img;
 }

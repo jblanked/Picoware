@@ -45,13 +45,12 @@ int triangle3d_init_vectors(struct Triangle3D *t, struct Vector *v1, struct Vect
     return 0;
 }
 
-int triangle3d_get_center(struct Triangle3D *t, struct Vector *out)
+void triangle3d_get_center(struct Triangle3D *t, struct Vector *out)
 {
     out->x = (t->x1 + t->x2 + t->x3) / 3.0;
     out->y = (t->y1 + t->y2 + t->y3) / 3.0;
     out->z = (t->z1 + t->z2 + t->z3) / 3.0;
     out->integer = 0;
-    return 0;
 }
 
 int triangle3d_is_facing_camera(struct Triangle3D *t, struct Vector *camera_pos)
@@ -74,4 +73,23 @@ int triangle3d_is_facing_camera(struct Triangle3D *t, struct Vector *camera_pos)
         return 1;
     }
     return 0;
+}
+
+struct Triangle3D *triangle3d_new(float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3, int color, int wireframe)
+{
+    struct Triangle3D *t = (struct Triangle3D *)malloc(sizeof(struct Triangle3D));
+    if (!t)
+    {
+        return 0;
+    }
+    triangle3d_init(t, x1, y1, z1, x2, y2, z2, x3, y3, z3, color, wireframe);
+    return t;
+}
+
+void triangle3d_free(struct Triangle3D *t)
+{
+    if (t)
+    {
+        free(t);
+    }
 }

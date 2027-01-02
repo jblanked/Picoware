@@ -1,4 +1,4 @@
-#define LEVEL_MAX_ENTITIES 32
+#define LEVEL_INITIAL_ENTITIES 8
 #define LEVEL_MAX_PROJECTION_VERTICES 8
 
 struct Level
@@ -9,7 +9,8 @@ struct Level
     int shadow_color;
     struct Vector light_direction;
     struct Game *game;
-    struct Entity *entities[LEVEL_MAX_ENTITIES];
+    struct Entity **entities;
+    int entity_capacity;
     int entity_count;
     struct Vector cam_last;
     int cam_last_valid;
@@ -19,7 +20,8 @@ struct Game
 {
     char *name;
     struct Vector size;
-    struct Level *levels[10];
+    struct Level **levels;
+    int level_capacity;
     struct Level *current_level;
     int input;
     struct Vector pos;
@@ -45,6 +47,8 @@ int level_init(struct Level *l, char *name, struct Vector *size, struct Game *ga
     l->light_direction.z = 0.577;
     l->light_direction.integer = 0;
     l->game = game;
+    l->entities = (struct Entity **)malloc(LEVEL_INITIAL_ENTITIES * sizeof(struct Entity *));
+    l->entity_capacity = l->entities ? LEVEL_INITIAL_ENTITIES : 0;
     l->entity_count = 0;
     l->cam_last.x = 0.0;
     l->cam_last.y = 0.0;
@@ -52,6 +56,35 @@ int level_init(struct Level *l, char *name, struct Vector *size, struct Game *ga
     l->cam_last.integer = 0;
     l->cam_last_valid = 0;
     return 0;
+}
+
+int level_grow_entities(struct Level *l, int needed)
+{
+    if (needed <= l->entity_capacity)
+    {
+        return 1;
+    }
+    int new_capacity = l->entity_capacity ? l->entity_capacity : LEVEL_INITIAL_ENTITIES;
+    while (new_capacity < needed)
+    {
+        new_capacity *= 2;
+    }
+    struct Entity **next = (struct Entity **)malloc(new_capacity * sizeof(struct Entity *));
+    if (!next)
+    {
+        return 0;
+    }
+    if (l->entities && l->entity_count > 0)
+    {
+        memcpy(next, l->entities, l->entity_count * sizeof(int));
+    }
+    if (l->entities)
+    {
+        free(l->entities);
+    }
+    l->entities = next;
+    l->entity_capacity = new_capacity;
+    return 1;
 }
 
 int level_clear(struct Level *l)
@@ -67,13 +100,19 @@ int level_clear(struct Level *l)
         i++;
     }
     l->entity_count = 0;
+    if (l->entities)
+    {
+        free(l->entities);
+        l->entities = 0;
+        l->entity_capacity = 0;
+    }
     l->cam_last_valid = 0;
     return 0;
 }
 
 int level_entity_add(struct Level *l, struct Entity *entity)
 {
-    if (!entity || !l->game || l->entity_count >= LEVEL_MAX_ENTITIES)
+    if (!entity || !l->game || !level_grow_entities(l, l->entity_count + 1))
     {
         return 0;
     }
@@ -892,5 +931,27 @@ int level_get_light_direction(struct Level *l, struct Vector *out)
     out->y = l->light_direction.y;
     out->z = l->light_direction.z;
     out->integer = l->light_direction.integer;
+    return 0;
+}
+
+struct Level *level_new(char *name, struct Vector *size, struct Game *game)
+{
+    struct Level *l = (struct Level *)malloc(sizeof(struct Level));
+    if (!l)
+    {
+        return 0;
+    }
+    level_init(l, name, size, game);
+    return l;
+}
+
+int level_free(struct Level *l)
+{
+    if (!l)
+    {
+        return 0;
+    }
+    level_clear(l);
+    free(l);
     return 0;
 }

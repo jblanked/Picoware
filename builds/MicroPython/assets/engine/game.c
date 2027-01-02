@@ -1,4 +1,4 @@
-#define GAME_MAX_LEVELS 10
+#define GAME_INITIAL_LEVELS 4
 
 int game_init(struct Game *g, char *name, struct Vector *size, int fg_color, int bg_color)
 {
@@ -7,8 +7,10 @@ int game_init(struct Game *g, char *name, struct Vector *size, int fg_color, int
     g->size.y = size->y;
     g->size.z = size->z;
     g->size.integer = size->integer;
+    g->levels = (struct Level **)malloc(GAME_INITIAL_LEVELS * sizeof(struct Level *));
+    g->level_capacity = g->levels ? GAME_INITIAL_LEVELS : 0;
     int i = 0;
-    while (i < GAME_MAX_LEVELS)
+    while (i < g->level_capacity)
     {
         g->levels[i] = 0;
         i++;
@@ -44,10 +46,40 @@ int game_clamp(float *value, float minimum, float maximum)
     return 0;
 }
 
+int game_grow_levels(struct Game *g)
+{
+    int new_capacity = g->level_capacity ? g->level_capacity : GAME_INITIAL_LEVELS;
+    new_capacity *= 2;
+    struct Level **next = (struct Level **)malloc(new_capacity * sizeof(struct Level *));
+    if (!next)
+    {
+        return 0;
+    }
+    int i = 0;
+    while (i < new_capacity)
+    {
+        next[i] = 0;
+        i++;
+    }
+    if (g->levels)
+    {
+        int used = 0;
+        while (used < g->level_capacity)
+        {
+            next[used] = g->levels[used];
+            used++;
+        }
+        free(g->levels);
+    }
+    g->levels = next;
+    g->level_capacity = new_capacity;
+    return 1;
+}
+
 int game_level_add(struct Game *g, struct Level *level)
 {
     int i = 0;
-    while (i < GAME_MAX_LEVELS)
+    while (i < g->level_capacity)
     {
         if (!g->levels[i])
         {
@@ -56,13 +88,18 @@ int game_level_add(struct Game *g, struct Level *level)
         }
         i++;
     }
-    return 0;
+    if (!game_grow_levels(g))
+    {
+        return 0;
+    }
+    g->levels[g->level_capacity - 1] = level;
+    return 1;
 }
 
 int game_level_remove(struct Game *g, struct Level *level)
 {
     int i = 0;
-    while (i < GAME_MAX_LEVELS)
+    while (i < g->level_capacity)
     {
         if (g->levels[i] == level)
         {
@@ -77,7 +114,7 @@ int game_level_remove(struct Game *g, struct Level *level)
 int game_level_switch_name(struct Game *g, char *name)
 {
     int i = 0;
-    while (i < GAME_MAX_LEVELS)
+    while (i < g->level_capacity)
     {
         if (g->levels[i] && strcmp(g->levels[i]->name, name) == 0)
         {
@@ -96,7 +133,7 @@ int game_level_switch_name(struct Game *g, char *name)
 
 int game_level_switch_index(struct Game *g, int index)
 {
-    if (index < GAME_MAX_LEVELS && g->levels[index])
+    if (index < g->level_capacity && g->levels[index])
     {
         if (g->current_level)
         {
@@ -112,7 +149,7 @@ int game_level_switch_index(struct Game *g, int index)
 int game_level_exists(struct Game *g, char *name)
 {
     int i = 0;
-    while (i < GAME_MAX_LEVELS)
+    while (i < g->level_capacity)
     {
         if (g->levels[i] && strcmp(g->levels[i]->name, name) == 0)
         {
@@ -174,7 +211,7 @@ int game_get_camera(struct Game *g, struct Camera *out)
 
 int game_start(struct Game *g)
 {
-    if (!g->levels[0])
+    if (!g->levels || !g->levels[0])
     {
         return 0;
     }
@@ -196,13 +233,40 @@ int game_stop(struct Game *g)
     }
     g->is_active = 0;
     int i = 0;
-    while (i < GAME_MAX_LEVELS)
+    while (i < g->level_capacity)
     {
         g->levels[i] = 0;
         i++;
     }
     g->current_level = 0;
     lcd_fill(g->bg_color);
+    return 0;
+}
+
+struct Game *game_new(char *name, struct Vector *size, int fg_color, int bg_color)
+{
+    struct Game *g = (struct Game *)malloc(sizeof(struct Game));
+    if (!g)
+    {
+        return 0;
+    }
+    game_init(g, name, size, fg_color, bg_color);
+    return g;
+}
+
+int game_free(struct Game *g)
+{
+    if (!g)
+    {
+        return 0;
+    }
+    if (g->levels)
+    {
+        free(g->levels);
+        g->levels = 0;
+        g->level_capacity = 0;
+    }
+    free(g);
     return 0;
 }
 

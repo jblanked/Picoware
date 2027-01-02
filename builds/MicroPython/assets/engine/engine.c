@@ -97,3 +97,24 @@ int engine_get_game(struct GameEngine *engine, struct Game **out)
 
 float engine_get_fps(struct GameEngine *engine) { return engine->fps; }
 int engine_get_clamp(struct GameEngine *engine) { return engine->clamp; }
+
+struct GameEngine *engine_new(struct Game *game, float fps, int clamp)
+{
+    struct GameEngine *engine = (struct GameEngine *)malloc(sizeof(struct GameEngine));
+    if (!engine)
+    {
+        return 0;
+    }
+    engine_init(engine, game, fps, clamp);
+    return engine;
+}
+
+void engine_free(struct GameEngine *engine)
+{
+    if (!engine)
+    {
+        return;
+    }
+    engine_stop(engine);
+    free(engine);
+}

@@ -1,4 +1,4 @@
-#define SPRITE3D_MAX_TRIANGLES 64
+#define SPRITE3D_INITIAL_TRIANGLES 8
 #define SPRITE3D_HUMANOID 0
 #define SPRITE3D_TREE 1
 #define SPRITE3D_HOUSE 2
@@ -13,7 +13,8 @@ struct Sprite3D
     float scale_factor;
     int depth_sort_enabled;
     int triangle_count;
-    struct Triangle3D triangles[SPRITE3D_MAX_TRIANGLES];
+    int triangle_capacity;
+    struct Triangle3D *triangles;
     int type;
 };
 
@@ -53,7 +54,7 @@ int sprite3d_copy_triangle(struct Triangle3D *out, struct Triangle3D *src)
     return 0;
 }
 
-int sprite3d_init(struct Sprite3D *s)
+void sprite3d_init(struct Sprite3D *s)
 {
     s->active = 0;
     s->position.x = 0.0;
@@ -64,31 +65,53 @@ int sprite3d_init(struct Sprite3D *s)
     s->scale_factor = 1.0;
     s->depth_sort_enabled = 0;
     s->triangle_count = 0;
+    s->triangle_capacity = 0;
+    s->triangles = 0;
     s->type = SPRITE3D_CUSTOM;
-    return 0;
+}
+
+int sprite3d_grow_triangles(struct Sprite3D *s, int needed)
+{
+    if (needed <= s->triangle_capacity)
+    {
+        return 1;
+    }
+    int new_capacity = s->triangle_capacity ? s->triangle_capacity : SPRITE3D_INITIAL_TRIANGLES;
+    while (new_capacity < needed)
+    {
+        new_capacity *= 2;
+    }
+    struct Triangle3D *next = (struct Triangle3D *)malloc(new_capacity * sizeof(struct Triangle3D));
+    if (!next)
+    {
+        return 0;
+    }
+    if (s->triangles && s->triangle_count > 0)
+    {
+        memcpy(next, s->triangles, s->triangle_count * sizeof(struct Triangle3D));
+    }
+    if (s->triangles)
+    {
+        free(s->triangles);
+    }
+    s->triangles = next;
+    s->triangle_capacity = new_capacity;
+    return 1;
 }
 
 int sprite3d_reserve_triangles(struct Sprite3D *s, int count)
 {
-    if (count > SPRITE3D_MAX_TRIANGLES)
-    {
-        return 0;
-    }
-    return 1;
+    return sprite3d_grow_triangles(s, count);
 }
 
 int sprite3d_reserve_extra(struct Sprite3D *s, int extra)
 {
-    if (s->triangle_count + extra > SPRITE3D_MAX_TRIANGLES)
-    {
-        return 0;
-    }
-    return 1;
+    return sprite3d_grow_triangles(s, s->triangle_count + extra);
 }
 
 int sprite3d_add_triangle(struct Sprite3D *s, struct Triangle3D *t)
 {
-    if (s->triangle_count >= SPRITE3D_MAX_TRIANGLES)
+    if (!sprite3d_grow_triangles(s, s->triangle_count + 1))
     {
         return 0;
     }
@@ -99,7 +122,7 @@ int sprite3d_add_triangle(struct Sprite3D *s, struct Triangle3D *t)
 
 int sprite3d_add_triangle_coords(struct Sprite3D *s, float x1, float y1, float z1, float x2, float y2, float z2, float x3, float y3, float z3, int color, int wireframe)
 {
-    if (s->triangle_count >= SPRITE3D_MAX_TRIANGLES)
+    if (!sprite3d_grow_triangles(s, s->triangle_count + 1))
     {
         return 0;
     }
@@ -118,19 +141,34 @@ int sprite3d_add_triangle_coords(struct Sprite3D *s, float x1, float y1, float z
     return 1;
 }
 
-int sprite3d_clear(struct Sprite3D *s)
+void sprite3d_clear(struct Sprite3D *s)
 {
+    if (s->triangles)
+    {
+        free(s->triangles);
+        s->triangles = 0;
+    }
     s->triangle_count = 0;
-    return 0;
+    s->triangle_capacity = 0;
 }
 
-int sprite3d_clear_triangles(struct Sprite3D *s)
+void sprite3d_clear_triangles(struct Sprite3D *s)
 {
+    if (s->triangles)
+    {
+        free(s->triangles);
+        s->triangles = 0;
+    }
     s->triangle_count = 0;
-    return 0;
+    s->triangle_capacity = 0;
 }
 
-int sprite3d_transform_vertex(struct Vector *out, struct Sprite3D *s, float x, float y, float z, float cos_a, float sin_a)
+void sprite3d_free(struct Sprite3D *s)
+{
+    sprite3d_clear_triangles(s);
+}
+
+void sprite3d_transform_vertex(struct Vector *out, struct Sprite3D *s, float x, float y, float z, float cos_a, float sin_a)
 {
     x = x * s->scale_factor;
     y = y * s->scale_factor;
@@ -142,7 +180,6 @@ int sprite3d_transform_vertex(struct Vector *out, struct Sprite3D *s, float x, f
     out->y = y + s->position.z;
     out->z = z + s->position.y;
     out->integer = 0;
-    return 0;
 }
 
 int sprite3d_bake_transform(struct Sprite3D *s)
@@ -767,3 +804,24 @@ int sprite3d_get_count(struct Sprite3D *s) { return s->triangle_count; }
 int sprite3d_get_type(struct Sprite3D *s) { return s->type; }
 int sprite3d_is_active(struct Sprite3D *s) { return s->active; }
 int sprite3d_is_depth_sort_enabled(struct Sprite3D *s) { return s->depth_sort_enabled; }
+
+struct Sprite3D *sprite3d_new()
+{
+    struct Sprite3D *s = (struct Sprite3D *)malloc(sizeof(struct Sprite3D));
+    if (!s)
+    {
+        return 0;
+    }
+    sprite3d_init(s);
+    return s;
+}
+
+void sprite3d_destroy(struct Sprite3D *s)
+{
+    if (!s)
+    {
+        return;
+    }
+    sprite3d_clear_triangles(s);
+    free(s);
+}

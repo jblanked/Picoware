@@ -21,7 +21,8 @@
 
 struct Billboard
 {
-    struct Image *dirs[BILLBOARD_MAX_DIRS][BILLBOARD_MAX_POSES];
+    struct Image **dirs;
+    int capacity;
     int num_dirs;
     int num_poses;
 };
@@ -74,20 +75,68 @@ struct Entity
 
 int billboard_init(struct Billboard *b)
 {
-    int d = 0;
-    int p = 0;
-    while (d < BILLBOARD_MAX_DIRS)
+    b->dirs = (struct Image **)malloc(BILLBOARD_MAX_DIRS * sizeof(struct Image *));
+    b->capacity = b->dirs ? BILLBOARD_MAX_DIRS : 0;
+    int i = 0;
+    while (i < b->capacity)
     {
-        p = 0;
-        while (p < BILLBOARD_MAX_POSES)
+        b->dirs[i] = 0;
+        i++;
+    }
+    b->num_dirs = BILLBOARD_MAX_DIRS;
+    b->num_poses = 1;
+    return 0;
+}
+
+int billboard_alloc(struct Billboard *b, int directions, int poses)
+{
+    int needed = directions * poses;
+    struct Image **next = (struct Image **)malloc(needed * sizeof(struct Image *));
+    if (!next)
+    {
+        return 0;
+    }
+    int i = 0;
+    while (i < needed)
+    {
+        next[i] = 0;
+        i++;
+    }
+    int d = 0;
+    while (d < directions && d < b->num_dirs)
+    {
+        int p = 0;
+        while (p < poses && p < b->num_poses)
         {
-            b->dirs[d][p] = 0;
+            if (b->dirs)
+            {
+                next[d * poses + p] = b->dirs[d * b->num_poses + p];
+            }
             p++;
         }
         d++;
     }
-    b->num_dirs = BILLBOARD_MAX_DIRS;
-    b->num_poses = 1;
+    if (b->dirs)
+    {
+        free(b->dirs);
+    }
+    b->dirs = next;
+    b->capacity = needed;
+    b->num_dirs = directions;
+    b->num_poses = poses;
+    return 1;
+}
+
+int billboard_free(struct Billboard *b)
+{
+    if (b->dirs)
+    {
+        free(b->dirs);
+        b->dirs = 0;
+    }
+    b->capacity = 0;
+    b->num_dirs = 0;
+    b->num_poses = 0;
     return 0;
 }
 
@@ -114,7 +163,11 @@ int billboard_set_direction_pose(struct Billboard *b, int dir, int pose, struct 
     {
         return 0;
     }
-    b->dirs[dir][pose] = image;
+    if (!b->dirs)
+    {
+        return 0;
+    }
+    b->dirs[dir * b->num_poses + pose] = image;
     return 1;
 }
 
@@ -136,8 +189,13 @@ int billboard_set_counts(struct Billboard *b, int directions, int poses)
     {
         poses = BILLBOARD_MAX_POSES;
     }
-    b->num_dirs = directions;
-    b->num_poses = poses;
+    if (directions * poses <= b->capacity && directions <= b->num_dirs && poses <= b->num_poses)
+    {
+        b->num_dirs = directions;
+        b->num_poses = poses;
+        return 0;
+    }
+    billboard_alloc(b, directions, poses);
     return 0;
 }
 
@@ -154,7 +212,12 @@ int billboard_view_for_facing(struct Billboard *b, float angle, int pose, struct
     {
         pose = b->num_poses - 1;
     }
-    *out = b->dirs[dir][pose];
+    if (!b->dirs)
+    {
+        *out = 0;
+        return 0;
+    }
+    *out = b->dirs[dir * b->num_poses + pose];
     return 1;
 }
 
@@ -261,6 +324,29 @@ int entity_init(struct Entity *e, char *name, int type, struct Vector *position,
         entity_create_3d_sprite(e, sprite_3d_type, size->y, size->x, 0.0, sprite_3d_color);
     }
     entity_update_aabb(e);
+    return 0;
+}
+
+struct Entity *entity_new(char *name, int type, struct Vector *position, struct Vector *size, struct Image *sprite, struct Image *sprite_left, struct Image *sprite_right, int is_8bit, int sprite_3d_type, int sprite_3d_color)
+{
+    struct Entity *e = (struct Entity *)malloc(sizeof(struct Entity));
+    if (!e)
+    {
+        return 0;
+    }
+    entity_init(e, name, type, position, size, sprite, sprite_left, sprite_right, is_8bit, sprite_3d_type, sprite_3d_color);
+    return e;
+}
+
+int entity_free(struct Entity *e)
+{
+    if (!e)
+    {
+        return 0;
+    }
+    sprite3d_clear_triangles(&e->sprite_3d);
+    billboard_free(&e->billboard);
+    free(e);
     return 0;
 }
 
@@ -643,18 +729,15 @@ int entity_set_elapsed_health_regen(struct Entity *e, float value)
     e->elapsed_health_regen = value;
     return 0;
 }
-int entity_set_sprite(struct Entity *e, struct Image *sprite)
+void entity_set_sprite(struct Entity *e, struct Image *sprite)
 {
     e->sprite = sprite;
-    return 0;
 }
-int entity_set_sprite_left(struct Entity *e, struct Image *sprite)
+void entity_set_sprite_left(struct Entity *e, struct Image *sprite)
 {
     e->sprite_left = sprite;
-    return 0;
 }
-int entity_set_sprite_right(struct Entity *e, struct Image *sprite)
+void entity_set_sprite_right(struct Entity *e, struct Image *sprite)
 {
     e->sprite_right = sprite;
-    return 0;
 }

@@ -21,7 +21,7 @@ extern "C"
 #define LOG_MESSAGE(...)                         \
     do                                           \
     {                                            \
-        char buf[256];                           \
+        char buf[512];                           \
         snprintf(buf, sizeof(buf), __VA_ARGS__); \
         log_message(buf);                        \
     } while (0)

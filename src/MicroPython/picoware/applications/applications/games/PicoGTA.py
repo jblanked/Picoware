@@ -16,10 +16,10 @@ except ImportError:
 STATE_DOWNLOADING = const(0)
 STATE_PLAYING = const(1)
 
-_TOTAL_ASSETS = const(111)
+_TOTAL_ASSETS = const(113)
 
 # Pinned commit; upstream mesh edits break hardcoded ranges.
-_ASSET_COMMIT = "010a3c316e00a0ba4be9cb6ba263138cbcd996e6"
+_ASSET_COMMIT = "72c78212861e16ee97dc503c7c65af89781fbe0c"
 
 _ASSET_PATH = "picoware/apps/games/pico_gta/assets/"
 
@@ -68,18 +68,19 @@ def __get_asset_manifest() -> dict:
         "office.rgb565": (16384, 1831303032),
         "office.sprite3d": (6480, 444570968),
         "office.uv": (3888, 616952818),
-        "pistol.wav": (132152, 2565781541),
-        "rifle.wav": (132152, 1533586655),
+        "pistol.wav": (177552, 203348802),
+        "rifle.wav": (177552, 752538014),
         "road-flat-bend.sprite3d": (7840, 2381214078),
         "road-flat-hill-0.sprite3d": (7680, 537891770),
         "road-flat-hill-1.sprite3d": (9200, 3035032689),
         "road-flat-hill-2.sprite3d": (9200, 2106114607),
         "road-flat-hill-3.sprite3d": (7680, 4255863948),
         "road-flat-straight.sprite3d": (1040, 510299771),
+        "run.wav": (98128, 3650011371),
         "shop.rgb565": (16384, 3032624969),
         "shop.sprite3d": (560, 3350151583),
         "shop.uv": (336, 543384049),
-        "sub-machine-gun.wav": (132152, 3513186520),
+        "sub-machine-gun.wav": (177552, 3556555519),
         "traffic-light-green.rgb565": (8192, 484074483),
         "traffic-light-red.rgb565": (8192, 1560181206),
         "traffic-light-yellow.rgb565": (8192, 323966996),
@@ -117,6 +118,7 @@ def __get_asset_manifest() -> dict:
         "vehicle-van-white.rgb565": (8192, 514751475),
         "vehicle-van.sprite3d": (19880, 1736217620),
         "vehicle-van.uv": (11928, 638801768),
+        "walk.wav": (98128, 1806178152),
         "warehouse.rgb565": (16384, 3101769499),
         "warehouse.sprite3d": (640, 1378959292),
         "warehouse.uv": (384, 158876464),
@@ -127,6 +129,7 @@ def __get_asset_manifest() -> dict:
         "weapon-assault-rifle-2.rgb565": (8192, 2706529627),
         "weapon-assault-rifle-2.uv": (1440, 3127775166),
         "weapon-assault-rifle.sprite3d": (2400, 188772707),
+        "weapon-pickup.wav": (67322, 1893288349),
         "weapon-pistol-0.rgb565": (8192, 623274178),
         "weapon-pistol-0.uv": (1440, 3080599513),
         "weapon-pistol-1.rgb565": (8192, 2661239969),
@@ -140,7 +143,6 @@ def __get_asset_manifest() -> dict:
         "weapon-submachine-gun-1.uv": (1440, 3334715858),
         "weapon-submachine-gun-2.rgb565": (8192, 2706529627),
         "weapon-submachine-gun-2.uv": (1440, 1858966546),
-        "weapon-pickup.wav": (67322, 1893288349),
         "weapon-submachine-gun.sprite3d": (2400, 948128360),
         "woman-cop.rgb565": (16384, 789089786),
         "woman-cop.uv": (9216, 3780337695),
@@ -156,7 +158,6 @@ def __get_asset_manifest() -> dict:
         "woman.sprite3d": (15360, 615992614),
         "woman.uv": (9216, 3780337695),
     }
-
 
 def __get_asset_info() -> dict:
     """Get the asset name, download link, and save paths.
@@ -255,6 +256,7 @@ def __get_asset_list() -> list:
         "road-flat-hill-2.sprite3d",
         "road-flat-hill-3.sprite3d",
         "road-flat-straight.sprite3d",
+        "run.wav",
         "shop.rgb565",
         "shop.sprite3d",
         "shop.uv",
@@ -296,6 +298,7 @@ def __get_asset_list() -> list:
         "vehicle-van-white.rgb565",
         "vehicle-van.sprite3d",
         "vehicle-van.uv",
+        "walk.wav",
         "warehouse.rgb565",
         "warehouse.sprite3d",
         "warehouse.uv",
@@ -306,6 +309,7 @@ def __get_asset_list() -> list:
         "weapon-assault-rifle-2.rgb565",
         "weapon-assault-rifle-2.uv",
         "weapon-assault-rifle.sprite3d",
+        "weapon-pickup.wav",
         "weapon-pistol-0.rgb565",
         "weapon-pistol-0.uv",
         "weapon-pistol-1.rgb565",
@@ -319,7 +323,6 @@ def __get_asset_list() -> list:
         "weapon-submachine-gun-1.uv",
         "weapon-submachine-gun-2.rgb565",
         "weapon-submachine-gun-2.uv",
-        "weapon-pickup.wav",
         "weapon-submachine-gun.sprite3d",
         "woman-cop.rgb565",
         "woman-cop.uv",
@@ -335,7 +338,6 @@ def __get_asset_list() -> list:
         "woman.sprite3d",
         "woman.uv",
     ]
-
 
 def __init_pico_gta(view_manager) -> bool:
     """Initialize the PicoGTA game.

@@ -180,9 +180,13 @@ void PicoGTAPlayer::update(Game *game)
         city->resetInput();
     }
     // Walk swing rotates leg cubes around the hips
+    if (!sprite_3d || !is_visible)
+        was_moving = false;
     if (sprite_3d && is_visible)
     {
         const bool moving = hasChangedPosition();
+        const bool onset = moving && !was_moving;
+        was_moving = moving;
         bool walking = moving;
         float walk_weight = 1.0f;
         if (moving)
@@ -191,7 +195,16 @@ void PicoGTAPlayer::update(Game *game)
             const float dy = position.y - old_position.y;
             const float dist = sqrtf(dx * dx + dy * dy);
             walk_phase_step = dist * 0.5f;
+            const float prev_phase = walk_phase;
             walk_phase += walk_phase_step;
+            // Footstep on onset or phase crossing.
+            if (onset || (int)(walk_phase / 3.14159f) != (int)(prev_phase / 3.14159f))
+            {
+                Sound *sound = game->getSound();
+                if (sound)
+                    sound->playWAV(dist >= 0.7f ? ASSETS_FOLDER "run.wav"
+                                                : ASSETS_FOLDER "walk.wav");
+            }
             walk_stop_frames = PICO_GTA_WALK_FRAMES;
             leg_dirty = true;
         }

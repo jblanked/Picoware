@@ -26,7 +26,8 @@ private:
     float walk_phase = 0.0f; // Walk cycle phase (radians).
     float walk_phase_step = 0.0f;
     int walk_stop_frames = 0;
-    bool leg_dirty = false;  // Legs need pose write-back.
+    bool leg_dirty = false; // Legs need pose write-back.
+    bool was_moving = false;
     Triangle3D leg_base[96]; // Leg rest pose, 8 cubes.
     Triangle3D arm_base[72];
 };

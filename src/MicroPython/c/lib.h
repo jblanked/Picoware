@@ -1,5 +1,11 @@
 #pragma once
 #include <stdint.h>
+#include "py/runtime.h"
+#include "../log/log_mp.h"
+
+#ifndef PRINT
+#define PRINT(...) LOG_MESSAGE(__VA_ARGS__)
+#endif
 
 void c_mp_lcd_char(uint16_t x, uint16_t y, char c, uint16_t color);
 void c_mp_lcd_circle(uint16_t x, uint16_t y, uint16_t radius, uint16_t color);

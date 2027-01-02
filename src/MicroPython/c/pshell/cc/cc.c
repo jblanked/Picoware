@@ -335,35 +335,56 @@ static jmp_buf done_jmp UDATA; // fatal error jump address
 __attribute__((__noreturn__)) void fatal_func(const char *func, int lne,
                                               const char *fmt, ...)
 {
-    printf("\n");
+    PRINT("\n");
 #ifndef NDEBUG
-    printf("error in compiler function %s at line %d\n", func, lne);
+    PRINT("error in compiler function %s at line %d\n", func, lne);
 #endif
-    printf(VT_BOLD "Error : " VT_NORMAL);
+    PRINT(VT_BOLD "Error : " VT_NORMAL);
     va_list ap;
     va_start(ap, fmt);
     vprintf(fmt, ap);
     va_end(ap);
-    if (lineno > 0)
+    if (src_base && lineno > 0)
     {
-        lp = src_base;
-        int lno = lineno;
-        while (--lno)
-            lp = strchr(lp, '\n') + 1;
-        p = strchr(lp, '\n');
-        printf("\n" VT_BOLD "%d:" VT_NORMAL " %.*s\n", lineno, p - lp, lp);
+        const char *line = src_base;
+        for (int i = 1; i < lineno && line; ++i)
+        {
+            const char *nl = strchr(line, '\n');
+            line = nl ? nl + 1 : NULL;
+        }
+        if (line)
+        {
+            const char *end = strchr(line, '\n');
+            PRINT("\n" VT_BOLD "%d:" VT_NORMAL " %.*s\n", lineno,
+                   (int)(end ? end - line : strlen(line)), line);
+        }
     }
     longjmp(done_jmp, 1); // bail out
 }
 
 __attribute__((__noreturn__)) void run_fatal(const char *fmt, ...)
 {
-    printf("\n" VT_BOLD "run time error : " VT_NORMAL);
+    PRINT("\n" VT_BOLD "run time error : " VT_NORMAL);
     va_list ap;
     va_start(ap, fmt);
     vprintf(fmt, ap);
     va_end(ap);
-    printf("\n");
+    if (src_base && lineno > 0)
+    {
+        const char *line = src_base;
+        for (int i = 1; i < lineno && line; ++i)
+        {
+            const char *nl = strchr(line, '\n');
+            line = nl ? nl + 1 : NULL;
+        }
+        if (line)
+        {
+            const char *end = strchr(line, '\n');
+            PRINT("\n" VT_BOLD "%d:" VT_NORMAL " %.*s\n", lineno,
+                   (int)(end ? end - line : strlen(line)), line);
+        }
+    }
+    PRINT("\n");
     longjmp(done_jmp, 1); // bail out
 }
 
@@ -985,7 +1006,7 @@ static void next()
         case '\n':
             if (src_opt)
             {
-                printf("%d: %.*s", lineno, p - lp, lp);
+                PRINT("%d: %.*s", lineno, p - lp, lp);
                 lp = p;
             }
             ++lineno;
@@ -2740,7 +2761,7 @@ static void init_array(struct ident_s *tn, int extent[], int dim)
                     if (off > inc[0])
                     {
                         off = inc[0];
-                        printf("%d: string '%s' truncated to %d chars\n",
+                        PRINT("%d: string '%s' truncated to %d chars\n",
                                lineno, (char *)Num_entry(n).val, off);
                     }
                     memcpy((char *)vi + i, (char *)Num_entry(n).val, off);
@@ -4332,7 +4353,7 @@ static void stmt(int ctx)
                 }
                 if (src_opt)
                 {
-                    printf("%d: %.*s\n", lineno, p - lp, lp);
+                    PRINT("%d: %.*s\n", lineno, p - lp, lp);
                     lp = p;
                     disasm_address(&state, (int)(se + 1));
                     while (state.address < (int)e - 1)
@@ -4340,7 +4361,7 @@ static void stmt(int ctx)
                         uint16_t *nxt =
                             (uint16_t *)(state.address + state.size);
                         disasm_thumb(&state, *nxt, *(nxt + 1));
-                        printf("%s\n", state.text);
+                        PRINT("%s\n", state.text);
                     }
                 }
                 id = sym_base;
@@ -4462,7 +4483,7 @@ static void stmt(int ctx)
                                 if (i > (dd->etype + 1))
                                 {
                                     i = dd->etype + 1;
-                                    printf("%d: string truncated to width\n",
+                                    PRINT("%d: string truncated to width\n",
                                            lineno);
                                 }
                                 memcpy((char *)dd->val,
@@ -4813,7 +4834,7 @@ static void show_defines(const struct define_grp *grp)
 {
     if (grp->name == 0)
         return;
-    printf("\nPredefined symbols:\n\n");
+    PRINT("\nPredefined symbols:\n\n");
     int x, y;
     get_screen_xy(&x, &y);
     int pos = 0;
@@ -4822,29 +4843,29 @@ static void show_defines(const struct define_grp *grp)
         if (pos == 0)
         {
             pos = strlen(grp->name);
-            printf("%s", grp->name);
+            PRINT("%s", grp->name);
         }
         else
         {
             if (pos + strlen(grp->name) + 2 > x)
             {
                 pos = strlen(grp->name);
-                printf("\n%s", grp->name);
+                PRINT("\n%s", grp->name);
             }
             else
             {
                 pos += strlen(grp->name) + 2;
-                printf(", %s", grp->name);
+                PRINT(", %s", grp->name);
             }
         }
     }
     if (pos)
-        printf("\n");
+        PRINT("\n");
 }
 
 static void show_externals(int i)
 {
-    printf("\nFunctions:\n\n");
+    PRINT("\nFunctions:\n\n");
     int x, y;
     get_screen_xy(&x, &y);
     int pos = 0;
@@ -4854,31 +4875,31 @@ static void show_externals(int i)
             if (pos == 0)
             {
                 pos = strlen(externs[j].name);
-                printf("%s", externs[j].name);
+                PRINT("%s", externs[j].name);
             }
             else
             {
                 if (pos + strlen(externs[j].name) + 2 > x)
                 {
                     pos = strlen(externs[j].name);
-                    printf("\n%s", externs[j].name);
+                    PRINT("\n%s", externs[j].name);
                 }
                 else
                 {
                     pos += strlen(externs[j].name) + 2;
-                    printf(", %s", externs[j].name);
+                    PRINT(", %s", externs[j].name);
                 }
             }
         }
     if (pos)
-        printf("\n");
+        PRINT("\n");
 }
 
 static void help(char *lib)
 {
     if (!lib)
     {
-        printf(
+        PRINT(
             "\n"
             "usage: cc [-s] [-u] [-n]"
             " [-h [lib]] [-D [symbol[ = value]]]\n"
@@ -4898,11 +4919,11 @@ static void help(char *lib)
             includes[0].name);
         for (int i = 1; includes[i].name; i++)
         {
-            printf(", %s", includes[i].name);
+            PRINT(", %s", includes[i].name);
             if ((i % 8) == 0 && includes[i + 1].name)
-                printf("\n    %s", includes[++i].name);
+                PRINT("\n    %s", includes[++i].name);
         }
-        printf("\n");
+        PRINT("\n");
         return;
     }
     for (int i = 0; includes[i].name; i++)
@@ -5292,7 +5313,7 @@ int cc(int mode, int argc, char **argv)
             fd = NULL;
             if (fs_setattr(full_path(ofn), 1, "exe", 4) < LFS_ERR_OK)
                 fatal("unable to set executable attribute");
-            printf("\ntext size   0x%04x\ndata size   0x%04x\nentry point "
+            PRINT("\ntext size   0x%04x\ndata size   0x%04x\nentry point "
                    "0x%04lx\nreloc count %6d\n",
                    exe.tsize, exe.dsize,
                    (unsigned long)(exe.entry - (uintptr_t)text_base),
@@ -5377,7 +5398,7 @@ int cc(int mode, int argc, char **argv)
     cc_free_all();
 
     // launch the user code
-    printf("\n");
+    PRINT("\n");
 #if defined(CC_FULLY_SUPPORTED)
     asm volatile("mov  %0, sp \n" : "=r"(exit_sp));
     asm volatile("mov  r0, %2 \n"
@@ -5396,7 +5417,7 @@ int cc(int mode, int argc, char **argv)
     rslt = 0;
 #endif
     // display the return code
-    printf("\nCC = %d\n", rslt);
+    PRINT("\nCC = %d\n", rslt);
 
 done: // clean up and return
     if (fd)

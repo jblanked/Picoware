@@ -15,6 +15,7 @@ _passkey_input_active = False
 STATE_IDLE = const(0)
 STATE_ADVERTISING = const(1)
 STATE_CONNECTED = const(2)
+PASSKEY_ACTION_NONE = const(0)
 PASSKEY_ACTION_INPUT = const(2)
 
 _state = STATE_IDLE
@@ -224,7 +225,9 @@ def run(view_manager) -> None:
     draw._text(5, 90, f"Connections: {len(_connections)}", fg)
     if _pairing_status:
         draw._text(5, 105, "Pair: " + _pairing_status[:20], fg)
-    if _passkey_action is not None and _passkey_action != PASSKEY_ACTION_INPUT:
+    if _passkey_action == PASSKEY_ACTION_NONE:
+        draw._text(5, 120, "CENTER: Allow pairing", fg)
+    elif _passkey_action is not None and _passkey_action != PASSKEY_ACTION_INPUT:
         draw._text(5, 120, "Code: {:06d}".format(_passkey or 0), fg)
     elif _passkey_action == PASSKEY_ACTION_INPUT:
         draw._text(5, 120, "CENTER: Enter code", fg)
@@ -248,7 +251,7 @@ def run(view_manager) -> None:
                 y_offset += 12
 
     # Instructions
-    if _state == STATE_CONNECTED:
+    if _state == STATE_CONNECTED and _passkey_action is None:
         draw._text(5, draw.size.y - 30, "CENTER: Send test msg", fg)
     draw._text(5, draw.size.y - 10, "BACK: Exit", fg)
     draw.swap()
@@ -264,10 +267,11 @@ def stop(view_manager) -> None:
 
     global _bluetooth, _advertising, _connections, _received_data, _state
     global _pairing_status, _passkey_action, _passkey, _passkey_input_active
-    global _pairing_status, _passkey_action, _passkey
 
     if _bluetooth is not None:
         _bluetooth.flush_secrets()
+        _bluetooth.callback = None
+        _bluetooth.on_write(None)
         _bluetooth.stop_peripheral()
         for conn_handle, _ in _connections:
             try:

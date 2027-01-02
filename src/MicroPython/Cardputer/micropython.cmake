@@ -10,6 +10,10 @@ endif()
 # Ensure core ESP32 port sources (including shared TinyUSB) also see CARDPUTER.
 list(APPEND MICROPY_DEF_BOARD CARDPUTER)
 
+# ESP-NimBLE returns the descriptor store result directly to the peer.
+target_sources(usermod INTERFACE ${CMAKE_CURRENT_LIST_DIR}/ble_cccd.c)
+target_link_options(usermod INTERFACE "-Wl,--wrap=ble_store_delete_cccd")
+
 # Include Cardputer-specific C modules.
 include(${CMAKE_CURRENT_LIST_DIR}/lcd/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/keyboard/micropython.cmake)

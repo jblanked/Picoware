@@ -2,6 +2,38 @@
 add_compile_definitions(PICOCALC)
 list(APPEND MICROPY_DEF_BOARD PICOCALC)
 
+# BTstack needs an indicate-capable Service Changed characteristic for BlueZ,
+# and a way to confirm or decline Just Works. Patch a build-local copy only.
+if(MICROPY_BLUETOOTH_BTSTACK)
+    # Use BTstack's tag-based peer database with the existing four slots.
+    set(btstack_ble "${MICROPY_DIR}/lib/btstack/src/ble")
+    set_source_files_properties("${btstack_ble}/le_device_db_memory.c" PROPERTIES HEADER_FILE_ONLY TRUE)
+    add_compile_definitions(NVM_NUM_DEVICE_DB_ENTRIES=MAX_NR_LE_DEVICE_DB_ENTRIES)
+    list(APPEND MICROPY_DEF_BOARD NVM_NUM_DEVICE_DB_ENTRIES=MAX_NR_LE_DEVICE_DB_ENTRIES)
+    list(APPEND MICROPY_SOURCE_EXTMOD "${btstack_ble}/le_device_db_tlv.c")
+
+    find_package(Git REQUIRED)
+    set(btstack_src "${MICROPY_EXTMOD_DIR}/btstack/modbluetooth_btstack.c")
+    set(btstack_dir "${CMAKE_CURRENT_BINARY_DIR}/picoware_btstack")
+    set(btstack_patch "${CMAKE_CURRENT_LIST_DIR}/micropython-btstack.patch")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${btstack_patch}")
+    configure_file("${btstack_src}" "${btstack_dir}/modbluetooth_btstack.c" COPYONLY)
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" apply --no-index -p3 "${btstack_patch}"
+        WORKING_DIRECTORY "${btstack_dir}"
+        RESULT_VARIABLE btstack_result
+    )
+    if(NOT btstack_result EQUAL 0)
+        message(FATAL_ERROR "Cannot apply the Picoware BLE patch to ${btstack_src}")
+    endif()
+    list(FIND MICROPY_SOURCE_EXTMOD "${btstack_src}" btstack_index)
+    if(btstack_index EQUAL -1)
+        message(FATAL_ERROR "MicroPython did not list the expected BTstack binding")
+    endif()
+    list(REMOVE_AT MICROPY_SOURCE_EXTMOD ${btstack_index})
+    list(INSERT MICROPY_SOURCE_EXTMOD ${btstack_index} "${btstack_dir}/modbluetooth_btstack.c")
+endif()
+
 include(${CMAKE_CURRENT_LIST_DIR}/picoware_keyboard/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/picoware_lcd/micropython.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/picoware_lvgl/micropython.cmake)
